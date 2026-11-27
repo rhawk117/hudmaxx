@@ -145,6 +145,18 @@ describe('collectStep', () => {
         expect(final?.lastRequestAt).toBeNull();
     });
 
+    test('a subagent step chunks leave the main phase and flags alone', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($, 'agent-1');
+        const steps = stepWrites(writes);
+        expect(steps.length).toBeGreaterThan(0);
+        for (const step of steps) {
+            expect(step.phase).toBe('idle');
+            expect(step.isThinking).toBe(false);
+            expect(step.effort).toBeNull();
+        }
+    });
+
     test('a subagent reply carries its id in the key', async ($, on) => {
         const { writes } = stubStep(on, RESULT);
         await runStep($, 'agent-1');

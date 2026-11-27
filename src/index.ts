@@ -82,7 +82,7 @@ function registerStepEvents(on: On): void {
         const startedAt = await beginModelStep($, e);
         const stream = next(e);
         for await (const chunk of stream) {
-            await recordStepChunk($, chunk);
+            await recordStepChunk($, e, chunk);
             yield chunk;
         }
         const result = await stream.result;

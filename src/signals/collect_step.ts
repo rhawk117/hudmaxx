@@ -178,8 +178,12 @@ export async function beginModelStep(
 
 export async function recordStepChunk(
     $: EngineInterface,
+    e: TurnStepInput,
     chunk: TurnStepChunk,
 ): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
+    }
     const deps = createDeps($);
     const phase = phaseOf(chunk);
     if (phase !== null) {
