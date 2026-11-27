@@ -1,0 +1,135 @@
+/**
+ * Step collector: a streamed model step leaves its phases, usage, request
+ * count, API time and one reply entry in state, and hands the engine the
+ * result it received. The kit answers $.state only inside hooks, so writes are
+ * captured through a stub of the state write.
+ */
+import type {
+    On,
+    ReplyStats,
+    StepState,
+    TurnStepChunk,
+    TurnStepResult,
+} from 'claude-code';
+import { describe, expect, mock, test } from 'claude-code/testing';
+import type { Engine } from 'claude-code/testing';
+
+interface StateWrite {
+    key: string;
+    value: unknown;
+}
+
+const CHUNKS: TurnStepChunk[] = [
+    { kind: 'thinking', index: 0, text: 'hm' },
+    { kind: 'text', index: 1, text: 'hello' },
+    {
+        kind: 'tool',
+        index: 2,
+        id: 'tool_1',
+        name: 'Bash',
+    } as unknown as TurnStepChunk,
+];
+
+const RESULT = {
+    turnId: 't1',
+    index: 2,
+    answer: 'hello',
+    toolUses: [],
+    stopReason: 'end_turn',
+    usage: {
+        /* eslint-disable @typescript-eslint/naming-convention -- the engine's field names */
+        input_tokens: 10,
+        output_tokens: 20,
+        cache_read_input_tokens: 300,
+        cache_creation_input_tokens: 40,
+        ephemeral_5m_input_tokens: 15,
+        ephemeral_1h_input_tokens: 25,
+        /* eslint-enable @typescript-eslint/naming-convention */
+        model: 'claude-test-model',
+    },
+} as unknown as TurnStepResult;
+
+function stubStep(on: On, result: TurnStepResult): { writes: StateWrite[] } {
+    const writes: StateWrite[] = [];
+    mock.clock(on);
+    on('turn.step', async function* () {
+        await Promise.resolve();
+        yield* CHUNKS;
+        return result;
+    });
+    const held = new Map<string, unknown>();
+    on('state.get', (_api, e) => {
+        const key = (e as unknown as StateWrite).key;
+        return { value: { value: held.get(key), version: 1 } };
+    });
+    on('state.set', (_api, e) => {
+        const write = e as unknown as StateWrite;
+        held.set(write.key, write.value);
+        writes.push(write);
+        return { value: { isSet: true, version: 1 } };
+    });
+    return { writes };
+}
+
+function stepWrites(writes: StateWrite[]): StepState[] {
+    return writes
+        .filter((w) => w.key === 'step')
+        .map((w) => w.value as StepState);
+}
+
+async function runStep($: Engine): Promise<TurnStepResult> {
+    const stream = $.turn.step({
+        turnId: 't1',
+        index: 2,
+        model: 'claude-test-model',
+        messageCount: 1,
+    });
+    let step = await stream.next();
+    while (step.done !== true) {
+        step = await stream.next();
+    }
+    return step.value;
+}
+
+describe('collectStep', () => {
+    test('walks the phases and ends idle', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($);
+        const phases = stepWrites(writes).map((s) => s.phase);
+        expect(phases).toContain('thinking');
+        expect(phases).toContain('writing');
+        expect(phases).toContain('tool');
+        expect(phases.at(-1)).toBe('idle');
+    });
+
+    test('records usage by lifetime and the request count', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($);
+        const final = stepWrites(writes).at(-1);
+        expect(final?.requestCount).toBe(1);
+        expect(final?.totals).toEqual({
+            input: 10,
+            cacheRead: 300,
+            cacheWrite5m: 15,
+            cacheWrite1h: 25,
+            output: 20,
+        });
+        expect(final?.requests).toHaveLength(1);
+        expect(final?.isThinking).toBe(true);
+    });
+
+    test('appends one reply keyed by turn and step index', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($);
+        const replies = writes.filter((w) => w.key === 'replies');
+        const list = replies.at(-1)?.value as ReplyStats[];
+        expect(list).toHaveLength(1);
+        expect(list[0]?.key).toBe('0:2');
+        expect(list[0]?.usage.output).toBe(20);
+    });
+
+    test('returns the result it received', async ($, on) => {
+        stubStep(on, RESULT);
+        expect(await runStep($)).toEqual(RESULT);
+    });
+});
