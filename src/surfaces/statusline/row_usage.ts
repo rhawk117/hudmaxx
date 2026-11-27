@@ -81,23 +81,31 @@ function windowCell(
     };
 }
 
-function requestCosts(view: StatusView): number[] {
+function requestTotal(view: StatusView): number | null {
     const isFast = view.session.isFastMode === true;
-    return view.step.requests
+    const costs = view.step.requests
         .map((request) => apiCost(request, request.model, isFast))
         .filter((cost): cost is number => cost !== null);
-}
-
-function totalCost(costs: readonly number[]): number {
+    if (costs.length === 0) {
+        return null;
+    }
     return costs.reduce((sum, cost) => sum + cost, 0);
 }
 
-function perTurnCell(view: StatusView, costs: readonly number[]): Cell | null {
-    if (costs.length === 0 || view.turn.number <= 0) {
+function sessionCost(view: StatusView): number | null {
+    return view.measure.costUsd ?? requestTotal(view);
+}
+
+function turnCosts(totals: readonly number[]): number[] {
+    return totals.slice(1).map((total, index) => total - (totals[index] ?? 0));
+}
+
+function perTurnCell(view: StatusView, total: number | null): Cell | null {
+    if (total === null || view.turn.number <= 0) {
         return null;
     }
-    const average = totalCost(costs) / view.turn.number;
-    const spark = sparkline(costs, SPARK_WIDTH);
+    const average = total / view.turn.number;
+    const spark = sparkline(turnCosts(view.measure.samples.cost), SPARK_WIDTH);
     return {
         text: `API-eq ${spark} ${formatMoney(average)}/turn`,
         priority: PRIORITY.perTurn,
@@ -105,9 +113,9 @@ function perTurnCell(view: StatusView, costs: readonly number[]): Cell | null {
     };
 }
 
-function perHourCell(view: StatusView, costs: readonly number[]): Cell | null {
+function perHourCell(view: StatusView, total: number | null): Cell | null {
     const { startedAt } = view.session;
-    if (costs.length === 0 || startedAt === null) {
+    if (total === null || startedAt === null) {
         return null;
     }
     const hours = (view.now - startedAt) / MS_PER_HOUR;
@@ -115,20 +123,20 @@ function perHourCell(view: StatusView, costs: readonly number[]): Cell | null {
         return null;
     }
     return {
-        text: `${formatMoney(totalCost(costs) / hours)}/h`,
+        text: `${formatMoney(total / hours)}/h`,
         priority: PRIORITY.perHour,
         role: 'text',
     };
 }
 
 export function buildUsageRow(view: StatusView, columns: number): Cell[] {
-    const costs = requestCosts(view);
+    const total = sessionCost(view);
     const { samples } = view.measure;
     const cells = [
         windowCell(view, FIVE_HOUR, samples.fiveHour),
         windowCell(view, SEVEN_DAY, samples.sevenDay),
-        perTurnCell(view, costs),
-        perHourCell(view, costs),
+        perTurnCell(view, total),
+        perHourCell(view, total),
     ].filter((cell): cell is Cell => cell !== null);
     return fitSegments(cells, columns, SEPARATOR);
 }

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
+import { sparkline } from '../src/render/spark';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { StatusView } from '../src/surfaces/statusline';
@@ -112,5 +113,34 @@ describe('buildUsageRow', () => {
         expect(text).not.toMatch(/null|undefined|NaN/);
         expect(text).not.toContain('API-eq');
         expect(text).toContain('5h n/a');
+    });
+
+    test('draws one cost sparkline point per pair of turn samples', () => {
+        const view = makeView();
+        view.measure = {
+            ...view.measure,
+            samples: { ...view.measure.samples, cost: [0.01, 0.03, 0.06] },
+        };
+        const text = rowText(view, 200);
+        expect(text).toContain(`API-eq ${sparkline([0.02, 0.03], 8)} `);
+    });
+
+    test('takes cost figures from the session total past the request cap', () => {
+        const view = makeView();
+        view.step = {
+            ...view.step,
+            requests: Array.from({ length: 50 }, () => REQUEST),
+        };
+        view.measure = { ...view.measure, costUsd: 60 };
+        const text = rowText(view, 200);
+        expect(text).toContain('$30.00/turn');
+        expect(text).toContain('$30.00/h');
+    });
+
+    test('falls back to the request sum when the session reports no cost', () => {
+        const view = makeView();
+        view.measure = { ...view.measure, costUsd: null };
+        const text = rowText(view, 200);
+        expect(text).toContain('$4.50/turn');
     });
 });
