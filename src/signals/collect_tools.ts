@@ -12,6 +12,8 @@ import { createState } from '../adapter/state';
 import type { HudState as State, ToolCall } from '../adapter/state';
 import type { HudConfig } from './config';
 import { countFingerprint, detectLoop, fingerprint } from './fingerprint';
+import { lineDelta } from './line_delta';
+import type { LineDelta } from './line_delta';
 import { toolResult, toolTarget } from './tool_target';
 
 export const FEED_LIMIT = 200;
@@ -122,6 +124,7 @@ async function recordStart(
 export interface Started {
     id: string;
     at: number;
+    delta: LineDelta;
 }
 
 export type ToolOutcome =
@@ -141,6 +144,14 @@ async function recordEnd(
             entry.id === id ? { ...entry, ...outcome, durationMs } : entry,
         ),
     }));
+    if (outcome.status === 'ok') {
+        const { added, removed } = started.delta;
+        await deps.state.measure.update((current) => ({
+            ...current,
+            linesAdded: (current.linesAdded ?? 0) + added,
+            linesRemoved: (current.linesRemoved ?? 0) + removed,
+        }));
+    }
 }
 
 async function begin(
@@ -150,7 +161,11 @@ async function begin(
 ): Promise<Started | null> {
     try {
         const at = await recordStart(deps, facts, config);
-        return { id: facts.id, at };
+        return {
+            id: facts.id,
+            at,
+            delta: lineDelta(facts.tool, facts.input),
+        };
     } catch {
         // NOTE:: a collector that throws must never change a tool result.
         return null;
