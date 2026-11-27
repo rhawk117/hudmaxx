@@ -16,7 +16,7 @@ import type { PaneView, TabBuilder } from './index';
 import { feedRows } from './tools_feed';
 
 const FAILED_MARK = statusGlyph('failed', 'unicode');
-const EMPTY_LABEL = 'tools';
+const EMPTY_LABEL = 'no tool calls yet';
 const TAIL_GAP = '  ';
 const TAIL_SPACE = 2;
 const TOTAL_PRIORITY = 1;
@@ -113,7 +113,7 @@ function countsRow(view: PaneView, columns: number): Cell[] {
 
 export function toolsHeader(view: PaneView, columns: number): Cell[][] {
     if (view.tools.feed.length === 0) {
-        return [[{ text: EMPTY_LABEL, priority: 0, role: 'accent' }]];
+        return [[{ text: EMPTY_LABEL, priority: 0, role: 'dim' }]];
     }
     return [countsRow(view, columns)];
 }

@@ -96,8 +96,9 @@ describe('toolsHeader', () => {
         expect(row).toContain('Read');
     });
 
-    test('no calls leaves only the label', () => {
-        expect(lines(viewWith([]), 71)).toEqual(['tools']);
+    test('no calls says so in one dim row', () => {
+        expect(lines(viewWith([]), 71)).toEqual(['no tool calls yet']);
+        expect(toolsHeader(viewWith([]), 71)[0]?.[0]?.role).toBe('dim');
     });
 });
 
