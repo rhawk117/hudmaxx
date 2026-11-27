@@ -20,6 +20,7 @@ import type { PaneView } from './index';
 const MAIN_AGENT = 'main';
 const NO_DURATION = '-';
 const GAP_WIDTH = 2;
+const GLYPH_INDENT = 2;
 const ERROR_MARK = '└ ';
 const MIN_TARGET = 16;
 const MS_PER_SECOND = 1000;
@@ -28,6 +29,7 @@ const SECOND_DIGITS = 2;
 
 const TIME = 0;
 const AGENT = 1;
+const TOOL = 2;
 const TARGET = 3;
 const RESULT = 4;
 const DROP_ORDER: readonly number[] = [RESULT, AGENT, TIME];
@@ -183,13 +185,17 @@ function indentOf(
     header: readonly Cell[],
     first: readonly Cell[] | undefined,
 ): number {
-    if (
-        header[0]?.text.trim() !== COLUMNS[TIME]?.header ||
-        first === undefined
-    ) {
+    const toolIndex = header.findIndex(
+        (entry) => entry.text.trim() === COLUMNS[TOOL]?.header,
+    );
+    if (toolIndex < 0 || first === undefined) {
         return 0;
     }
-    return displayWidth(first[0]?.text ?? '') + GAP_WIDTH;
+    let indent = GLYPH_INDENT;
+    for (const entry of first.slice(0, toolIndex)) {
+        indent += displayWidth(entry.text);
+    }
+    return indent;
 }
 
 function withErrors(

@@ -134,6 +134,21 @@ describe('feedRows', () => {
         }
     });
 
+    test('the error row is indented under the tool column at every width', () => {
+        for (const columns of [36, 45, 54, 71, 156]) {
+            const rows = feedRows(viewWith(FEED), columns, 20);
+            const header = rows[0]?.map((entry) => entry.text).join('') ?? '';
+            const toolAt = header.indexOf('tool');
+            const error = rows[3] ?? [];
+            const text = error.map((entry) => entry.text).join('');
+            expect(text.indexOf('└')).toBe(toolAt + 2);
+            for (const row of rows) {
+                const line = row.map((entry) => entry.text).join('');
+                expect(displayWidth(line)).toBeLessThanOrEqual(columns);
+            }
+        }
+    });
+
     test('a running call is accent colored with elapsed time', () => {
         const rows = feedRows(viewWith(FEED), 156, 20);
         const running = rows[4] ?? [];
