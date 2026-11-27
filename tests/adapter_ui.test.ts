@@ -1,5 +1,5 @@
 /**
- * UI adapter: constructors, panes, toasts and notices are all reachable
+ * UI adapter: constructors, panes, and toasts are all reachable
  * through createUi, driven by a recording stand-in for the API object.
  */
 import type { EngineInterface, RenderElement } from 'claude-code';
@@ -29,27 +29,19 @@ function createHost(calls: string[]): UiHost {
         toast: (text: string) => {
             calls.push(`toast:${text}`);
         },
-        notice: (toolUseId: string, text: string) => {
-            calls.push(`notice:${toolUseId}:${text}`);
-        },
     };
-    // NOTE:: the stand-in implements only the four ui members the adapter calls.
+    // NOTE:: the stand-in implements only the three ui members the adapter calls.
     return { ui } as unknown as UiHost;
 }
 
 describe('createUi', () => {
-    test('opens a pane, shows a toast and a notice through the adapter', async () => {
+    test('opens a pane, and shows a toast through the adapter', async () => {
         const calls: string[] = [];
         const ui = createUi(createHost(calls));
         const result = await ui.openPane({ id: 'hud', title: 'Hud' });
         ui.toast('hello');
-        ui.notice('tool-1', 'checked');
         expect(result.isPlaced).toBe(true);
-        expect(calls).toEqual([
-            'open:hud',
-            'toast:hello',
-            'notice:tool-1:checked',
-        ]);
+        expect(calls).toEqual(['open:hud', 'toast:hello']);
     });
 
     test('hands out element constructors', () => {
@@ -69,12 +61,12 @@ describe('createUi', () => {
         expect(json).not.toContain('"color":null');
     });
 
-    test('cleans toast and notice texts and keeps plain text as is', () => {
+    test('cleans toast text and keeps plain text as is', () => {
         const calls: string[] = [];
         const ui = createUi(createHost(calls));
         ui.toast('a\u001b[31mred\u001b[0m\u0007b');
-        ui.notice('tool-1', 'plain text');
-        expect(calls).toEqual(['toast:ared b', 'notice:tool-1:plain text']);
+        ui.toast('plain text');
+        expect(calls).toEqual(['toast:ared b', 'toast:plain text']);
     });
 });
 

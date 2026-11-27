@@ -29,7 +29,6 @@ export interface Ui {
     oneLine: (e: ResolveInput, spans: readonly ColoredSpan[]) => RenderElement;
     openPane: (args: PaneOpenArgs) => Promise<UiOpenResult>;
     toast: (text: string, options?: ToastOptions) => void;
-    notice: (toolUseId: string, text: string) => void;
 }
 
 function cleanChildren(children: RenderChildren): RenderChildren {
@@ -98,9 +97,5 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
         $.ui.toast(stripControl(text), options);
     }
 
-    function notice(toolUseId: string, text: string): void {
-        $.ui.notice(toolUseId, stripControl(text));
-    }
-
-    return { elements, line, oneLine, openPane, toast, notice };
+    return { elements, line, oneLine, openPane, toast };
 }
