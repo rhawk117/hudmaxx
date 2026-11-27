@@ -4,7 +4,7 @@
  * with its duration, result text and error text. The engine result is always
  * returned unchanged. Nothing here draws.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
@@ -121,10 +121,13 @@ async function recordStart(
     return at;
 }
 
-interface Started {
+export interface Started {
     id: string;
     at: number;
 }
+
+export type ToolOutcome =
+    { kind: 'reply'; reply: unknown } | { kind: 'failure'; error: unknown };
 
 async function recordEnd(
     deps: ToolsDeps,
@@ -171,18 +174,25 @@ async function finish(
     }
 }
 
-export function registerCollectTools(on: On, config: HudConfig): void {
-    on('tool.call', async ($, e, next) => {
-        const deps = createDeps($);
-        const started = await begin(deps, readFacts(e), config);
-        let reply;
-        try {
-            reply = await next(e);
-        } catch (error) {
-            await finish(deps, started, () => readFailure(error));
-            throw error;
+export async function beginToolCall(
+    $: EngineInterface,
+    e: Args<'tool.call'>,
+    config: HudConfig,
+): Promise<Started | null> {
+    const deps = createDeps($);
+    return begin(deps, readFacts(e), config);
+}
+
+export async function finishToolCall(
+    $: EngineInterface,
+    open: Started | null,
+    outcome: ToolOutcome,
+): Promise<void> {
+    const deps = createDeps($);
+    await finish(deps, open, () => {
+        if (outcome.kind === 'failure') {
+            return readFailure(outcome.error);
         }
-        await finish(deps, started, () => readOutcome(reply));
-        return reply;
+        return readOutcome(outcome.reply);
     });
 }

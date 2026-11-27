@@ -5,7 +5,6 @@
  */
 import type {
     EngineInterface,
-    On,
     TurnStepChunk,
     TurnStepInput,
     TurnStepResult,
@@ -162,21 +161,32 @@ async function endStep(
     );
 }
 
-export function registerCollectStep(on: On): void {
-    on('turn.step', async function* ($, e, next) {
-        const deps = createDeps($);
-        const startedAt = await safely(() => deps.clock.now(), 0);
-        await safely(() => beginStep(deps, e), undefined);
-        const stream = next(e);
-        for await (const chunk of stream) {
-            const phase = phaseOf(chunk);
-            if (phase !== null) {
-                await safely(() => enterPhase(deps, phase), undefined);
-            }
-            yield chunk;
-        }
-        const result = await stream.result;
-        await safely(() => endStep(deps, e, { startedAt, result }), undefined);
-        return result;
-    });
+export async function beginModelStep(
+    $: EngineInterface,
+    e: TurnStepInput,
+): Promise<number> {
+    const deps = createDeps($);
+    const startedAt = await safely(() => deps.clock.now(), 0);
+    await safely(() => beginStep(deps, e), undefined);
+    return startedAt;
+}
+
+export async function recordStepChunk(
+    $: EngineInterface,
+    chunk: TurnStepChunk,
+): Promise<void> {
+    const deps = createDeps($);
+    const phase = phaseOf(chunk);
+    if (phase !== null) {
+        await safely(() => enterPhase(deps, phase), undefined);
+    }
+}
+
+export async function finishModelStep(
+    $: EngineInterface,
+    e: TurnStepInput,
+    finished: { startedAt: number; result: TurnStepResult },
+): Promise<void> {
+    const deps = createDeps($);
+    await safely(() => endStep(deps, e, finished), undefined);
 }

@@ -7,10 +7,15 @@ import type { On } from 'claude-code';
 import { refreshGit } from './signals/collect_git';
 import { recordMeasure, sampleUsage } from './signals/collect_measure';
 import { recordSessionStart } from './signals/collect_session';
-import { registerCollectStep } from './signals/collect_step';
-import { registerCollectTools } from './signals/collect_tools';
+import {
+    beginModelStep,
+    finishModelStep,
+    recordStepChunk,
+} from './signals/collect_step';
+import { beginToolCall, finishToolCall } from './signals/collect_tools';
 import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
+import type { HudConfig } from './signals/config';
 import { registerPersist } from './signals/persist';
 import { registerStatusLine } from './surfaces/statusline';
 
@@ -42,13 +47,42 @@ function registerTurnEvents(on: On): void {
     });
 }
 
+function registerStepEvents(on: On): void {
+    on('turn.step', async function* ($, e, next) {
+        const startedAt = await beginModelStep($, e);
+        const stream = next(e);
+        for await (const chunk of stream) {
+            await recordStepChunk($, chunk);
+            yield chunk;
+        }
+        const result = await stream.result;
+        await finishModelStep($, e, { startedAt, result });
+        return result;
+    });
+}
+
+function registerToolEvents(on: On, config: HudConfig): void {
+    on('tool.call', async ($, e, next) => {
+        const open = await beginToolCall($, e, config);
+        let reply;
+        try {
+            reply = await next(e);
+        } catch (error) {
+            await finishToolCall($, open, { kind: 'failure', error });
+            throw error;
+        }
+        await finishToolCall($, open, { kind: 'reply', reply });
+        return reply;
+    });
+}
+
 export function register(on: On, options: unknown): void {
     const config = parseConfig(options);
     registerSessionEvents(on);
     registerMeasureEvents(on);
-    registerCollectStep(on);
+    registerStepEvents(on);
     registerTurnEvents(on);
-    registerCollectTools(on, config);
+    registerToolEvents(on, config);
     registerPersist(on);
     registerPersist(on);
     registerStatusLine(on, config);
