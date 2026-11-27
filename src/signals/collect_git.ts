@@ -37,7 +37,7 @@ const START_SOURCES: StartSource[] = [
     'compact',
     'fork',
 ];
-const GIT_ENV = { GIT_OPTIONAL_LOCKS: '0' };
+const GIT_ENV: Record<string, string> = { ['GIT_OPTIONAL_LOCKS']: '0' };
 
 function createDeps($: EngineInterface): GitDeps {
     return {
@@ -54,10 +54,10 @@ async function readAhead(processes: Processes): Promise<number | null> {
         ['rev-list', '--count', '@{upstream}..HEAD'],
         { env: GIT_ENV },
     );
-    if (result === null || result.code !== 0) {
+    if (result?.code !== 0) {
         return null;
     }
-    const count = Number.parseInt(result.stdout.trim(), 10);
+    const count = Number(result.stdout.trim());
     return Number.isNaN(count) ? null : count;
 }
 
@@ -65,7 +65,7 @@ async function readDirty(processes: Processes): Promise<boolean | null> {
     const result = await processes.run('git', ['status', '--porcelain'], {
         env: GIT_ENV,
     });
-    if (result === null || result.code !== 0) {
+    if (result?.code !== 0) {
         return null;
     }
     return result.stdout.trim() !== '';
@@ -78,7 +78,7 @@ async function readReviewState(processes: Processes): Promise<string | null> {
         '--json',
         'reviewDecision',
     ]);
-    if (result === null || result.code !== 0) {
+    if (result?.code !== 0) {
         return null;
     }
     const parsed = JSON.parse(result.stdout) as { reviewDecision?: unknown };
