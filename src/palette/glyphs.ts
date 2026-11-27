@@ -15,6 +15,14 @@ export type Status = 'running' | 'ok' | 'failed' | 'idle' | 'waiting';
 
 export const ELLIPSIS = '…';
 
+export const BOX = {
+    rule: '─',
+    topLeft: '┌',
+    topRight: '┐',
+    bottomLeft: '└',
+    bottomRight: '┘',
+} as const;
+
 export const MARKS = {
     ahead: '↑',
     behind: '↓',

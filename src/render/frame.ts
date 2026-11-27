@@ -3,6 +3,7 @@
  * aligned table columns. Pure; every width comes from displayWidth, and every
  * returned border line is exactly as wide as the columns it was given.
  */
+import { BOX } from '../palette/glyphs';
 import type { ColorRole } from '../palette/themes';
 
 import { fitSegments } from './layout';
@@ -19,11 +20,11 @@ const BORDER_ROLE: ColorRole = 'border';
 const HEADER_ROLE: ColorRole = 'dim';
 const BODY_ROLE: ColorRole = 'text';
 const FRAME_PRIORITY = 1;
-const RULE = '─';
+const RULE = BOX.rule;
 const GAP = '  ';
-// Columns taken by the frame around a title: "┌─ ", " ", one dash, "┐".
+// Columns taken by the frame around a title: corner, rule, space, space, rule, corner.
 const TITLE_FRAME = 6;
-// The same with a tail: the closing "┐" becomes " ", " ", " ─┐".
+// The same with a tail: the closing corner becomes a space pair and a rule, space, corner.
 const TAIL_FRAME = 9;
 const MIN_PLAIN = 2;
 
@@ -74,7 +75,7 @@ function cornerLine(left: string, right: string, columns: number): Cell[] {
 }
 
 /**
- * Draws "┌─ title ─…─ tail ─┐". When the title and tail cannot both fit the
+ * Draws the top border: corner, title, rule fill, tail, corner. When the title and tail cannot both fit the
  * tail is dropped, then the title is cut with an ellipsis. The line is always
  * exactly `columns` wide, with the tail at the right end.
  */
@@ -85,7 +86,7 @@ export function titledTop(
 ): Cell[] {
     const room = columns - TITLE_FRAME;
     if (!Number.isFinite(columns) || room <= 0 || cellsWidth(title) === 0) {
-        return cornerLine('┌', '┐', columns);
+        return cornerLine(BOX.topLeft, BOX.topRight, columns);
     }
     const shown = clipCells(title, room);
     const titleWidth = cellsWidth(shown);
@@ -95,23 +96,23 @@ export function titledTop(
     if (!showTail) {
         const fill = columns - TITLE_FRAME + 1 - titleWidth;
         return [
-            frameCell('┌─ '),
+            frameCell(`${BOX.topLeft}${RULE} `),
             ...shown,
-            frameCell(` ${RULE.repeat(fill)}┐`),
+            frameCell(` ${RULE.repeat(fill)}${BOX.topRight}`),
         ];
     }
     const fill = columns - TAIL_FRAME + 1 - titleWidth - tailWidth;
     return [
-        frameCell('┌─ '),
+        frameCell(`${BOX.topLeft}${RULE} `),
         ...shown,
         frameCell(` ${RULE.repeat(fill)} `),
         ...tail,
-        frameCell(' ─┐'),
+        frameCell(` ${RULE}${BOX.topRight}`),
     ];
 }
 
 export function plainBottom(columns: number): Cell[] {
-    return cornerLine('└', '┘', columns);
+    return cornerLine(BOX.bottomLeft, BOX.bottomRight, columns);
 }
 
 export function ruleLine(columns: number): Cell[] {
