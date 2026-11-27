@@ -43,12 +43,12 @@ function ignoreFailure(): null {
     return null;
 }
 
-function registerSessionEvents(on: On): void {
+function registerSessionEvents(on: On, config: HudConfig): void {
     on('classic.SessionStart', async ($, e, next) => {
         await recordSessionStart($, e).catch(ignoreFailure);
         await reloadSnapshot($, e).catch(ignoreFailure);
         await loadAnswers($).catch(ignoreFailure);
-        startTicker($, () => announceCacheCold($));
+        startTicker($, () => announceCacheCold($, config));
         await refreshGit($).catch(ignoreFailure);
         return next(e);
     }).catch(($, e, next) => next(e));
@@ -129,7 +129,7 @@ function registerAgentEvents(on: On): void {
 
 export function register(on: On, options: unknown): void {
     const config = parseConfig(options);
-    registerSessionEvents(on);
+    registerSessionEvents(on, config);
     registerMeasureEvents(on);
     registerStepEvents(on);
     registerTurnEvents(on);

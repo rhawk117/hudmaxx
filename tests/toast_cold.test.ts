@@ -1,6 +1,7 @@
 /**
  * Cold-cache toast: 30 seconds before the cache goes cold one toast is raised
  * while no turn runs, none while a turn runs, and none again on later ticks.
+ * The warning window follows the cacheColdToastSeconds option.
  * State reads and toasts are captured by stubs; the clock is mocked.
  */
 import type { On } from 'claude-code';
@@ -12,6 +13,7 @@ import { TICK_MS } from '../src/signals/ticker';
 const START = 1_000_000;
 const TTL_MS = 300_000;
 const WARN_MS = 30_000;
+const OPTION_MS = 60_000;
 
 interface StateEvent {
     key: string;
@@ -64,6 +66,27 @@ describe('toastCold', () => {
         await seen.clock.advance(TICK_MS);
         await seen.clock.advance(TICK_MS);
         expect(seen.toasts).toHaveLength(1);
+    });
+
+    const sixty = { options: { cacheColdToastSeconds: 60 } };
+
+    test(
+        'option 60 raises the toast 60 seconds before cold',
+        sixty,
+        async ($, on) => {
+            const seen = stubCold(on, { isRunning: false });
+            await $.classic.SessionStart({ source: 'startup' });
+            await seen.clock.advance(TTL_MS - OPTION_MS);
+            expect(seen.toasts).toHaveLength(1);
+            expect(seen.toasts[0]).toContain('cache goes cold in 60s');
+        },
+    );
+
+    test('default does not raise the toast at 60 seconds', async ($, on) => {
+        const seen = stubCold(on, { isRunning: false });
+        await $.classic.SessionStart({ source: 'startup' });
+        await seen.clock.advance(TTL_MS - OPTION_MS);
+        expect(seen.toasts).toHaveLength(0);
     });
 
     test('no toast while a turn is running', async ($, on) => {

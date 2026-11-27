@@ -15,7 +15,7 @@ import type { Ui } from '../adapter/ui';
 import { formatMoney, formatTokens } from '../render/format';
 import { summarizeCache } from '../signals/cache';
 import type { CacheMiss } from '../signals/cache';
-import { DEFAULT_CONFIG } from '../signals/config';
+import type { HudConfig } from '../signals/config';
 import { recacheCost } from '../signals/cost';
 
 const MS_PER_SECOND = 1000;
@@ -94,7 +94,7 @@ export function coldToast(msLeft: number, cost: number | null): string {
     return `${text}, re-cache API-eq ${formatMoney(cost)}`;
 }
 
-async function announceCold(deps: ToastDeps): Promise<void> {
+async function announceCold(deps: ToastDeps, config: HudConfig): Promise<void> {
     const { state, clock, ui } = deps;
     const turn = await state.turn.get();
     const step = await state.step.get();
@@ -106,7 +106,7 @@ async function announceCold(deps: ToastDeps): Promise<void> {
         isTurnRunning: turn.isRunning,
         warnedFor: coldWarnedFor,
         lastRequestAt: step.lastRequestAt,
-        warnSeconds: DEFAULT_CONFIG.thresholds.cacheColdToastSeconds,
+        warnSeconds: config.thresholds.cacheColdToastSeconds,
     });
     if (!isWarning || cache.msLeft === null) {
         return;
@@ -123,9 +123,12 @@ async function announceCold(deps: ToastDeps): Promise<void> {
     ui.toast(coldToast(cache.msLeft, cost));
 }
 
-export async function announceCacheCold($: EngineInterface): Promise<void> {
+export async function announceCacheCold(
+    $: EngineInterface,
+    config: HudConfig,
+): Promise<void> {
     try {
-        await announceCold(createDeps($));
+        await announceCold(createDeps($), config);
     } catch {
         // NOTE:: a toast that fails must never break the ticker.
     }
