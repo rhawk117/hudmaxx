@@ -27,6 +27,7 @@ import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
 import { buildIdentityRow } from './row_identity';
+import { buildTokensRow } from './row_tokens';
 
 const SEPARATOR = '  ';
 
@@ -64,7 +65,7 @@ function placeholder(name: string): RowBuilder {
 
 export const ROWS: readonly RowBuilder[] = [
     buildIdentityRow,
-    placeholder('tokens'),
+    buildTokensRow,
     placeholder('usage'),
     placeholder('context'),
     placeholder('cache'),
