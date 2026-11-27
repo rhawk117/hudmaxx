@@ -26,6 +26,9 @@ export async function recordTurnStart(
     $: EngineInterface,
     e: Args<'turn.start'>,
 ): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
+    }
     try {
         const { state, clock } = createDeps($);
         const startedAt = await clock.now();
@@ -45,6 +48,9 @@ export async function recordTurnComplete(
     $: EngineInterface,
     e: Args<'turn.complete'>,
 ): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
+    }
     try {
         const { state, clock } = createDeps($);
         const endedAt = await clock.now();

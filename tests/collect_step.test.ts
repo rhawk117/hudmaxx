@@ -77,12 +77,13 @@ function stepWrites(writes: StateWrite[]): StepState[] {
         .map((w) => w.value as StepState);
 }
 
-async function runStep($: Engine): Promise<TurnStepResult> {
+async function runStep($: Engine, agentId?: string): Promise<TurnStepResult> {
     const stream = $.turn.step({
         turnId: 't1',
         index: 2,
         model: 'claude-test-model',
         messageCount: 1,
+        agentId,
     });
     let step = await stream.next();
     while (step.done !== true) {
@@ -131,5 +132,25 @@ describe('collectStep', () => {
     test('returns the result it received', async ($, on) => {
         stubStep(on, RESULT);
         expect(await runStep($)).toEqual(RESULT);
+    });
+
+    test('a subagent step adds usage and keeps the main facts', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($, 'agent-1');
+        const final = stepWrites(writes).at(-1);
+        expect(final?.requestCount).toBe(1);
+        expect(final?.totals.output).toBe(20);
+        expect(final?.requests[0]?.agentId).toBe('agent-1');
+        expect(final?.last).toBeNull();
+        expect(final?.lastRequestAt).toBeNull();
+    });
+
+    test('a subagent reply carries its id in the key', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($, 'agent-1');
+        const replies = writes.filter((w) => w.key === 'replies');
+        const list = replies.at(-1)?.value as ReplyStats[];
+        expect(list[0]?.key).toBe('agent-1:2');
+        expect(list[0]?.agentId).toBe('agent-1');
     });
 });

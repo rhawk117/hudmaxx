@@ -75,4 +75,15 @@ describe('collectTurn', () => {
         expect(seen.latest()?.number).toBe(2);
         expect(seen.latest()?.turnId).toBe('t2');
     });
+
+    test('a subagent turn leaves the turn atom unchanged', async ($, on) => {
+        const seen = stubTurn(on);
+        await $.turn.start({ text: 'main', turnId: 't1' });
+        const before = seen.latest();
+        await $.turn.start({ text: 'sub', turnId: 's1', agentId: 'agent-1' });
+        expect(seen.latest()).toEqual(before);
+        seen.setTime(START + WALL_MS);
+        await $.turn.complete({ ...COMPLETE, agentId: 'agent-1' });
+        expect(seen.latest()).toEqual(before);
+    });
 });

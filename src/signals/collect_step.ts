@@ -73,6 +73,9 @@ function addUsage(a: Usage, b: Usage): Usage {
 }
 
 async function beginStep(deps: StepDeps, e: TurnStepInput): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
+    }
     await deps.state.step.update((current) => ({
         ...current,
         model: e.model,
@@ -131,23 +134,25 @@ async function endStep(
     const usage =
         finished.result.usage === null ? null : usageOf(finished.result.usage);
     const sample = sampleOf(usage ?? NO_USAGE, e, { at, apiMs });
+    const isMain = e.agentId === undefined;
     const step = await deps.state.step.update((current) => ({
         ...current,
-        phase: 'idle',
+        phase: isMain ? 'idle' : current.phase,
         apiMs: current.apiMs + apiMs,
-        lastRequestAt: at,
+        lastRequestAt: isMain ? at : current.lastRequestAt,
         requestCount: current.requestCount + (usage === null ? 0 : 1),
         totals:
             usage === null ? current.totals : addUsage(current.totals, usage),
-        last: usage ?? current.last,
+        last: isMain ? (usage ?? current.last) : current.last,
         requests:
             usage === null
                 ? current.requests
                 : [...current.requests, sample].slice(-MAX_REQUESTS),
     }));
     const turn = (await deps.state.turn.get()).number;
+    const owner = e.agentId ?? String(turn);
     const reply: ReplyStats = {
-        key: `${String(turn)}:${String(e.index)}`,
+        key: `${owner}:${String(e.index)}`,
         turn,
         model: e.model,
         effort: step.effort,
