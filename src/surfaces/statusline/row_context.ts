@@ -15,6 +15,7 @@ import type { StatusView } from './index';
 
 const LABEL = 'ctx';
 const GAUGE_WIDTH = 14;
+const PERCENT = 100;
 
 const PRIORITY = {
     percent: 3,
@@ -72,35 +73,56 @@ function turnsLeftCell(left: number | null): Cell | null {
     return { text, priority: PRIORITY.turnsLeft, role: 'dim' };
 }
 
-function gaugeLead(view: StatusView): Cell[] {
+/**
+ * Where the auto-compact threshold sits, in percent of the window. Null means
+ * auto-compaction is off; the fallback stands in until the threshold is read.
+ */
+function compactPercent(view: StatusView): number | null {
+    const compact = view.measure.autoCompact;
+    if (compact === null) {
+        return COMPACT_AT_PERCENT;
+    }
+    if (!compact.isEnabled) {
+        return null;
+    }
+    const window = view.measure.contextWindow;
+    const threshold = compact.thresholdTokens;
+    if (threshold === null || window === null || window <= 0) {
+        return COMPACT_AT_PERCENT;
+    }
+    return (threshold / window) * PERCENT;
+}
+
+function gaugeLead(view: StatusView, markerPercent: number | null): Cell[] {
     const percent = view.measure.contextPercent;
     if (percent === null) {
         return [];
     }
     const cells = gaugeCells(percent, GAUGE_WIDTH, {
-        markerPercent: COMPACT_AT_PERCENT,
+        markerPercent,
         fillRole: percentRole(view, percent),
     });
     return [...cells, { text: ' ', priority: 0, role: 'dim' }];
 }
 
 export function buildContextRow(view: StatusView, columns: number): Cell[] {
+    const compactAt = compactPercent(view);
     const trend = contextTrend(
         view.measure.samples.context,
         view.measure.contextWindow,
-        COMPACT_AT_PERCENT,
+        compactAt,
     );
     const facts = [
         percentCell(view),
         perTurnCell(trend.addedPerTurn),
         turnsLeftCell(trend.turnsLeft),
     ].filter((cell): cell is Cell => cell !== null);
-    const lead = gaugeLead(view);
+    const bar = gaugeLead(view, compactAt);
+    const lead = LABEL_WIDTH + bar.length <= columns ? bar : [];
     const groups: Group[] = [{ cells: facts, priority: 1 }];
-    const row = labelledRow(LABEL, groups, columns - lead.length);
-    const [label, ...rest] = row;
-    if (label === undefined || LABEL_WIDTH > columns) {
-        return row;
+    const [label, ...rest] = labelledRow(LABEL, groups, columns - lead.length);
+    if (label === undefined) {
+        return rest;
     }
     return [label, ...lead, ...rest];
 }

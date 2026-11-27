@@ -21,6 +21,11 @@ describe('contextTrend', () => {
         expect(trend.turnsLeft).toBe(0);
     });
 
+    test('has no turns left when auto-compaction is off', () => {
+        const trend = contextTrend([1000, 2000], 10_000, null);
+        expect(trend).toEqual({ addedPerTurn: 1000, turnsLeft: null });
+    });
+
     test('is null with fewer than two samples', () => {
         const none = { addedPerTurn: null, turnsLeft: null };
         expect(contextTrend([], 10_000, 90)).toEqual(none);

@@ -7,7 +7,7 @@ export interface ContextTrend {
     turnsLeft: number | null;
 }
 
-// NOTE:: no documented auto-compact threshold exists in the types or docs snapshot; 95 is a guess.
+// NOTE:: fallback only, used until the session's own threshold has been read.
 export const COMPACT_AT_PERCENT = 95;
 
 const PERCENT = 100;
@@ -31,7 +31,7 @@ function meanRise(samples: readonly number[]): number | null {
 export function contextTrend(
     samples: readonly number[],
     windowTokens: number | null,
-    compactAtPercent: number,
+    compactAtPercent: number | null,
 ): ContextTrend {
     const empty: ContextTrend = { addedPerTurn: null, turnsLeft: null };
     if (samples.length < MIN_SAMPLES) {
@@ -41,7 +41,11 @@ export function contextTrend(
     if (addedPerTurn === null) {
         return empty;
     }
-    if (windowTokens === null || windowTokens <= 0) {
+    if (
+        windowTokens === null ||
+        windowTokens <= 0 ||
+        compactAtPercent === null
+    ) {
         return { addedPerTurn, turnsLeft: null };
     }
     const limit = (windowTokens * compactAtPercent) / PERCENT;
