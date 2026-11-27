@@ -16,12 +16,13 @@ function glyphFor(sample: number, low: number, span: number): string {
 }
 
 export function sparkline(samples: readonly number[], width: number): string {
-    if (width <= 0) {
+    if (!Number.isFinite(width) || width < 1) {
         return '';
     }
-    const recent = samples.slice(-width);
+    const cells = Math.floor(width);
+    const recent = samples.slice(-cells);
     const low = Math.min(...recent);
     const span = Math.max(...recent) - low;
     const drawn = recent.map((sample) => glyphFor(sample, low, span));
-    return LOWEST.repeat(width - recent.length) + drawn.join('');
+    return LOWEST.repeat(cells - recent.length) + drawn.join('');
 }
