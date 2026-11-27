@@ -1,22 +1,23 @@
 /**
- * Status line row 4: context sparkline, percent of the window, tokens added
- * per turn and estimated turns until compaction. Pure: everything arrives in
- * the view, and a fact that is missing drops its cell.
+ * Status line row 4: the context gauge with the auto-compact marker, percent
+ * of the window, tokens added per turn and estimated turns until compaction.
+ * Pure: everything arrives in the view, and a fact that is missing drops its
+ * cell.
  */
 import { formatPercent, formatTokens } from '../../render/format';
-import { fitSegments } from '../../render/layout';
+import { gaugeCells } from '../../render/gauge';
+import { LABEL_WIDTH, labelledRow } from '../../render/groups';
+import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
-import { sparkline } from '../../render/spark';
 import { COMPACT_AT_PERCENT, contextTrend } from '../../signals/context';
 
 import type { StatusView } from './index';
 
-const SEPARATOR = '  ';
-const SPARK_WIDTH = 12;
+const LABEL = 'ctx';
+const GAUGE_WIDTH = 14;
 
 const PRIORITY = {
-    percent: 4,
-    spark: 3,
+    percent: 3,
     perTurn: 2,
     turnsLeft: 1,
 } as const;
@@ -38,21 +39,16 @@ function percentRole(view: StatusView, percent: number): Cell['role'] {
     return 'bad';
 }
 
-function sparkCell(view: StatusView): Cell | null {
-    const samples = view.measure.samples.context;
-    if (samples.length === 0) {
-        return null;
-    }
-    const text = `ctx ${sparkline(samples, SPARK_WIDTH)}`;
-    return { text, priority: PRIORITY.spark, role: 'accent' };
-}
-
 function percentCell(view: StatusView): Cell | null {
     const percent = view.measure.contextPercent;
     if (percent === null) {
         return null;
     }
-    const text = formatPercent(percent);
+    let text = formatPercent(percent);
+    const window = view.measure.contextWindow;
+    if (window !== null && window > 0) {
+        text += ` of ${formatTokens(window)}`;
+    }
     return {
         text,
         priority: PRIORITY.percent,
@@ -61,7 +57,7 @@ function percentCell(view: StatusView): Cell | null {
 }
 
 function perTurnCell(added: number | null): Cell | null {
-    if (added === null) {
+    if (added === null || added <= 0) {
         return null;
     }
     const text = `+${formatTokens(added)}/turn`;
@@ -72,8 +68,20 @@ function turnsLeftCell(left: number | null): Cell | null {
     if (left === null) {
         return null;
     }
-    const text = `~${String(left)} turns to compact`;
+    const text = `compaction in ~${String(left)} turns`;
     return { text, priority: PRIORITY.turnsLeft, role: 'dim' };
+}
+
+function gaugeLead(view: StatusView): Cell[] {
+    const percent = view.measure.contextPercent;
+    if (percent === null) {
+        return [];
+    }
+    const cells = gaugeCells(percent, GAUGE_WIDTH, {
+        markerPercent: COMPACT_AT_PERCENT,
+        fillRole: percentRole(view, percent),
+    });
+    return [...cells, { text: ' ', priority: 0, role: 'dim' }];
 }
 
 export function buildContextRow(view: StatusView, columns: number): Cell[] {
@@ -82,11 +90,17 @@ export function buildContextRow(view: StatusView, columns: number): Cell[] {
         view.measure.contextWindow,
         COMPACT_AT_PERCENT,
     );
-    const cells = [
-        sparkCell(view),
+    const facts = [
         percentCell(view),
         perTurnCell(trend.addedPerTurn),
         turnsLeftCell(trend.turnsLeft),
     ].filter((cell): cell is Cell => cell !== null);
-    return fitSegments(cells, columns, SEPARATOR);
+    const lead = gaugeLead(view);
+    const groups: Group[] = [{ cells: facts, priority: 1 }];
+    const row = labelledRow(LABEL, groups, columns - lead.length);
+    const [label, ...rest] = row;
+    if (label === undefined || LABEL_WIDTH > columns) {
+        return row;
+    }
+    return [label, ...lead, ...rest];
 }
