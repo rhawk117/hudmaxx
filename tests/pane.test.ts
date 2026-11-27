@@ -8,7 +8,8 @@ import { describe, expect, mock, test } from 'claude-code/testing';
 import { defaults } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import { PANE_TABS, TABS } from '../src/surfaces/pane';
+import { displayWidth } from '../src/render/width';
+import { PANE_TABS, TABS, headerLayout, tabsWidth } from '../src/surfaces/pane';
 import type { PaneView } from '../src/surfaces/pane';
 
 const REQUEST_ID = 'hudmaxx';
@@ -61,6 +62,33 @@ describe('TABS', () => {
     });
 });
 
+describe('headerLayout', () => {
+    test('title, rule and tabs fill the body exactly at every width', () => {
+        for (const columns of [80, 110, 144, 200]) {
+            for (const { tab } of PANE_TABS) {
+                const layout = headerLayout(tab, columns);
+                const used =
+                    displayWidth(layout.title) +
+                    displayWidth(layout.rule) +
+                    2 +
+                    tabsWidth(layout.mode);
+                expect(used).toBe(columns);
+            }
+        }
+    });
+
+    test('the labels shrink to digits before the title is cut', () => {
+        const wide = headerLayout('tools', 80);
+        expect(wide.mode).toBe('full');
+        const narrow = headerLayout('tools', 50);
+        expect(narrow.mode).toBe('compact');
+        expect(narrow.title).toBe('tools · live · all agents');
+        expect(headerLayout('tools', 30).title).not.toBe(
+            'tools · live · all agents',
+        );
+    });
+});
+
 describe('registerPane', () => {
     test('a turn start opens the pane and the keys switch tabs', async ($, on) => {
         const seen = stubOpen(on, 'placed');
@@ -81,7 +109,7 @@ describe('registerPane', () => {
             },
             viewport: { columns: 120, rows: 30 },
         });
-        expect(m.find({ type: 'Text', text: 'tools' })).toBeDefined();
+        expect(m.find({ type: 'Button', text: '1: Tools' })).toBeDefined();
         for (const { key, tab } of [
             { key: '2', tab: 'cache' },
             { key: '3', tab: 'agents' },

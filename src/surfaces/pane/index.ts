@@ -1,8 +1,9 @@
 /**
  * Pane surface: opens the tabbed hudmaxx pane when a turn starts and draws
- * it. A first row of four tab buttons switches the visible tab; each tab is a
- * builder in TABS. The render hook
- * only reads state; the tab write happens in the button press handler.
+ * it. The first body row is a header: the title at the left, a rule, then four
+ * plain tab buttons at the right end; each tab is a builder in TABS. The
+ * engine draws the frame, so the body carries no box. The render hook only
+ * reads state; the tab write happens in the button press handler.
  */
 import type { EngineInterface, On } from 'claude-code';
 
@@ -22,7 +23,9 @@ import type { Ui } from '../../adapter/ui';
 import type { GlyphSet } from '../../palette/glyphs';
 import { resolveTheme } from '../../palette/themes';
 import type { Theme } from '../../palette/themes';
+import { ruleLine } from '../../render/frame';
 import type { Cell } from '../../render/layout';
+import { displayWidth, truncate } from '../../render/width';
 import type { HudConfig } from '../../signals/config';
 
 import { agentsTab } from './tab_agents';
@@ -34,6 +37,12 @@ const PANE_ID = 'hudmaxx';
 const PANE_TITLE = 'hudmaxx';
 const FIRST_OPEN_COLUMNS = 144;
 const REOPEN_COLUMNS = 110;
+const TAB_GAP = 2;
+const MIN_RULE = 2;
+const HEADER_SPACES = 2;
+
+export type TabMode = 'full' | 'compact';
+const TOOLS_TITLE = 'tools · live · all agents';
 
 export type PaneTab = 'tools' | 'cache' | 'agents' | 'limits';
 
@@ -144,17 +153,64 @@ async function readView(deps: PaneDeps, config: HudConfig): Promise<PaneView> {
     };
 }
 
+export interface HeaderLayout {
+    title: string;
+    rule: string;
+    mode: TabMode;
+}
+
+export function tabsWidth(mode: TabMode): number {
+    const widths = PANE_TABS.map((info) => {
+        const label = mode === 'compact' ? '' : ` ${info.label}`;
+        return displayWidth(`${info.key}:${label}`);
+    });
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    return total + TAB_GAP * (PANE_TABS.length - 1);
+}
+
+function paneTitle(tab: PaneTab): string {
+    if (tab === 'tools') {
+        return TOOLS_TITLE;
+    }
+    return (
+        PANE_TABS.find((info) => info.tab === tab)?.label.toLowerCase() ?? tab
+    );
+}
+
+/**
+ * Sizes the header so title, rule and tabs add up to exactly `columns`. The
+ * tab labels shrink to their digits before the title is cut.
+ */
+export function headerLayout(tab: PaneTab, columns: number): HeaderLayout {
+    const title = paneTitle(tab);
+    const titleWidth = displayWidth(title);
+    const fullFits =
+        titleWidth + MIN_RULE + HEADER_SPACES + tabsWidth('full') <= columns;
+    const mode: TabMode = fullFits ? 'full' : 'compact';
+    const room = Math.max(
+        0,
+        columns - tabsWidth(mode) - MIN_RULE - HEADER_SPACES,
+    );
+    const shown = truncate(title, room);
+    const fill =
+        columns - tabsWidth(mode) - displayWidth(shown) - HEADER_SPACES;
+    const rule = ruleLine(Math.max(0, fill)).at(0)?.text ?? '';
+    return { title: shown, rule, mode };
+}
+
 export function registerPane(on: On, config: HudConfig): void {
     on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e) => {
         const deps = createDeps($);
         const view = await readView(deps, config);
         const table = deps.ui.elements(e);
+        const layout = headerLayout(view.pane.tab, e.props.bodyColumns);
         const buttons = PANE_TABS.map((info) =>
             table.Button({
                 key: info.key,
-                label: `${info.key} ${info.label}`,
+                label: layout.mode === 'compact' ? '' : info.label,
                 hotkey: info.key,
-                variant: info.tab === view.pane.tab ? 'primary' : undefined,
+                plain: true,
+                dimColor: info.tab !== view.pane.tab,
                 onPress: () => showTab(deps, info.tab),
             }),
         );
@@ -169,14 +225,24 @@ export function registerPane(on: On, config: HudConfig): void {
             }));
             return deps.ui.line(e, spans);
         });
-        const tabRow = table.Box({
+        const heading = deps.ui.line(e, [
+            { text: `${layout.title} `, color: view.theme.colors.text },
+            { text: `${layout.rule} `, color: view.theme.colors.border },
+        ]);
+        const header = table.Box({
             flexDirection: 'row',
-            columnGap: 2,
-            children: buttons,
+            children: [
+                heading,
+                table.Box({
+                    flexDirection: 'row',
+                    columnGap: TAB_GAP,
+                    children: buttons,
+                }),
+            ],
         });
         return table.Box({
             flexDirection: 'column',
-            children: [tabRow, ...rows],
+            children: [header, ...rows],
         });
     });
 }
