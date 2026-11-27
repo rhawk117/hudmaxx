@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 
-import { isDiffLanguage } from '../src/surfaces/code_block';
+import { isDiffLanguage, isUnifiedDiff } from '../src/surfaces/code_block';
 
 const DIFF_SOURCE =
     '@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 2;\n const b = 2;';
@@ -16,6 +16,22 @@ describe('isDiffLanguage', () => {
         expect(isDiffLanguage('patch')).toBe(true);
         expect(isDiffLanguage('ts')).toBe(false);
         expect(isDiffLanguage('')).toBe(false);
+    });
+});
+
+describe('isUnifiedDiff', () => {
+    test('is true when a hunk header line is present', () => {
+        expect(isUnifiedDiff(DIFF_SOURCE)).toBe(true);
+        expect(isUnifiedDiff('--- a\n+++ b\n@@ -3 +3 @@\n-x\n+y')).toBe(true);
+    });
+
+    test('is false when there is no hunk header', () => {
+        expect(isUnifiedDiff('-old\n+new')).toBe(false);
+    });
+
+    test('is false when @@ only appears in the middle of a line', () => {
+        expect(isUnifiedDiff('-a @@ -1,2 +1,2 @@ b\n+c')).toBe(false);
+        expect(isUnifiedDiff('+see @@ here')).toBe(false);
     });
 });
 
@@ -43,6 +59,16 @@ describe('registerCodeBlock diff', () => {
         const m = await mountBlock($, 'patch', DIFF_SOURCE);
         const code = await m.find({ type: 'Code' });
         expect(code).toMatchObject({ props: { format: 'diff' } });
+        await m.drawn();
+        await m.unmount();
+    });
+
+    test('draws a headerless diff block as source, language kept', async ($) => {
+        const m = await mountBlock($, 'diff', '-old\n+new');
+        const code = await m.find({ type: 'Code' });
+        expect(code).toMatchObject({
+            props: { format: 'source', language: 'diff' },
+        });
         await m.drawn();
         await m.unmount();
     });

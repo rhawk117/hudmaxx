@@ -19,6 +19,7 @@ export const MAX_SOURCE_CHARS = 20000;
 const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
 const DIFF_LANGUAGES = new Set(['diff', 'patch']);
+const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu;
 
 interface CodeDeps {
     state: State;
@@ -50,6 +51,10 @@ export function isDiffLanguage(language: string): boolean {
     return DIFF_LANGUAGES.has(language.toLowerCase());
 }
 
+export function isUnifiedDiff(source: string): boolean {
+    return HUNK_HEADER.test(source);
+}
+
 function splitLanguage(info: string): { language: string; label: string } {
     const at = info.indexOf(PATH_SEPARATOR);
     if (at <= 0 || at === info.length - 1) {
@@ -69,6 +74,7 @@ export function registerCodeBlock(on: On, config: HudConfig): void {
         const elements = ui.elements(e);
         const { language, label } = splitLanguage(props.language);
         const header = codeHeader(label, props.source);
+        const isDiff = isDiffLanguage(language) && isUnifiedDiff(props.source);
         const labelEnd = label.length;
         return elements.Box({
             flexDirection: 'column',
@@ -84,7 +90,7 @@ export function registerCodeBlock(on: On, config: HudConfig): void {
                     source: props.source,
                     language,
                     startLine: FIRST_LINE,
-                    format: isDiffLanguage(language) ? 'diff' : 'source',
+                    format: isDiff ? 'diff' : 'source',
                 }),
             ],
         });
