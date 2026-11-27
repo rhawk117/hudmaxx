@@ -21,6 +21,7 @@ import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
 import { reloadSnapshot, writeSnapshot } from './signals/persist';
+import { startTicker } from './signals/ticker';
 import { registerBand } from './surfaces/band';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
@@ -31,6 +32,7 @@ function registerSessionEvents(on: On): void {
     on('classic.SessionStart', async ($, e, next) => {
         await recordSessionStart($, e);
         await reloadSnapshot($, e);
+        startTicker($);
         await refreshGit($);
         return next(e);
     });
