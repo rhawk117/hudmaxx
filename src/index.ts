@@ -23,6 +23,7 @@ import type { HudConfig } from './signals/config';
 import { writeSnapshot } from './signals/persist';
 import { registerBand } from './surfaces/band';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
+import { registerReplyCard } from './surfaces/reply_card';
 import { registerStatusLine } from './surfaces/statusline';
 import { registerToolGroup } from './surfaces/tool_group';
 
@@ -97,4 +98,5 @@ export function register(on: On, options: unknown): void {
     registerBand(on, config);
     registerToolGroup(on, config);
     registerPane(on, config);
+    registerReplyCard(on, config);
 }
