@@ -124,6 +124,15 @@ function sampleOf(
     };
 }
 
+async function takePendingRows(deps: StepDeps): Promise<string[]> {
+    let taken: string[] = [];
+    await deps.state.pendingRows.update((pending) => {
+        taken = pending;
+        return [];
+    });
+    return taken;
+}
+
 async function endStep(
     deps: StepDeps,
     e: TurnStepInput,
@@ -150,6 +159,7 @@ async function endStep(
                 : [...current.requests, sample].slice(-MAX_REQUESTS),
     }));
     const turn = (await deps.state.turn.get()).number;
+    const rows = isMain ? await takePendingRows(deps) : [];
     const owner = e.agentId ?? String(turn);
     const reply: ReplyStats = {
         key: `${owner}:${String(e.index)}`,
@@ -160,6 +170,7 @@ async function endStep(
         usage: usage ?? NO_USAGE,
         apiMs,
         agentId: e.agentId ?? null,
+        rows,
     };
     await deps.state.replies.update((replies) =>
         [...replies, reply].slice(-MAX_REPLIES),

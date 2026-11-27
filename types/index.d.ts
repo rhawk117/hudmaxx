@@ -23,6 +23,7 @@ declare module 'claude-code' {
         usage: Usage;
         apiMs: number;
         agentId: string | null;
+        rows: string[];
     }
 
     interface RateLimit {
@@ -165,6 +166,7 @@ declare module 'claude-code' {
             turn: TurnState;
             step: StepState;
             replies: ReplyStats[];
+            pendingRows: string[];
             measure: MeasureState;
             git: GitState;
             tools: ToolsState;

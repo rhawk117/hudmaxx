@@ -77,6 +77,7 @@ export const defaults: HudmaxxState = {
         requests: [],
     },
     replies: [],
+    pendingRows: [],
     measure: {
         contextTokens: null,
         contextWindow: null,
@@ -107,6 +108,10 @@ const session = atom({ plugin: 'hudmaxx', key: 'session' }, defaults.session);
 const turn = atom({ plugin: 'hudmaxx', key: 'turn' }, defaults.turn);
 const step = atom({ plugin: 'hudmaxx', key: 'step' }, defaults.step);
 const replies = atom({ plugin: 'hudmaxx', key: 'replies' }, defaults.replies);
+const pendingRows = atom(
+    { plugin: 'hudmaxx', key: 'pendingRows' },
+    defaults.pendingRows,
+);
 const measure = atom({ plugin: 'hudmaxx', key: 'measure' }, defaults.measure);
 const git = atom({ plugin: 'hudmaxx', key: 'git' }, defaults.git);
 const tools = atom({ plugin: 'hudmaxx', key: 'tools' }, defaults.tools);
@@ -129,6 +134,7 @@ export const atoms = {
     turn,
     step,
     replies,
+    pendingRows,
     measure,
     git,
     tools,
@@ -165,6 +171,10 @@ export function createState($: StateDollar): HudState {
         replies: {
             get: () => read($, replies),
             update: (change) => update($, replies, change),
+        },
+        pendingRows: {
+            get: () => read($, pendingRows),
+            update: (change) => update($, pendingRows, change),
         },
         measure: {
             get: () => read($, measure),

@@ -49,7 +49,11 @@ const RESULT = {
     },
 } as unknown as TurnStepResult;
 
-function stubStep(on: On, result: TurnStepResult): { writes: StateWrite[] } {
+function stubStep(
+    on: On,
+    result: TurnStepResult,
+    initial: Record<string, unknown> = {},
+): { writes: StateWrite[] } {
     const writes: StateWrite[] = [];
     mock.clock(on);
     on('turn.step', async function* () {
@@ -57,7 +61,7 @@ function stubStep(on: On, result: TurnStepResult): { writes: StateWrite[] } {
         yield* CHUNKS;
         return result;
     });
-    const held = new Map<string, unknown>();
+    const held = new Map<string, unknown>(Object.entries(initial));
     on('state.get', (_api, e) => {
         const key = (e as unknown as StateWrite).key;
         return { value: { value: held.get(key), version: 1 } };
@@ -127,6 +131,34 @@ describe('collectStep', () => {
         expect(list).toHaveLength(1);
         expect(list[0]?.key).toBe('0:2');
         expect(list[0]?.usage.output).toBe(20);
+    });
+
+    test('a main step moves the pending row ids onto its reply', async ($, on) => {
+        const { writes } = stubStep(on, RESULT, { pendingRows: ['r1', 'r2'] });
+        await runStep($);
+        const list = writes.filter((w) => w.key === 'replies').at(-1)
+            ?.value as ReplyStats[];
+        expect(list[0]?.rows).toEqual(['r1', 'r2']);
+        expect(
+            writes.filter((w) => w.key === 'pendingRows').at(-1)?.value,
+        ).toEqual([]);
+    });
+
+    test('a reply with no pending rows has an empty rows list', async ($, on) => {
+        const { writes } = stubStep(on, RESULT);
+        await runStep($);
+        const list = writes.filter((w) => w.key === 'replies').at(-1)
+            ?.value as ReplyStats[];
+        expect(list[0]?.rows).toEqual([]);
+    });
+
+    test('a subagent step leaves the pending row ids alone', async ($, on) => {
+        const { writes } = stubStep(on, RESULT, { pendingRows: ['r1'] });
+        await runStep($, 'agent-1');
+        const list = writes.filter((w) => w.key === 'replies').at(-1)
+            ?.value as ReplyStats[];
+        expect(list[0]?.rows).toEqual([]);
+        expect(writes.some((w) => w.key === 'pendingRows')).toBe(false);
     });
 
     test('returns the result it received', async ($, on) => {
