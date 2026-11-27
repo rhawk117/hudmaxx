@@ -4,6 +4,7 @@
  */
 import type { On } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
+import type { Engine } from 'claude-code/testing';
 
 import type { ToolCall } from '../src/adapter/state';
 import { toolGlyph } from '../src/palette/glyphs';
@@ -65,32 +66,117 @@ describe('summarizeGroup', () => {
     });
 });
 
+function texts(cells: ReadonlyArray<{ text: string }>): string[] {
+    return cells.map((cell) => cell.text);
+}
+
 describe('groupCells', () => {
-    test('orders tools, total, failed, running and the pointer', () => {
+    test('orders tools, calls, failed, running and the pointer', () => {
         const cells = groupCells(summarizeGroup(CALLS), 'unicode');
         const read = toolGlyph('Read', 'unicode');
-        expect(cells.map((cell) => cell.text)).toEqual([
-            `${read.glyph} 2`,
-            `${toolGlyph('Bash', 'unicode').glyph} 1`,
-            '3 total',
+        expect(texts(cells)).toEqual([
+            `${read.glyph}2`,
+            `${toolGlyph('Bash', 'unicode').glyph}1`,
+            '3 calls',
             '1 failed',
             '1 running',
-            'feed in tools pane',
+            'full feed in the tools pane ↓',
         ]);
         expect(cells[0]?.role).toBe(read.role);
         expect(cells[3]?.role).toBe('bad');
     });
 
-    test('omits failed and running at zero', () => {
+    test('omits failed and running at zero and says 1 call', () => {
         const cells = groupCells(
             summarizeGroup([makeCall('a', 'Grep', 'ok')]),
             'unicode',
         );
-        expect(cells.map((cell) => cell.text)).toHaveLength(3);
+        expect(texts(cells)).toEqual([
+            `${toolGlyph('Grep', 'unicode').glyph}1`,
+            '1 call',
+            'full feed in the tools pane ↓',
+        ]);
+    });
+
+    test('tools without a glyph of their own share one cell', () => {
+        const cells = groupCells(
+            summarizeGroup([
+                makeCall('a', 'REPL', 'ok'),
+                makeCall('b', 'Poll', 'ok'),
+                makeCall('c', 'REPL', 'ok'),
+            ]),
+            'unicode',
+        );
+        expect(texts(cells).slice(0, 2)).toEqual(['▪3', '3 calls']);
+    });
+
+    test('an empty run has no cells', () => {
+        expect(groupCells(summarizeGroup([]), 'unicode')).toEqual([]);
     });
 });
 
+const RUN = [
+    makeCall('g1', 'Grep', 'ok'),
+    makeCall('g2', 'Grep', 'ok'),
+    makeCall('r1', 'Read', 'ok'),
+    makeCall('r2', 'Read', 'ok'),
+    makeCall('r3', 'Read', 'ok'),
+    makeCall('e1', 'Edit', 'ok'),
+    makeCall('e2', 'Edit', 'ok'),
+    makeCall('b1', 'Bash', 'failed'),
+    makeCall('b2', 'Bash', 'running'),
+    makeCall('x1', 'REPL', 'ok'),
+    makeCall('x2', 'Poll', 'ok'),
+    makeCall('x3', 'Poll', 'ok'),
+];
+
+const POINTER_TEXT = 'full feed in the tools pane ↓';
+
+async function mountRun($: Engine, on: On, columns: number) {
+    stubFeed(on, RUN);
+    return $.ui.mount({
+        plugin: 'hudmaxx',
+        surface: 'terminal',
+        component: 'ToolGroup',
+        requestId: `width-${String(columns)}`,
+        props: {
+            calls: RUN.map((call) => ({
+                // eslint-disable-next-line @typescript-eslint/naming-convention -- tool_use_id is the engine's field name
+                tool_use_id: call.id,
+                tool: call.tool,
+                input: {},
+                isRunning: call.status === 'running',
+                isErrored: call.status === 'failed',
+                isInterrupted: false,
+            })),
+            isActive: true,
+            isExpanded: false,
+        },
+        viewport: { columns, rows: 20 },
+    });
+}
+
 describe('registerToolGroup', () => {
+    test('at 80 columns the pointer drops and no cell is cut', async ($, on) => {
+        const m = await mountRun($, on, 80);
+        expect(await m.find({ type: 'Text', text: '12 calls' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: '1 failed' })).toBeDefined();
+        expect(
+            await m.find({ type: 'Text', text: POINTER_TEXT }),
+        ).toBeUndefined();
+        await m.drawn();
+        await m.unmount();
+    });
+
+    test('at 200 columns the pointer is drawn', async ($, on) => {
+        const m = await mountRun($, on, 200);
+        expect(
+            await m.find({ type: 'Text', text: POINTER_TEXT }),
+        ).toBeDefined();
+        await m.drawn();
+        await m.unmount();
+    });
+
     test('draws one summary line for a folded group', async ($, on) => {
         stubFeed(on, CALLS);
         const m = await $.ui.mount({
@@ -113,8 +199,8 @@ describe('registerToolGroup', () => {
             },
             viewport: { columns: 120, rows: 20 },
         });
-        expect(m.find({ type: 'Text', text: '1 failed' })).toBeDefined();
-        expect(m.find({ type: 'Text', text: '  3 total' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: '1 failed' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: '3 calls' })).toBeDefined();
         await m.drawn();
         await m.unmount();
     });

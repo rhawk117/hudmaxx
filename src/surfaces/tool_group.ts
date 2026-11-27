@@ -11,15 +11,22 @@ import { createState } from '../adapter/state';
 import type { HudState as State, ToolCall } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
-import { toolGlyph } from '../palette/glyphs';
+import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
+import { fitRow } from '../render/groups';
+import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { toolTotals } from '../signals/tool_stats';
 
-const SEPARATOR = '  ';
-const POINTER = 'feed in tools pane';
+const CELL_GAP = ' ';
+const GROUP_SEPARATOR = `  ${MARKS.dot}  `;
+const COUNT_SEPARATOR = ` ${MARKS.dot} `;
+const POINTER = `full feed in the tools pane ${MARKS.behind}`;
+const FALLBACK_COLUMNS = 80;
+// The fit measures groups three columns apart; the row draws them five apart.
+const GROUP_SLACK = 4;
 
 const PRIORITY = {
     total: 6,
@@ -65,20 +72,38 @@ export function summarizeGroup(calls: readonly ToolCall[]): GroupSummary {
     return { tools, ...toolTotals(calls) };
 }
 
-export function groupCells(summary: GroupSummary, glyphs: GlyphSet): Cell[] {
-    const cells: Cell[] = summary.tools.map(({ tool, count }) => {
+function toolCells(summary: GroupSummary, glyphs: GlyphSet): Cell[] {
+    const byGlyph = new Map<string, Cell & { count: number }>();
+    for (const { tool, count } of summary.tools) {
         const look = toolGlyph(tool, glyphs);
-        return {
-            text: `${look.glyph} ${String(count)}`,
-            priority: PRIORITY.tool,
-            role: look.role,
-        };
-    });
-    cells.push({
-        text: `${String(summary.total)} total`,
-        priority: PRIORITY.total,
-        role: 'text',
-    });
+        const seen = byGlyph.get(look.glyph);
+        if (seen === undefined) {
+            byGlyph.set(look.glyph, {
+                text: '',
+                priority: PRIORITY.tool,
+                role: look.role,
+                count,
+            });
+        } else {
+            seen.count += count;
+        }
+    }
+    return [...byGlyph].map(([glyph, entry]) => ({
+        text: `${glyph}${String(entry.count)}`,
+        priority: entry.priority,
+        role: entry.role,
+    }));
+}
+
+function countCells(summary: GroupSummary): Cell[] {
+    const noun = summary.total === 1 ? 'call' : 'calls';
+    const cells: Cell[] = [
+        {
+            text: `${String(summary.total)} ${noun}`,
+            priority: PRIORITY.total,
+            role: 'text',
+        },
+    ];
     if (summary.failed > 0) {
         cells.push({
             text: `${String(summary.failed)} failed`,
@@ -93,8 +118,59 @@ export function groupCells(summary: GroupSummary, glyphs: GlyphSet): Cell[] {
             role: 'warn',
         });
     }
-    cells.push({ text: POINTER, priority: PRIORITY.pointer, role: 'dim' });
     return cells;
+}
+
+function summaryGroups(summary: GroupSummary, glyphs: GlyphSet): Group[] {
+    if (summary.total === 0) {
+        return [];
+    }
+    return [
+        { cells: toolCells(summary, glyphs), priority: PRIORITY.tool },
+        { cells: countCells(summary), priority: PRIORITY.total },
+        {
+            cells: [{ text: POINTER, priority: PRIORITY.pointer, role: 'dim' }],
+            priority: PRIORITY.pointer,
+        },
+    ];
+}
+
+export function groupCells(summary: GroupSummary, glyphs: GlyphSet): Cell[] {
+    return summaryGroups(summary, glyphs).flatMap((group) => group.cells);
+}
+
+interface RowSpan {
+    text: string;
+    role: Cell['role'];
+}
+
+function dim(text: string): RowSpan {
+    return { text, role: 'dim' };
+}
+
+function groupSpans(group: Group, separator: string): RowSpan[] {
+    const spans: RowSpan[] = [];
+    for (const cell of group.cells) {
+        if (spans.length > 0) {
+            spans.push(dim(separator));
+        }
+        spans.push({ text: cell.text, role: cell.role });
+    }
+    return spans;
+}
+
+function rowSpans(groups: readonly Group[], columns: number): RowSpan[] {
+    const fitted = fitRow(groups, columns - GROUP_SLACK);
+    const spans: RowSpan[] = [];
+    for (const group of fitted) {
+        if (spans.length > 0) {
+            spans.push(dim(GROUP_SEPARATOR));
+        }
+        const isTools = group.priority === PRIORITY.tool;
+        const separator = isTools ? CELL_GAP : COUNT_SEPARATOR;
+        spans.push(...groupSpans(group, separator));
+    }
+    return spans;
 }
 
 function statusOf(call: GroupProps['calls'][number]): ToolCall['status'] {
@@ -138,10 +214,11 @@ export function registerToolGroup(on: On, config: HudConfig): void {
         const { feed } = await state.tools.get();
         const summary = summarizeGroup(resolveCalls(e.props, feed));
         const theme = resolveTheme(config.theme);
-        const cells = groupCells(summary, config.glyphs);
-        const spans = cells.map((cell, index) => ({
-            text: (index > 0 ? SEPARATOR : '') + cell.text,
-            color: theme.colors[cell.role],
+        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
+        const groups = summaryGroups(summary, config.glyphs);
+        const spans = rowSpans(groups, columns).map((span) => ({
+            text: span.text,
+            color: theme.colors[span.role],
         }));
         return ui.line(e, spans);
     });
