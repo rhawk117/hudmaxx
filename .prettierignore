@@ -4,7 +4,15 @@ vendor
 .mightymodels
 node_modules
 bun.lock
-# Root dot entries are sandbox placeholders and editor folders; re-include the ones this repo owns.
-/.*
-!/.claude-plugin
-!/.oxlintrc.json
+.bash_profile
+.bashrc
+.claude
+.gitconfig
+.gitmodules
+.idea
+.mcp.json
+.profile
+.ripgreprc
+.vscode
+.zprofile
+.zshrc
