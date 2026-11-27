@@ -41,11 +41,14 @@ describe('priceFor', () => {
     test('matches the longest id after stripping decorations', () => {
         expect(priceFor('claude-fable-5-2[1m]', false)?.input).toBe(8);
         expect(priceFor('claude-fable-5[1m]', false)?.input).toBe(10);
+        expect(priceFor('claude-sonnet-5-20261001', false)?.input).toBe(2);
         expect(priceFor('claude-haiku-5-5-20260301', false)?.input).toBe(0.1);
     });
 
     test('returns null for unknown or missing models', () => {
         expect(priceFor('gpt-4', false)).toBeNull();
+        expect(priceFor('claude-sonnet-5-6', false)).toBeNull();
+        expect(apiCost(USAGE, 'claude-sonnet-5-6', false)).toBeNull();
         expect(priceFor(null, false)).toBeNull();
     });
 });
@@ -63,15 +66,41 @@ describe('apiCost', () => {
 
 describe('recacheCost', () => {
     test('uses the five-minute price below an hour', () => {
-        expect(recacheCost(1_000_000, 'claude-opus-4-7', 300_000)).toBe(6.25);
-        expect(recacheCost(1_000_000, 'claude-opus-4-7', null)).toBe(6.25);
+        expect(
+            recacheCost(1_000_000, 'claude-opus-4-7', {
+                ttlMs: 300_000,
+                isFastMode: false,
+            }),
+        ).toBe(6.25);
+        expect(
+            recacheCost(1_000_000, 'claude-opus-4-7', {
+                ttlMs: null,
+                isFastMode: false,
+            }),
+        ).toBe(6.25);
     });
 
     test('uses the one-hour price at an hour or more', () => {
-        expect(recacheCost(500_000, 'claude-opus-4-7', 3_600_000)).toBe(5);
+        expect(
+            recacheCost(500_000, 'claude-opus-4-7', {
+                ttlMs: 3_600_000,
+                isFastMode: false,
+            }),
+        ).toBe(5);
+    });
+
+    test('doubles the figure in fast mode', () => {
+        expect(
+            recacheCost(1_000_000, 'claude-opus-4-7', {
+                ttlMs: 300_000,
+                isFastMode: true,
+            }),
+        ).toBe(12.5);
     });
 
     test('is null for an unknown model', () => {
-        expect(recacheCost(1000, null, null)).toBeNull();
+        expect(
+            recacheCost(1000, null, { ttlMs: null, isFastMode: false }),
+        ).toBeNull();
     });
 });

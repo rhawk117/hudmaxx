@@ -108,19 +108,12 @@ const BASE_PRICES: Record<string, BasePrice> = {
     },
 };
 
-const IDS_LONGEST_FIRST = Object.keys(BASE_PRICES).toSorted(
-    (a, b) => b.length - a.length,
-);
+const DATE_SUFFIX = /-\d{8}$/;
 
 function matchRow(model: string): BasePrice | null {
     const bracket = model.indexOf('[');
     const stripped = bracket === -1 ? model : model.slice(0, bracket);
-    const id = IDS_LONGEST_FIRST.find((candidate) =>
-        stripped.startsWith(candidate),
-    );
-    if (id === undefined) {
-        return null;
-    }
+    const id = stripped.replace(DATE_SUFFIX, '');
     return BASE_PRICES[id] ?? null;
 }
 
@@ -168,13 +161,13 @@ export function apiCost(
 export function recacheCost(
     tokens: number,
     model: string | null,
-    ttlMs: number | null,
+    options: { ttlMs: number | null; isFastMode: boolean },
 ): number | null {
-    const price = priceFor(model, false);
+    const price = priceFor(model, options.isFastMode);
     if (price === null) {
         return null;
     }
-    const isHour = ttlMs !== null && ttlMs >= MS_PER_HOUR;
+    const isHour = options.ttlMs !== null && options.ttlMs >= MS_PER_HOUR;
     const perMillion = isHour ? price.cacheWrite1h : price.cacheWrite5m;
     return (tokens * perMillion) / TOKENS_PER_MILLION;
 }
