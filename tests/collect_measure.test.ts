@@ -186,10 +186,22 @@ describe('collectMeasure', () => {
     test('a failed usage read keeps the held auto-compact value and the turn', async ($, on) => {
         const seen = stubMeasure(on);
         let isFailing = false;
-        const held = {
+        const held: SessionContextBreakdown = {
+            categories: [],
+            totalTokens: 1,
+            maxTokens: 100,
+            rawMaxTokens: 100,
+            autocompactSource: 'auto',
+            percentage: 1,
+            gridRows: [],
+            model: 'test-model',
+            memoryFiles: [],
+            mcpTools: [],
+            agents: [],
             isAutoCompactEnabled: true,
             autoCompactThreshold: 160000,
-        } as SessionContextBreakdown;
+            apiUsage: null,
+        };
         on('session.usage', () => {
             if (isFailing) {
                 throw new Error('usage unavailable');
