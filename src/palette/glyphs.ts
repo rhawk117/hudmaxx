@@ -37,6 +37,8 @@ export const MARKS = {
     times: '×',
     elbow: '└',
     cache: '◇',
+    turn: '▸',
+    running: '◐',
 } as const;
 
 export type Mark = keyof typeof MARKS;

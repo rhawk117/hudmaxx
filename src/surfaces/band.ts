@@ -22,7 +22,7 @@ import type {
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
-import { toolGlyph } from '../palette/glyphs';
+import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
@@ -47,8 +47,6 @@ const HOTKEY_SEPARATOR = ': ';
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
 const GROUP_GAP_WIDTH = 3;
-const TURN_MARK = '▸';
-const RUNNING_MARK = '◐';
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
 
@@ -88,7 +86,7 @@ function createDeps($: EngineInterface): {
 }
 
 function turnCell(view: BandView): Cell {
-    const text = `${TURN_MARK} turn ${String(view.turn.number)}`;
+    const text = `${MARKS.turn} turn ${String(view.turn.number)}`;
     return { text, priority: PRIORITY.turn, role: 'text' };
 }
 
@@ -167,7 +165,7 @@ function agentCells(view: BandView): Cell[] {
     const call = newestRunning(view.tools.feed);
     if (call !== null) {
         const elapsed = formatDuration(Math.max(0, view.now - call.at));
-        const text = `main ${RUNNING_MARK} ${elapsed}`;
+        const text = `main ${MARKS.running} ${elapsed}`;
         cells.unshift({ text, priority: PRIORITY.agent, role: 'text' });
     }
     return cells;

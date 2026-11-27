@@ -88,6 +88,11 @@ describe('failed and nesting marks', () => {
         expect(MARKS.times).toBe('×');
         expect(MARKS.elbow).toBe('└');
     });
+
+    test('MARKS holds the band turn and running marks', () => {
+        expect(MARKS.turn).toBe('▸');
+        expect(MARKS.running).toBe('◐');
+    });
 });
 
 describe('unicode set', () => {
