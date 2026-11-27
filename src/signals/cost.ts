@@ -114,6 +114,9 @@ function matchRow(model: string): BasePrice | null {
     const bracket = model.indexOf('[');
     const stripped = bracket === -1 ? model : model.slice(0, bracket);
     const id = stripped.replace(DATE_SUFFIX, '');
+    if (!Object.hasOwn(BASE_PRICES, id)) {
+        return null;
+    }
     return BASE_PRICES[id] ?? null;
 }
 

@@ -53,6 +53,18 @@ describe('priceFor', () => {
     });
 });
 
+describe('inherited object members', () => {
+    test('are not model ids', () => {
+        expect(priceFor('constructor', false)).toBeNull();
+        expect(priceFor('toString', false)).toBeNull();
+        expect(apiCost(USAGE, 'constructor', false)).toBeNull();
+        expect(apiCost(USAGE, 'toString', false)).toBeNull();
+        expect(
+            recacheCost(1000, '__proto__', { ttlMs: null, isFastMode: false }),
+        ).toBeNull();
+    });
+});
+
 describe('apiCost', () => {
     test('sums every token class', () => {
         // 5 + 2 * 0.5 + 6.25 + 10 + 25 dollars
