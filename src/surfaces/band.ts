@@ -39,6 +39,7 @@ import { PANE_TABS, showTab } from './pane/index';
 
 const SEPARATOR = '  ';
 const COLUMN_GAP = 2;
+const HOTKEY_SEPARATOR = ': ';
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
@@ -201,8 +202,10 @@ export function bandCells(view: BandView, columns: number): Cell[] {
 }
 
 export function bandWidth(bodyColumns: number): number {
+    const separator = displayWidth(HOTKEY_SEPARATOR);
     const labels = PANE_TABS.reduce(
-        (sum, info) => sum + displayWidth(info.label),
+        (sum, info) =>
+            sum + displayWidth(info.key) + separator + displayWidth(info.label),
         0,
     );
     const gaps = PANE_TABS.length * COLUMN_GAP;
@@ -258,7 +261,7 @@ export function registerBand(on: On, config: HudConfig): void {
         return table.Box({
             flexDirection: 'row',
             columnGap: COLUMN_GAP,
-            children: [ui.line(e, spans), ...keys],
+            children: [ui.oneLine(e, spans), ...keys],
         });
     });
 }

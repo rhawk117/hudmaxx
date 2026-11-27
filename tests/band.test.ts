@@ -84,14 +84,14 @@ describe('bandCells', () => {
 
 describe('bandWidth', () => {
     test('leaves room for the four tab buttons and their gaps', () => {
-        const buttons =
-            'Tools'.length + 'Cache'.length + 'Agents'.length + 'Limits'.length;
+        const drawn = ['1: Tools', '2: Cache', '3: Agents', '4: Limits'];
+        const buttons = drawn.reduce((sum, text) => sum + text.length, 0);
         for (const columns of [80, 88, 110, 144, 200]) {
             const cells = bandCells(VIEW, bandWidth(columns));
             const used = cells.map((cell) => cell.text).join('  ').length;
             expect(used + buttons + 4 * 2).toBeLessThanOrEqual(columns);
         }
-        expect(bandWidth(88)).toBe(88 - 22 - 8);
+        expect(bandWidth(88)).toBe(88 - buttons - 8);
     });
 });
 

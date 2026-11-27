@@ -16,6 +16,8 @@ import type {
 
 import { stripControl } from '../render/clean';
 
+type TextWrap = 'truncate-end';
+
 export interface ColoredSpan {
     text: string;
     color: string | null;
@@ -24,6 +26,7 @@ export interface ColoredSpan {
 export interface Ui {
     elements: (e: ResolveInput) => ElementTable;
     line: (e: ResolveInput, spans: readonly ColoredSpan[]) => RenderElement;
+    oneLine: (e: ResolveInput, spans: readonly ColoredSpan[]) => RenderElement;
     openPane: (args: PaneOpenArgs) => Promise<UiOpenResult>;
     toast: (text: string, options?: ToastOptions) => void;
     notice: (toolUseId: string, text: string) => void;
@@ -52,18 +55,39 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
         return { ...table, ['Text']: text };
     }
 
+    function buildLine(
+        e: ResolveInput,
+        spans: readonly ColoredSpan[],
+        wrap: TextWrap | null,
+    ): RenderElement {
+        const table = elements(e);
+        const children = spans.map((span) => {
+            const props: Parameters<typeof table.Text>[0] = {
+                children: [span.text],
+            };
+            if (span.color !== null) {
+                props.color = span.color;
+            }
+            if (wrap !== null) {
+                props.wrap = wrap;
+            }
+            return table.Text(props);
+        });
+        return table.Box({ flexDirection: 'row', children });
+    }
+
     function line(
         e: ResolveInput,
         spans: readonly ColoredSpan[],
     ): RenderElement {
-        const table = elements(e);
-        const children = spans.map((span) => {
-            if (span.color === null) {
-                return table.Text({ children: [span.text] });
-            }
-            return table.Text({ color: span.color, children: [span.text] });
-        });
-        return table.Box({ flexDirection: 'row', children });
+        return buildLine(e, spans, null);
+    }
+
+    function oneLine(
+        e: ResolveInput,
+        spans: readonly ColoredSpan[],
+    ): RenderElement {
+        return buildLine(e, spans, 'truncate-end');
     }
 
     function openPane(args: PaneOpenArgs): Promise<UiOpenResult> {
@@ -78,5 +102,5 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
         $.ui.notice(toolUseId, stripControl(text));
     }
 
-    return { elements, line, openPane, toast, notice };
+    return { elements, line, oneLine, openPane, toast, notice };
 }
