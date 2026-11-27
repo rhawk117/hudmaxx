@@ -3,19 +3,33 @@
  * changed and session name. Pure: everything arrives in the view, and a fact
  * that is missing drops its cell.
  */
-import { formatDuration, formatTokens } from '../../render/format';
-import { fitSegments } from '../../render/layout';
+import {
+    formatDuration,
+    formatPercent,
+    formatTokens,
+} from '../../render/format';
+import { labelledRow } from '../../render/groups';
+import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
 
 import type { StatusView } from './index';
 
-const SEPARATOR = '  ';
+const LABEL = 'tokens';
+const PERCENT = 100;
 
 const PRIORITY = {
-    input: 8,
-    output: 7,
-    cacheRead: 6,
-    cacheWrite: 5,
+    input: 24,
+    cacheRead: 23,
+    cacheWrite: 22,
+    output: 21,
+    requests: 4,
+    time: 3,
+    lines: 2,
+    name: 1,
+} as const;
+
+const GROUP_PRIORITY = {
+    tokens: 5,
     requests: 4,
     time: 3,
     lines: 2,
@@ -33,7 +47,7 @@ function outputCell(view: StatusView): Cell {
 }
 
 function cacheReadCell(view: StatusView): Cell {
-    const text = `read ${formatTokens(view.step.totals.cacheRead)}`;
+    const text = `cache r ${formatTokens(view.step.totals.cacheRead)}`;
     return { text, priority: PRIORITY.cacheRead, role: 'info' };
 }
 
@@ -50,23 +64,33 @@ function cacheLifetime(view: StatusView): string | null {
 
 function cacheWriteCell(view: StatusView): Cell {
     const { cacheWrite5m, cacheWrite1h } = view.step.totals;
-    let text = `write ${formatTokens(cacheWrite5m + cacheWrite1h)}`;
+    let text = `cache w ${formatTokens(cacheWrite5m + cacheWrite1h)}`;
     const lifetime = cacheLifetime(view);
     if (lifetime !== null) {
-        text += ` ${lifetime}`;
+        text += `@${lifetime}`;
     }
     return { text, priority: PRIORITY.cacheWrite, role: 'note' };
 }
 
 function requestsCell(view: StatusView): Cell {
-    const text = `${String(view.step.requestCount)} req`;
+    const text = `req ${String(view.step.requestCount)}`;
     return { text, priority: PRIORITY.requests, role: 'dim' };
+}
+
+function sharePercent(view: StatusView): string {
+    const { apiMs } = view.step;
+    const wall = view.turn.totalWallMs;
+    if (wall <= 0) {
+        return '';
+    }
+    return ` (${formatPercent((apiMs / wall) * PERCENT)})`;
 }
 
 function timeCell(view: StatusView): Cell {
     const api = formatDuration(view.step.apiMs);
     const wall = formatDuration(view.turn.totalWallMs);
-    return { text: `api ${api}/${wall}`, priority: PRIORITY.time, role: 'dim' };
+    const text = `api ${api} / wall ${wall}${sharePercent(view)}`;
+    return { text, priority: PRIORITY.time, role: 'dim' };
 }
 
 function linesCell(view: StatusView): Cell | null {
@@ -74,7 +98,7 @@ function linesCell(view: StatusView): Cell | null {
     if (linesAdded === null || linesRemoved === null) {
         return null;
     }
-    const text = `+${String(linesAdded)} -${String(linesRemoved)}`;
+    const text = `lines +${String(linesAdded)} -${String(linesRemoved)}`;
     return { text, priority: PRIORITY.lines, role: 'text' };
 }
 
@@ -83,19 +107,35 @@ function nameCell(view: StatusView): Cell | null {
     if (sessionName === null || sessionName === '') {
         return null;
     }
-    return { text: sessionName, priority: PRIORITY.name, role: 'accent' };
+    return {
+        text: `session ${sessionName}`,
+        priority: PRIORITY.name,
+        role: 'accent',
+    };
+}
+
+function solo(cell: Cell | null, priority: number): Group[] {
+    if (cell === null) {
+        return [];
+    }
+    return [{ cells: [cell], priority }];
 }
 
 export function buildTokensRow(view: StatusView, columns: number): Cell[] {
-    const cells = [
-        inputCell(view),
-        cacheReadCell(view),
-        cacheWriteCell(view),
-        outputCell(view),
-        requestsCell(view),
-        timeCell(view),
-        linesCell(view),
-        nameCell(view),
-    ].filter((cell): cell is Cell => cell !== null);
-    return fitSegments(cells, columns, SEPARATOR);
+    const groups: Group[] = [
+        {
+            cells: [
+                inputCell(view),
+                cacheReadCell(view),
+                cacheWriteCell(view),
+                outputCell(view),
+            ],
+            priority: GROUP_PRIORITY.tokens,
+        },
+        ...solo(requestsCell(view), GROUP_PRIORITY.requests),
+        ...solo(timeCell(view), GROUP_PRIORITY.time),
+        ...solo(linesCell(view), GROUP_PRIORITY.lines),
+        ...solo(nameCell(view), GROUP_PRIORITY.name),
+    ];
+    return labelledRow(LABEL, groups, columns);
 }

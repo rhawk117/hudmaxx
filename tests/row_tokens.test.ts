@@ -10,8 +10,6 @@ import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { StatusView } from '../src/surfaces/statusline';
 import { buildTokensRow } from '../src/surfaces/statusline/row_tokens';
 
-const SEPARATOR = '  ';
-
 const USAGE = {
     input: 1200,
     cacheRead: 45_000,
@@ -43,27 +41,42 @@ function makeView(): StatusView {
 function rowText(view: StatusView, columns: number): string {
     return buildTokensRow(view, columns)
         .map((cell) => cell.text)
-        .join(SEPARATOR);
+        .join('');
 }
 
 describe('buildTokensRow', () => {
-    test('shows every part at 200 columns', () => {
+    test('shows every part at 200 columns as spaced groups', () => {
         const text = rowText(makeView(), 200);
-        expect(text).toContain('in 1.2k');
-        expect(text).toContain('read 45k');
-        expect(text).toContain('write 3k 1h');
-        expect(text).toContain('out 800');
-        expect(text).toContain('7 req');
-        expect(text).toContain('api 12.0s/1m30s');
-        expect(text).toContain('+120 -30');
-        expect(text).toContain('poc-run');
+        expect(text).toBe(
+            'tokens  in 1.2k · cache r 45k · cache w 3k@1h · out 800   req 7   api 12.0s / wall 1m30s (13%)   lines +120 -30   session poc-run',
+        );
+    });
+
+    test('starts with the dim tokens label', () => {
+        const [label] = buildTokensRow(makeView(), 200);
+        expect(label?.text.trim()).toBe('tokens');
+        expect(label?.role).toBe('dim');
+    });
+
+    test('drops session, lines, times, requests in that order', () => {
+        const dropped = [120, 100, 60].map((columns) =>
+            rowText(makeView(), columns),
+        );
+        expect(dropped[0]).not.toContain('session');
+        expect(dropped[0]).toContain('lines');
+        expect(dropped[1]).not.toContain('lines');
+        expect(dropped[1]).toContain('api');
+        expect(dropped[2]).not.toContain('req');
+        expect(dropped[2]).toContain('out 800');
     });
 
     test('fits 80, 110, 144 and 200 columns', () => {
         for (const columns of [80, 110, 144, 200]) {
             const text = rowText(makeView(), columns);
             expect(displayWidth(text)).toBeLessThanOrEqual(columns);
-            expect(text).toContain('in 1.2k');
+            expect(text).toContain(
+                'in 1.2k · cache r 45k · cache w 3k@1h · out 800',
+            );
         }
     });
 
