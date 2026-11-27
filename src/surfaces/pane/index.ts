@@ -1,7 +1,7 @@
 /**
  * Pane surface: opens the tabbed hudmaxx pane when a turn starts and draws
  * it. A first row of four tab buttons switches the visible tab; each tab is a
- * builder in TABS, placeholders until the tab tasks land. The render hook
+ * builder in TABS. The render hook
  * only reads state; the tab write happens in the button press handler.
  */
 import type { EngineInterface, On } from 'claude-code';
@@ -27,6 +27,7 @@ import type { HudConfig } from '../../signals/config';
 
 import { agentsTab } from './tab_agents';
 import { cacheTab } from './tab_cache';
+import { limitsTab } from './tab_limits';
 import { toolsTab } from './tab_tools';
 
 const PANE_ID = 'hudmaxx';
@@ -81,15 +82,11 @@ function createDeps($: EngineInterface): PaneDeps {
     };
 }
 
-function placeholder(name: string): TabBuilder {
-    return () => [[{ text: name, priority: 1, role: 'dim' }]];
-}
-
 export const TABS: Record<PaneTab, TabBuilder> = {
     tools: toolsTab,
     cache: cacheTab,
     agents: agentsTab,
-    limits: placeholder('limits'),
+    limits: limitsTab,
 };
 
 async function openPane(deps: Pick<PaneDeps, 'state' | 'ui'>): Promise<void> {

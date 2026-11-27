@@ -52,7 +52,7 @@ function stubOpen(on: On, outcome: 'placed' | 'narrow'): Seen {
 describe('TABS', () => {
     test('one placeholder row per tab names the tab', () => {
         for (const { tab } of PANE_TABS) {
-            if (tab === 'agents') {
+            if (tab === 'agents' || tab === 'limits') {
                 continue;
             }
             const rows = TABS[tab](VIEW, 80, 10);
@@ -85,7 +85,7 @@ describe('registerPane', () => {
         for (const { key, tab } of [
             { key: '2', tab: 'cache' },
             { key: '3', tab: 'agents' },
-            { key: '4', tab: 'limits' },
+            { key: '4', tab: '7d' },
             { key: '1', tab: 'tools' },
         ]) {
             await m.press({ key });
