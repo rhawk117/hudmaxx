@@ -57,6 +57,7 @@ const SENTENCE_BREAK = /(?<=[.;!])\s+/u;
 const COST_WORDS =
     /\b(costs?|but|slower|downside|trade-?off|risks?|requires?|loses?)\b/iu;
 const RECOMMENDED = /\s*\(recommended\)\s*/iu;
+const RECOMMENDED_SUFFIX = /\s*\(Recommended\)$/u;
 const LIST_SEPARATOR = ` ${MARKS.dot} `;
 const HINT = 'answer before it cools';
 const HINT_ROWS = 2;
@@ -397,6 +398,36 @@ function paintRow(
     });
 }
 
+function starOption(option: unknown): unknown {
+    if (!isRecord(option) || typeof option.label !== 'string') {
+        return option;
+    }
+    if (!RECOMMENDED_SUFFIX.test(option.label)) {
+        return option;
+    }
+    const name = option.label.replace(RECOMMENDED_SUFFIX, '');
+    return { ...option, label: `${MARKS.star} ${name}` };
+}
+
+function starQuestion(question: unknown): unknown {
+    if (!isRecord(question) || !Array.isArray(question.options)) {
+        return question;
+    }
+    return { ...question, options: question.options.map(starOption) };
+}
+
+/**
+ * A copy of the tool's questions in which an option label ending in
+ * "(Recommended)" shows a star in place of that suffix. Every other field and
+ * option is kept, and a label only gets shorter, so the schema still fits.
+ */
+export function starQuestions<T>(questions: T): T {
+    if (!Array.isArray(questions)) {
+        return questions;
+    }
+    return questions.map((item) => starQuestion(item)) as T;
+}
+
 export function registerAskQuestion(on: On, config: HudConfig): void {
     on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
         const deps = createDeps($);
@@ -405,7 +436,11 @@ export function registerAskQuestion(on: On, config: HudConfig): void {
             view,
             e.viewport?.columns ?? HEADER_COLUMNS,
         );
-        const engine = await next(e);
+        const starred = starQuestions(e.props.questions);
+        const engine = await next({
+            ...e,
+            props: { ...e.props, questions: starred },
+        });
         if (rows.length === 0) {
             return engine;
         }
