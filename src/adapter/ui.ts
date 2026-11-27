@@ -7,11 +7,14 @@ import type {
     ElementTable,
     EngineInterface,
     PaneOpenArgs,
+    RenderChildren,
     RenderElement,
     ResolveInput,
     ToastOptions,
     UiOpenResult,
 } from 'claude-code';
+
+import { stripControl } from '../render/clean';
 
 export interface ColoredSpan {
     text: string;
@@ -26,16 +29,34 @@ export interface Ui {
     notice: (toolUseId: string, text: string) => void;
 }
 
+function cleanChildren(children: RenderChildren): RenderChildren {
+    if (typeof children === 'string') {
+        return stripControl(children);
+    }
+    if (Array.isArray(children)) {
+        return children.map((child: RenderChildren) => cleanChildren(child));
+    }
+    return children;
+}
+
 export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
     function elements(e: ResolveInput): ElementTable {
-        return $.ui.resolve(e);
+        const table = $.ui.resolve(e);
+        const rawText = table.Text;
+        function text(props: Parameters<typeof rawText>[0]): RenderElement {
+            return rawText({
+                ...props,
+                children: cleanChildren(props.children),
+            });
+        }
+        return { ...table, ['Text']: text };
     }
 
     function line(
         e: ResolveInput,
         spans: readonly ColoredSpan[],
     ): RenderElement {
-        const table = $.ui.resolve(e);
+        const table = elements(e);
         const children = spans.map((span) => {
             if (span.color === null) {
                 return table.Text({ children: [span.text] });
@@ -50,11 +71,11 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
     }
 
     function toast(text: string, options?: ToastOptions): void {
-        $.ui.toast(text, options);
+        $.ui.toast(stripControl(text), options);
     }
 
     function notice(toolUseId: string, text: string): void {
-        $.ui.notice(toolUseId, text);
+        $.ui.notice(toolUseId, stripControl(text));
     }
 
     return { elements, line, openPane, toast, notice };
