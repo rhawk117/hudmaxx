@@ -71,4 +71,11 @@ describe('state adapter', () => {
         expect((await state.turn.get()).number).toBe(1);
         expect((await state.pane.get()).tab).toBe('cache');
     });
+
+    test('tick reads zero before any write and returns the written time', async () => {
+        const state = createState(fakeDollar());
+        expect(await state.tick.get()).toEqual({ at: 0 });
+        await state.tick.update(() => ({ at: 1234 }));
+        expect((await state.tick.get()).at).toBe(1234);
+    });
 });

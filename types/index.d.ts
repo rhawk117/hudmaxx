@@ -155,6 +155,10 @@ declare module 'claude-code' {
         isPaceWarned: boolean;
     }
 
+    interface TickState {
+        at: number;
+    }
+
     interface PluginState {
         hudmaxx: {
             session: SessionState;
@@ -170,6 +174,7 @@ declare module 'claude-code' {
             questions: QuestionsState;
             mermaid: Record<string, string>;
             toasts: ToastsState;
+            tick: TickState;
         };
     }
 }

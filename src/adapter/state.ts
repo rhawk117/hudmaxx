@@ -20,6 +20,7 @@ export type {
     SessionState,
     StepState,
     StoredAnswer,
+    TickState,
     ToastsState,
     ToolCall,
     ToolsState,
@@ -99,6 +100,7 @@ export const defaults: HudmaxxState = {
         loopWarnedTurn: null,
         isPaceWarned: false,
     },
+    tick: { at: 0 },
 };
 
 const session = atom({ plugin: 'hudmaxx', key: 'session' }, defaults.session);
@@ -120,6 +122,7 @@ const questions = atom(
 );
 const mermaid = atom({ plugin: 'hudmaxx', key: 'mermaid' }, defaults.mermaid);
 const toasts = atom({ plugin: 'hudmaxx', key: 'toasts' }, defaults.toasts);
+const tick = atom({ plugin: 'hudmaxx', key: 'tick' }, defaults.tick);
 
 export const atoms = {
     session,
@@ -135,6 +138,7 @@ export const atoms = {
     questions,
     mermaid,
     toasts,
+    tick,
 };
 
 export interface Slot<T> {
@@ -197,6 +201,10 @@ export function createState($: StateDollar): HudState {
         toasts: {
             get: () => read($, toasts),
             update: (change) => update($, toasts, change),
+        },
+        tick: {
+            get: () => read($, tick),
+            update: (change) => update($, tick, change),
         },
     };
 }
