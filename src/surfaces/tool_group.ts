@@ -7,6 +7,8 @@
  */
 import type { EngineInterface, On } from 'claude-code';
 
+import { createClock } from '../adapter/clock';
+import type { Clock } from '../adapter/clock';
 import { createState } from '../adapter/state';
 import type { HudState as State, ToolCall } from '../adapter/state';
 import { createUi } from '../adapter/ui';
@@ -19,6 +21,7 @@ import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { toolTotals } from '../signals/tool_stats';
+import { pendingBox } from './tool_use';
 
 const CELL_GAP = ' ';
 const GROUP_SEPARATOR = `  ${MARKS.dot}  `;
@@ -46,6 +49,7 @@ export interface GroupSummary {
 interface GroupDeps {
     state: State;
     ui: Ui;
+    clock: Clock;
 }
 
 interface GroupProps {
@@ -60,7 +64,11 @@ interface GroupProps {
 }
 
 function createDeps($: EngineInterface): GroupDeps {
-    return { state: createState($), ui: createUi($) };
+    return {
+        state: createState($),
+        ui: createUi($),
+        clock: createClock($),
+    };
 }
 
 export function summarizeGroup(calls: readonly ToolCall[]): GroupSummary {
@@ -211,7 +219,7 @@ export function registerToolGroup(on: On, config: HudConfig): void {
         if (e.props.isExpanded) {
             return next(e);
         }
-        const { state, ui } = createDeps($);
+        const { state, ui, clock } = createDeps($);
         const { feed } = await state.tools.get();
         const summary = summarizeGroup(resolveCalls(e.props, feed));
         const theme = resolveTheme(config.theme);
@@ -221,6 +229,23 @@ export function registerToolGroup(on: On, config: HudConfig): void {
             text: span.text,
             color: theme.colors[span.role],
         }));
-        return ui.line(e, spans);
+        const row = ui.line(e, spans);
+        const calls = e.props.calls;
+        const box = await pendingBox({
+            ui,
+            state,
+            clock,
+            e,
+            theme,
+            columns,
+            calls,
+        });
+        if (box === null) {
+            return row;
+        }
+        return ui.elements(e).Box({
+            flexDirection: 'column',
+            children: [row, box],
+        });
     });
 }
