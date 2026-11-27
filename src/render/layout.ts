@@ -27,13 +27,17 @@ function lowestPriorityIndex(segments: readonly Segment[]): number {
 
 /**
  * Keeps the original order and drops the lowest priority first until the
- * joined row fits. Among equal priorities the rightmost is dropped first.
+ * joined row fits. A width that is not a positive finite number yields an
+ * empty row. Among equal priorities the rightmost is dropped first.
  */
 export function fitSegments<T extends Segment>(
     segments: readonly T[],
     columns: number,
     separator: string,
 ): T[] {
+    if (!Number.isFinite(columns) || columns <= 0) {
+        return [];
+    }
     const kept = [...segments];
     while (kept.length > 0 && rowWidth(kept, separator) > columns) {
         kept.splice(lowestPriorityIndex(kept), 1);

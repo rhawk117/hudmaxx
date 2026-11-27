@@ -51,4 +51,21 @@ describe('fitSegments', () => {
             [],
         );
     });
+
+    test('returns an empty row for a width that is not positive and finite', () => {
+        const segments: Segment[] = [{ text: 'a', priority: 1 }];
+        for (const columns of [Number.NaN, Infinity, -Infinity, 0, -5]) {
+            expect(fitSegments(segments, columns, ' ')).toEqual([]);
+        }
+    });
+
+    test('drops the rightmost of equal priorities first', () => {
+        const segments: Segment[] = [
+            { text: 'aaaa', priority: 1 },
+            { text: 'bbbb', priority: 1 },
+            { text: 'cccc', priority: 1 },
+        ];
+        const fitted = fitSegments(segments, 9, '|');
+        expect(fitted.map((segment) => segment.text)).toEqual(['aaaa', 'bbbb']);
+    });
 });
