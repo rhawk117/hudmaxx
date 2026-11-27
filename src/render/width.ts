@@ -13,6 +13,7 @@ const ZERO_WIDTH_RANGES: readonly string[] = [
     '0591-05bd',
     '0610-061a',
     '064b-065f',
+    '1160-11ff',
     '200b-200f',
     '2028-202e',
     '2060-2064',
@@ -108,20 +109,46 @@ function charWidth(glyph: string, codePoint: number): number {
     return 1;
 }
 
+const ZERO_WIDTH_JOINER = 0x200d;
+
 function glyphWidth(glyph: string): number {
     return charWidth(glyph, glyph.codePointAt(0) ?? 0);
 }
 
+function joinsPrevious(codePoint: number, previous: number): boolean {
+    return previous === ZERO_WIDTH_JOINER || inRanges(codePoint, ZERO_WIDTH);
+}
+
+/**
+ * Splits text into clusters: a base glyph with its combining marks, and any
+ * glyph joined to it by a zero-width joiner.
+ */
+function clusters(text: string): string[] {
+    const groups: string[][] = [];
+    let previous = 0;
+    for (const glyph of text) {
+        const codePoint = glyph.codePointAt(0) ?? 0;
+        const group = groups.at(-1);
+        if (group && joinsPrevious(codePoint, previous)) {
+            group.push(glyph);
+        } else {
+            groups.push([glyph]);
+        }
+        previous = codePoint;
+    }
+    return groups.map((group) => group.join(''));
+}
+
 export function displayWidth(text: string): number {
     let total = 0;
-    for (const glyph of text) {
-        total += glyphWidth(glyph);
+    for (const cluster of clusters(text)) {
+        total += glyphWidth(cluster);
     }
     return total;
 }
 
 export function truncate(text: string, columns: number): string {
-    if (columns <= 0) {
+    if (!Number.isFinite(columns) || columns <= 0) {
         return '';
     }
     if (displayWidth(text) <= columns) {
@@ -130,12 +157,12 @@ export function truncate(text: string, columns: number): string {
     const budget = columns - displayWidth(ELLIPSIS);
     let kept = '';
     let used = 0;
-    for (const glyph of text) {
-        const width = glyphWidth(glyph);
+    for (const cluster of clusters(text)) {
+        const width = glyphWidth(cluster);
         if (used + width > budget) {
             break;
         }
-        kept += glyph;
+        kept += cluster;
         used += width;
     }
     return kept + ELLIPSIS;
