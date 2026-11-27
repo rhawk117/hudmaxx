@@ -35,7 +35,7 @@ import { registerCodeBlock } from './surfaces/code_block';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
 import { registerStatusLine } from './surfaces/statusline';
-import { announceCacheMiss } from './surfaces/toasts';
+import { announceCacheCold, announceCacheMiss } from './surfaces/toasts';
 import { registerToolGroup } from './surfaces/tool_group';
 
 function ignoreFailure(): null {
@@ -48,7 +48,7 @@ function registerSessionEvents(on: On): void {
         await recordSessionStart($, e).catch(ignoreFailure);
         await reloadSnapshot($, e).catch(ignoreFailure);
         await loadAnswers($).catch(ignoreFailure);
-        startTicker($);
+        startTicker($, () => announceCacheCold($));
         await refreshGit($).catch(ignoreFailure);
         return next(e);
     }).catch(($, e, next) => next(e));

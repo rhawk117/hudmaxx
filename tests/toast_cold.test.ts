@@ -1,0 +1,94 @@
+/**
+ * Cold-cache toast: 30 seconds before the cache goes cold one toast is raised
+ * while no turn runs, none while a turn runs, and none again on later ticks.
+ * State reads and toasts are captured by stubs; the clock is mocked.
+ */
+import type { On } from 'claude-code';
+import { describe, expect, mock, test } from 'claude-code/testing';
+
+import { shouldWarnCold } from '../src/surfaces/toasts';
+import { TICK_MS } from '../src/signals/ticker';
+
+const START = 1_000_000;
+const TTL_MS = 300_000;
+const WARN_MS = 30_000;
+
+interface StateEvent {
+    key: string;
+    value: unknown;
+}
+
+function stubCold(
+    on: On,
+    options: { isRunning: boolean },
+): { clock: ReturnType<typeof mock.clock>; toasts: string[] } {
+    const toasts: string[] = [];
+    const clock = mock.clock(on, { now: START });
+    const sample = {
+        at: START,
+        agentId: null,
+        cacheRead: 5000,
+        cacheWrite5m: 100,
+        cacheWrite1h: 0,
+    };
+    const held = new Map<string, unknown>([
+        ['turn', { isRunning: options.isRunning }],
+        ['step', { lastRequestAt: START, model: null, requests: [sample] }],
+    ]);
+    on('classic.SessionStart', () => ({}));
+    on('session.version', () => ({ value: { version: '1' } }));
+    on('session.model', () => ({ value: 'm' }));
+    on('state.get', (_api, e) => {
+        const key = (e as unknown as StateEvent).key;
+        return { value: { value: held.get(key), version: 1 } };
+    });
+    on('state.set', (_api, e) => {
+        const write = e as unknown as StateEvent;
+        held.set(write.key, write.value);
+        return { value: { isSet: true, version: 1 } };
+    });
+    on('ui.toast', (_api, e) => {
+        toasts.push((e as unknown as { text: string }).text);
+        return { value: undefined };
+    });
+    return { clock, toasts };
+}
+
+describe('toastCold', () => {
+    test('one toast 30 seconds before cold while idle', async ($, on) => {
+        const seen = stubCold(on, { isRunning: false });
+        await $.classic.SessionStart({ source: 'startup' });
+        await seen.clock.advance(TTL_MS - WARN_MS);
+        expect(seen.toasts).toHaveLength(1);
+        expect(seen.toasts[0]).toContain('cache goes cold in 30s');
+        await seen.clock.advance(TICK_MS);
+        await seen.clock.advance(TICK_MS);
+        expect(seen.toasts).toHaveLength(1);
+    });
+
+    test('no toast while a turn is running', async ($, on) => {
+        const seen = stubCold(on, { isRunning: true });
+        await $.classic.SessionStart({ source: 'startup' });
+        await seen.clock.advance(TTL_MS - WARN_MS);
+        expect(seen.toasts).toHaveLength(0);
+    });
+});
+
+describe('shouldWarnCold', () => {
+    const base = {
+        msLeft: 30_000,
+        isTurnRunning: false,
+        warnedFor: null,
+        lastRequestAt: 1,
+        warnSeconds: 30,
+    };
+
+    test('warns inside the window only once per cache period', () => {
+        expect(shouldWarnCold(base)).toBe(true);
+        expect(shouldWarnCold({ ...base, warnedFor: 1 })).toBe(false);
+        expect(shouldWarnCold({ ...base, msLeft: 30_001 })).toBe(false);
+        expect(shouldWarnCold({ ...base, msLeft: 0 })).toBe(false);
+        expect(shouldWarnCold({ ...base, msLeft: null })).toBe(false);
+        expect(shouldWarnCold({ ...base, isTurnRunning: true })).toBe(false);
+    });
+});

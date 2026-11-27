@@ -12,6 +12,8 @@ import type { HudState as State } from '../adapter/state';
 
 export const TICK_MS = 1000;
 
+export type TickHandler = () => Promise<void>;
+
 export interface TickerDeps {
     state: State;
     clock: Clock;
@@ -27,7 +29,18 @@ function createDeps($: EngineInterface): TickerDeps {
     };
 }
 
-export function startTicker($: EngineInterface): void {
+export async function runHandler(onTick: TickHandler | null): Promise<void> {
+    try {
+        await onTick?.();
+    } catch {
+        // NOTE:: a handler failure must never cancel the timer.
+    }
+}
+
+export function startTicker(
+    $: EngineInterface,
+    onTick: TickHandler | null,
+): void {
     cancelTimer?.();
     cancelTimer = null;
     try {
@@ -40,7 +53,9 @@ export function startTicker($: EngineInterface): void {
                     await state.tick.update(() => ({ at }));
                 } catch {
                     cancel();
+                    return;
                 }
+                await runHandler(onTick);
             })();
         });
         cancelTimer = cancel;

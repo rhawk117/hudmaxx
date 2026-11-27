@@ -5,7 +5,7 @@
 import type { On } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
-import { TICK_MS } from '../src/signals/ticker';
+import { runHandler, TICK_MS } from '../src/signals/ticker';
 
 interface TickWrite {
     key?: string;
@@ -48,5 +48,16 @@ describe('ticker', () => {
         await $.classic.SessionStart({ source: 'clear' });
         await seen.clock.advance(TICK_MS);
         expect(seen.writes).toHaveLength(1);
+    });
+
+    test('a handler that throws does not stop the next tick', async ($, on) => {
+        const seen = stubTick(on);
+        await $.classic.SessionStart({ source: 'startup' });
+        await seen.clock.advance(TICK_MS);
+        await expect(
+            runHandler(() => Promise.reject(new Error('handler failed'))),
+        ).resolves.toBeUndefined();
+        await seen.clock.advance(TICK_MS);
+        expect(seen.writes).toHaveLength(2);
     });
 });

@@ -1,7 +1,8 @@
 /**
  * Toasts: announces events once per occurrence from event hooks. A cache miss
- * names its cause and the tokens rewritten; the toasts atom remembers the
- * newest miss already announced. Nothing here draws.
+ * names its cause and the tokens rewritten; a warm cache close to going cold
+ * warns once while no turn runs. The toasts atom remembers what was already
+ * announced. Nothing here draws.
  */
 import type { EngineInterface } from 'claude-code';
 
@@ -11,9 +12,13 @@ import { createState } from '../adapter/state';
 import type { HudState as State } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
-import { formatTokens } from '../render/format';
+import { formatMoney, formatTokens } from '../render/format';
 import { summarizeCache } from '../signals/cache';
 import type { CacheMiss } from '../signals/cache';
+import { DEFAULT_CONFIG } from '../signals/config';
+import { recacheCost } from '../signals/cost';
+
+const MS_PER_SECOND = 1000;
 
 export interface ToastDeps {
     state: State;
@@ -56,5 +61,72 @@ export async function announceCacheMiss($: EngineInterface): Promise<void> {
         await announceMiss(createDeps($));
     } catch {
         // NOTE:: a toast that fails must never break the step.
+    }
+}
+
+export interface ColdInput {
+    msLeft: number | null;
+    isTurnRunning: boolean;
+    warnedFor: number | null;
+    lastRequestAt: number | null;
+    warnSeconds: number;
+}
+
+export function shouldWarnCold(input: ColdInput): boolean {
+    if (input.isTurnRunning || input.msLeft === null) {
+        return false;
+    }
+    if (input.msLeft <= 0 || input.lastRequestAt === null) {
+        return false;
+    }
+    if (input.warnedFor === input.lastRequestAt) {
+        return false;
+    }
+    return input.msLeft <= input.warnSeconds * MS_PER_SECOND;
+}
+
+export function coldToast(msLeft: number, cost: number | null): string {
+    const seconds = Math.ceil(msLeft / MS_PER_SECOND);
+    const text = `cache goes cold in ${String(seconds)}s`;
+    if (cost === null) {
+        return text;
+    }
+    return `${text}, re-cache API-eq ${formatMoney(cost)}`;
+}
+
+async function announceCold(deps: ToastDeps): Promise<void> {
+    const { state, clock, ui } = deps;
+    const turn = await state.turn.get();
+    const step = await state.step.get();
+    const { coldWarnedFor } = await state.toasts.get();
+    const now = await clock.now();
+    const cache = summarizeCache(step.requests, now);
+    const isWarning = shouldWarnCold({
+        msLeft: cache.msLeft,
+        isTurnRunning: turn.isRunning,
+        warnedFor: coldWarnedFor,
+        lastRequestAt: step.lastRequestAt,
+        warnSeconds: DEFAULT_CONFIG.thresholds.cacheColdToastSeconds,
+    });
+    if (!isWarning || cache.msLeft === null) {
+        return;
+    }
+    const session = await state.session.get();
+    const cost = recacheCost(cache.recacheTokens, session.model ?? step.model, {
+        ttlMs: cache.ttlMs,
+        isFastMode: session.isFastMode === true,
+    });
+    await state.toasts.update((current) => ({
+        ...current,
+        coldWarnedFor: step.lastRequestAt,
+    }));
+    ui.toast(coldToast(cache.msLeft, cost));
+}
+
+export async function announceCacheCold($: EngineInterface): Promise<void> {
+    try {
+        await announceCold(createDeps($));
+    } catch {
+        // NOTE:: a toast that fails must never break the ticker.
     }
 }
