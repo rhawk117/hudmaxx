@@ -12,13 +12,17 @@ import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
 import { MARKS } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
+import type { Theme } from '../palette/themes';
+import { renderMermaid } from '../render/mermaid';
 import type { HudConfig } from '../signals/config';
+import { fingerprint } from '../signals/fingerprint';
 
 export const MAX_SOURCE_CHARS = 20000;
 
 const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
 const DIFF_LANGUAGES = new Set(['diff', 'patch']);
+const MERMAID_LANGUAGE = 'mermaid';
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu;
 
 interface CodeDeps {
@@ -63,14 +67,67 @@ function splitLanguage(info: string): { language: string; label: string } {
     return { language: info.slice(0, at), label: info.slice(at + 1) };
 }
 
+export function mermaidKey(source: string): string {
+    return fingerprint(MERMAID_LANGUAGE, source);
+}
+
+function isMermaid(language: string): boolean {
+    return language.toLowerCase() === MERMAID_LANGUAGE;
+}
+
+interface MermaidView {
+    theme: Theme;
+    source: string;
+    cached: string | undefined;
+}
+
+function drawMermaid(
+    e: Parameters<Ui['elements']>[0],
+    ui: Ui,
+    view: MermaidView,
+): ReturnType<Ui['line']> {
+    const elements = ui.elements(e);
+    const diagram = renderMermaid(view.source) ?? view.cached ?? null;
+    const kind = diagram === null ? 'source' : 'diagram';
+    const header = ui.line(e, [
+        { text: MERMAID_LANGUAGE, color: view.theme.colors.accent },
+        { text: ` ${MARKS.dot} ${kind}`, color: view.theme.colors.dim },
+    ]);
+    if (diagram === null) {
+        const code = elements.Code({
+            source: view.source,
+            language: MERMAID_LANGUAGE,
+        });
+        return elements.Box({
+            flexDirection: 'column',
+            children: [header, code],
+        });
+    }
+    const rows = diagram
+        .split('\n')
+        .map((row) => elements.Text({ children: [row] }));
+    return elements.Box({
+        flexDirection: 'column',
+        children: [header, ...rows],
+    });
+}
+
 export function registerCodeBlock(on: On, config: HudConfig): void {
     on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
         const props: CodeProps = e.props;
         if (props.language === '' || props.source.length > MAX_SOURCE_CHARS) {
             return next(e);
         }
-        const { ui } = createDeps($);
+        const { ui, state } = createDeps($);
         const theme = resolveTheme(config.theme);
+        if (isMermaid(props.language) && props.isClosed) {
+            const cache = await state.mermaid.get();
+            return drawMermaid(e, ui, {
+                theme,
+                source: props.source,
+                cached: cache[mermaidKey(props.source)],
+            });
+        }
         const elements = ui.elements(e);
         const { language, label } = splitLanguage(props.language);
         const header = codeHeader(label, props.source);
