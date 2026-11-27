@@ -39,20 +39,20 @@ Each surface falls back to the stock Claude Code view in the cases listed with i
 
 Set these as plugin options. A missing, malformed or out-of-range value falls back to the default.
 
-| Option                   | Default       | What it does                                                         |
-| ------------------------ | ------------- | -------------------------------------------------------------------- |
-| `theme`                  | `tokyo-night` | Color theme. An unknown name falls back to `tokyo-night`.            |
-| `glyphs`                 | `unicode`     | Glyph set: `unicode` or `nerd`.                                      |
-| `contextGradeB`          | `50`          | Context window percent at which the grade becomes B (0 to 100).      |
-| `contextGradeC`          | `70`          | Context percent for grade C (0 to 100).                              |
-| `contextGradeD`          | `85`          | Context percent for grade D (0 to 100).                              |
-| `contextGradeF`          | `92`          | Context percent for grade F (0 to 100).                              |
-| `cacheColdRecacheTokens` | `50000`       | Tokens a cold cache must rewrite before the HUD warns.               |
-| `cacheMissWindow`        | `3`           | Number of recent requests checked for cache misses (at least 1).     |
-| `loopRepeatCount`        | `3`           | Identical tool calls in a row that count as a loop (at least 2).     |
-| `paceRatioLimit`         | `1.5`         | Burn rate over the even-pace rate above which the HUD warns.         |
-| `paceResetMinHours`      | `1`           | Hours to a rate limit reset below which the pace warning is skipped. |
-| `cacheColdToastSeconds`  | `30`          | Seconds the cold cache toast stays visible (at least 1).             |
+| Option                   | Default       | What it does                                                            |
+| ------------------------ | ------------- | ----------------------------------------------------------------------- |
+| `theme`                  | `tokyo-night` | Color theme. An unknown name falls back to `tokyo-night`.               |
+| `glyphs`                 | `unicode`     | Glyph set: `unicode` or `nerd`.                                         |
+| `contextGradeB`          | `50`          | Context window percent at which the grade becomes B (0 to 100).         |
+| `contextGradeC`          | `70`          | Context percent for grade C (0 to 100).                                 |
+| `contextGradeD`          | `85`          | Context percent for grade D (0 to 100).                                 |
+| `contextGradeF`          | `92`          | Context percent for grade F (0 to 100).                                 |
+| `cacheColdRecacheTokens` | `50000`       | Tokens a cold cache must rewrite before the HUD warns.                  |
+| `cacheMissWindow`        | `3`           | Number of recent requests checked for cache misses (at least 1).        |
+| `loopRepeatCount`        | `3`           | Identical tool calls within one turn that count as a loop (at least 2). |
+| `paceRatioLimit`         | `1.5`         | Burn rate over the even-pace rate above which the HUD warns.            |
+| `paceResetMinHours`      | `1`           | Hours to a rate limit reset below which the pace warning is skipped.    |
+| `cacheColdToastSeconds`  | `30`          | Seconds before the cache goes cold at which the HUD warns (at least 1). |
 
 ## Themes and glyph sets
 
@@ -79,6 +79,8 @@ The session grade is the worst grade of four checks, shown in the band with the 
 - The tools pane is only placed in wide terminals (see Surfaces).
 
 ## Development checks
+
+Setup: run `bun install`, then load the plugin once with `claude --plugin-dir .` so `.claude-plugin/types/` is generated (`tsconfig.json` extends it). Then run the checks.
 
 ```sh
 claude plugin validate --strict .
