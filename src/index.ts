@@ -12,6 +12,7 @@ import {
 } from './signals/collect_agents';
 import { refreshGit } from './signals/collect_git';
 import { recordAppend } from './signals/collect_append';
+import { recordMermaid } from './signals/collect_mermaid';
 import { recordMeasure, sampleUsage } from './signals/collect_measure';
 import { loadAnswers, recordAnswers } from './signals/collect_questions';
 import { recordSessionStart } from './signals/collect_session';
@@ -83,6 +84,7 @@ function registerTurnEvents(on: On, config: HudConfig): void {
     });
     on('turn.complete', async ($, e, next) => {
         await recordTurnComplete($, e);
+        await recordMermaid($, e);
         await sampleUsage($, e);
         await announcePace($, config);
         await refreshGit($);
