@@ -1,7 +1,7 @@
 /**
  * Toasts: announces events once per occurrence from event hooks. A cache miss
  * names its cause and the tokens rewritten; a warm cache close to going cold
- * warns once while no turn runs. The toasts atom remembers what was already
+ * warns once while no turn runs; a tool loop warns once per turn. The toasts atom remembers what was already
  * announced. Nothing here draws.
  */
 import type { EngineInterface } from 'claude-code';
@@ -131,5 +131,34 @@ export async function announceCacheCold(
         await announceCold(createDeps($), config);
     } catch {
         // NOTE:: a toast that fails must never break the ticker.
+    }
+}
+
+export function loopToast(loop: { tool: string; count: number }): string {
+    return `loop: ${loop.tool} called ${String(loop.count)} times with the same input`;
+}
+
+async function announceLoopWith(deps: ToastDeps): Promise<void> {
+    const { loop } = await deps.state.tools.get();
+    if (loop === null) {
+        return;
+    }
+    const { number } = await deps.state.turn.get();
+    const { loopWarnedTurn } = await deps.state.toasts.get();
+    if (loopWarnedTurn === number) {
+        return;
+    }
+    await deps.state.toasts.update((current) => ({
+        ...current,
+        loopWarnedTurn: number,
+    }));
+    deps.ui.toast(loopToast(loop));
+}
+
+export async function announceLoop($: EngineInterface): Promise<void> {
+    try {
+        await announceLoopWith(createDeps($));
+    } catch {
+        // NOTE:: a toast that fails must never break the tool call.
     }
 }

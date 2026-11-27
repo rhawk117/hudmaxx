@@ -35,7 +35,11 @@ import { registerCodeBlock } from './surfaces/code_block';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
 import { registerStatusLine } from './surfaces/statusline';
-import { announceCacheCold, announceCacheMiss } from './surfaces/toasts';
+import {
+    announceCacheCold,
+    announceCacheMiss,
+    announceLoop,
+} from './surfaces/toasts';
 import { registerToolGroup } from './surfaces/tool_group';
 
 function ignoreFailure(): null {
@@ -95,6 +99,7 @@ function registerStepEvents(on: On): void {
 function registerToolEvents(on: On, config: HudConfig): void {
     on('tool.call', async ($, e, next) => {
         const open = await beginToolCall($, e, config).catch(ignoreFailure);
+        await announceLoop($).catch(ignoreFailure);
         await beginAgentTool($, e).catch(ignoreFailure);
         let reply;
         try {
