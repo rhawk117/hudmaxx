@@ -20,6 +20,7 @@ interface Parsed {
     line: string;
     args: string[];
     targets: string[];
+    name: string;
     sudo: boolean;
     piped: boolean;
 }
@@ -35,6 +36,7 @@ const TOKEN =
 const QUOTED = /'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/g;
 const SPACED_REDIRECT = /(\d*>>?)[ \t]+(?=[^\s&])/g;
 const REDIRECT = /^(?:\d*|&)>>?(.*)$/;
+const DURATION = /^\d+(?:\.\d+)?[smhd]?$/;
 const URL = /https?:\/\//;
 const ASSIGNMENT = /^\w+=/;
 const EXTENSION = /\.[A-Za-z0-9]{1,5}$/;
@@ -46,13 +48,19 @@ const INSTALL = /^(?:npm|bun|pnpm|yarn|pip|uv|cargo)\s+(?:install|i|add)\b/;
 const NETWORK =
     /^(?:curl|wget|ssh|scp|nc|gh)(?:\s|$)|^git\s+(?:push|pull|fetch|clone)\b|^docker\s+(?:pull|push)\b|^uv\s+pip\b|^rsync\s(?:.*\s)?[^\s/-][^\s/]*:/;
 
-const PREFIXES: ReadonlySet<string> = new Set([
-    'sudo',
-    'env',
-    'nohup',
-    'time',
-    'command',
-]);
+const PREFIXES: ReadonlySet<string> = new Set(
+    'sudo env nohup time command exec'.split(' '),
+);
+
+const WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'nice']);
+const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh']);
+const SINKS: ReadonlySet<string> = new Set(
+    '/dev/null /dev/stdout /dev/stderr /dev/tty'.split(' '),
+);
+const FILE_COMMANDS: ReadonlySet<string> = new Set(
+    'rm mv cp ls cat mkdir rmdir touch chmod chown ln tee shred'.split(' '),
+);
+const MODE_COMMANDS: ReadonlySet<string> = new Set(['chmod', 'chown']);
 
 const HIGH_RULES: readonly Rule[] = [
     [
@@ -63,6 +71,8 @@ const HIGH_RULES: readonly Rule[] = [
     [/^git\s+clean\s(?:.*\s)?(?:-\w*f|--force)/, 'git clean -f'],
     [/^git\s+push\s(?:.*\s)?(?:-\w*f\w*|--force\S*)(?:\s|$)/, 'forced push'],
     [/^dd(?:\s|$)/, 'raw disk write'],
+    [/^shred(?:\s|$)/, 'destroys file contents'],
+    [/^find\s(?:.*\s)?(?:-delete|-exec\s+rm)\b/, 'find deletes files'],
     [/^mkfs/, 'formats a filesystem'],
     [
         /^(?:chmod|chown)\s(?:.*\s)?(?:-\w*R|--recursive)/,
@@ -119,15 +129,28 @@ function stripPrefix(words: readonly string[]): string[] {
     return start === -1 ? [] : words.slice(start);
 }
 
+function unwrap(words: readonly string[]): string[] {
+    let core = stripPrefix(words);
+    while (WRAPPERS.has(core[0] ?? '')) {
+        const rest = core.slice(1);
+        const start = rest.findIndex(
+            (word) => !word.startsWith('-') && !DURATION.test(word),
+        );
+        core = start === -1 ? [] : stripPrefix(rest.slice(start));
+    }
+    return core;
+}
+
 function redirectTarget(word: string): string {
     return REDIRECT.exec(word)?.[1] ?? '';
 }
 
 function parse(segment: Segment): Parsed {
     const plain = segment.words.filter((word) => !REDIRECT.test(word));
-    const core = stripPrefix(plain);
+    const core = unwrap(plain);
     const [first = '', ...args] = core;
     return {
+        name: baseName(first),
         line: [baseName(first), ...args].join(' '),
         args,
         targets: segment.words
@@ -139,13 +162,32 @@ function parse(segment: Segment): Parsed {
     };
 }
 
+function expandShell(segment: Segment): Segment[] {
+    const plain = segment.words.filter((word) => !REDIRECT.test(word));
+    const core = unwrap(plain);
+    const script = core[2];
+    if (!SHELLS.has(baseName(core[0] ?? '')) || core[1] !== '-c') {
+        return [segment];
+    }
+    if (script === undefined) {
+        return [segment];
+    }
+    const sudo = plain.slice(0, plain.length - core.length).includes('sudo');
+    return splitCommand(script)
+        .flatMap((inner) => expandShell(inner))
+        .map((inner, index) => ({
+            words: sudo ? ['sudo', ...inner.words] : inner.words,
+            piped: index === 0 ? segment.piped : inner.piped,
+        }));
+}
+
 function firstMatch(rules: readonly Rule[], line: string): string | null {
     const rule = rules.find(([pattern]) => pattern.test(line));
     return rule === undefined ? null : rule[1];
 }
 
 function isDevice(target: string): boolean {
-    return target.startsWith('/dev/') && target !== '/dev/null';
+    return target.startsWith('/dev/') && !SINKS.has(target);
 }
 
 function highReason(parsed: Parsed, previous: Parsed | null): string | null {
@@ -163,7 +205,7 @@ function highReason(parsed: Parsed, previous: Parsed | null): string | null {
 }
 
 function mediumReason(parsed: Parsed): string | null {
-    if (parsed.targets.some((target) => target !== '/dev/null')) {
+    if (parsed.targets.some((target) => !SINKS.has(target))) {
         return 'redirects output to a file';
     }
     return firstMatch(WRITE_RULES, parsed.line);
@@ -180,6 +222,18 @@ function looksLikePath(word: string): boolean {
     }
     const prefixed = /^(?:\.{1,2}\/|~)/.test(word);
     return prefixed || word.includes('/') || EXTENSION.test(word);
+}
+
+function operands(parsed: Parsed): string[] {
+    if (parsed.name === 'find') {
+        const end = parsed.args.findIndex((arg) => /^[-(!]/.test(arg));
+        return end === -1 ? parsed.args : parsed.args.slice(0, end);
+    }
+    if (!FILE_COMMANDS.has(parsed.name)) {
+        return parsed.args.filter((arg) => looksLikePath(arg));
+    }
+    const files = parsed.args.filter((arg) => !arg.startsWith('-'));
+    return MODE_COMMANDS.has(parsed.name) ? files.slice(1) : files;
 }
 
 function riskOf(
@@ -211,7 +265,9 @@ function raiseRisk(
 }
 
 export function explainCommand(command: string): CommandFacts {
-    const parsedList = splitCommand(command).map((segment) => parse(segment));
+    const parsedList = splitCommand(command)
+        .flatMap((segment) => expandShell(segment))
+        .map((segment) => parse(segment));
     const touches = new Set<string>();
     const facts: CommandFacts = {
         touches: [],
@@ -223,10 +279,8 @@ export function explainCommand(command: string): CommandFacts {
         const verdict = riskOf(parsed, parsedList[index - 1] ?? null);
         facts.usesNetwork = facts.usesNetwork || usesNetworkIn(parsed);
         raiseRisk(facts, verdict);
-        for (const path of [...parsed.args, ...parsed.targets]) {
-            if (looksLikePath(path)) {
-                touches.add(path);
-            }
+        for (const path of [...operands(parsed), ...parsed.targets]) {
+            touches.add(path);
         }
     });
     facts.touches = [...touches].slice(0, MAX_TOUCHES);

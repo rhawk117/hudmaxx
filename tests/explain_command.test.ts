@@ -73,6 +73,34 @@ describe('explainCommand', () => {
     });
 });
 
+describe('explainCommand wrappers and operands', () => {
+    test('operands of file commands count without a slash', () => {
+        expect(explainCommand('rm -rf build').touches).toEqual(['build']);
+        expect(explainCommand('ls src').touches).toEqual(['src']);
+        expect(explainCommand('find . -name x -print').touches).toEqual(['.']);
+    });
+
+    test('wrappers are looked through', () => {
+        const commands = [
+            'find . | xargs rm -rf',
+            'bash -c "rm -rf build"',
+            'timeout 5 rm -rf build',
+            'nice rm -rf dist',
+            'find . -name "*.tmp" -delete',
+            'shred -u secret.txt',
+        ];
+        for (const command of commands) {
+            expect(explainCommand(command).risk).toBe('high');
+        }
+    });
+
+    test('standard streams are not device writes', () => {
+        for (const sink of ['/dev/stdout', '/dev/stderr', '/dev/tty']) {
+            expect(explainCommand(`echo x > ${sink}`).risk).toBe('low');
+        }
+    });
+});
+
 describe('explainTool', () => {
     test('Bash goes through explainCommand', () => {
         expect(explainTool('Bash', { command: 'rm -rf x/y' }).risk).toBe(
