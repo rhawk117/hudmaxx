@@ -144,11 +144,12 @@ describe('collectMeasure', () => {
 
     test('a turn complete holds the auto-compact threshold, off holds no count', async ($, on) => {
         const seen = stubMeasure(on);
-        const breakdowns: (Partial<SessionContextBreakdown> | undefined)[] = [
-            { isAutoCompactEnabled: true, autoCompactThreshold: 160000 },
-            undefined,
-            { isAutoCompactEnabled: false },
-        ];
+        const breakdowns: Array<Partial<SessionContextBreakdown> | undefined> =
+            [
+                { isAutoCompactEnabled: true, autoCompactThreshold: 160000 },
+                undefined,
+                { isAutoCompactEnabled: false },
+            ];
         let call = 0;
         on('session.usage', () => ({
             value: {
@@ -180,6 +181,94 @@ describe('collectMeasure', () => {
             { isEnabled: true, thresholdTokens: 160000 },
             { isEnabled: false, thresholdTokens: null },
         ]);
+    });
+
+    test('a failed usage read keeps the held auto-compact value and the turn', async ($, on) => {
+        const seen = stubMeasure(on);
+        let isFailing = false;
+        const held = {
+            isAutoCompactEnabled: true,
+            autoCompactThreshold: 160000,
+        } as SessionContextBreakdown;
+        on('session.usage', () => {
+            if (isFailing) {
+                throw new Error('usage unavailable');
+            }
+            return {
+                value: {
+                    startedAt: 0,
+                    context: {
+                        tokens: 1,
+                        window: 100,
+                        percent: 1,
+                        breakdown: held,
+                    },
+                    rateLimits: [],
+                },
+            };
+        });
+        const turn = {
+            answer: '',
+            durationMs: 1,
+            isAborted: false,
+            turnId: 't1',
+            reason: 'answer' as const,
+        };
+        await $.turn.complete(turn);
+        isFailing = true;
+        await expect($.turn.complete(turn)).resolves.toEqual({ text: '' });
+        expect(seen.written()?.autoCompact).toEqual({
+            isEnabled: true,
+            thresholdTokens: 160000,
+        });
+    });
+
+    test('a measure state without the field reads auto-compact as null', async ($, on) => {
+        const held: { value?: MeasureState } = {};
+        on('state.get', () => ({
+            value: {
+                value: {
+                    contextTokens: null,
+                    contextWindow: null,
+                    contextPercent: null,
+                    limits: [],
+                    costUsd: null,
+                    linesAdded: null,
+                    linesRemoved: null,
+                    samples: {
+                        context: [],
+                        cost: [],
+                        fiveHour: [],
+                        sevenDay: [],
+                    },
+                },
+                version: 1,
+            },
+        }));
+        mock.clock(on);
+        on('turn.complete', () => ({ text: '' }));
+        on('session.usage', () => ({
+            value: {
+                startedAt: 0,
+                context: { tokens: 1, window: 100, percent: 1 },
+                rateLimits: [],
+            },
+        }));
+        on('state.set', (_api, e) => {
+            const write = e as unknown as MeasureWrite;
+            if (write.key === 'measure') {
+                held.value = write.value;
+            }
+            return { value: { isSet: true, version: 1 } };
+        });
+        await $.turn.complete({
+            answer: '',
+            durationMs: 1,
+            isAborted: false,
+            turnId: 't1',
+            reason: 'answer',
+        });
+        expect(held.value?.autoCompact).toBeNull();
     });
 
     test('three turns growing 3000 tokens give a 3000 trend, subagents add none', async ($, on) => {
