@@ -1,0 +1,60 @@
+/**
+ * Hub catch: when the collectors the hub calls fail, because the state they
+ * read and write rejects, the tool reply and the spawn result still reach the
+ * caller unchanged, and a failure of the engine's own next(e) still reaches
+ * the caller.
+ */
+import type { Args, On } from 'claude-code';
+import { describe, expect, test } from 'claude-code/testing';
+
+const AGENT_ID = 'agent-1';
+
+const SPAWN = {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- tool_use_id is the engine's field name
+    tool_use_id: 'spawn-1',
+    prompt: 'look around',
+    description: 'scout',
+    subagentType: 'Explore',
+    provider: { kind: 'builtin' },
+    parentModel: 'claude-test-model',
+    background: false,
+    fork: false,
+} as unknown as Args<'agent.spawn'>;
+
+function breakState(on: On): void {
+    on('clock.now', () => ({ value: 1 }));
+    on('state.get', () => {
+        throw new Error('state read failed');
+    });
+    on('state.set', () => {
+        throw new Error('state write failed');
+    });
+}
+
+describe('hub catch', () => {
+    test('a failing collector leaves the tool reply unchanged', async ($, on) => {
+        breakState(on);
+        const reply = { result: 'ok' };
+        on('tool.call', () => reply);
+        const got = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        expect(got).toEqual(reply);
+    });
+
+    test('a failing collector leaves the spawn result unchanged', async ($, on) => {
+        breakState(on);
+        const result = { model: 'claude-test-model', agentId: AGENT_ID };
+        on('agent.spawn', () => result);
+        const got = await $.agent.spawn(SPAWN);
+        expect(got).toEqual(result);
+    });
+
+    test('a failure of next(e) itself still reaches the caller', async ($, on) => {
+        breakState(on);
+        on('tool.call', () => {
+            throw new Error('tool exploded');
+        });
+        await expect(
+            $.tool.call({ tool: 'Bash', command: 'ls' }),
+        ).rejects.toThrow('no implementation for tool.call');
+    });
+});

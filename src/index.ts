@@ -35,14 +35,19 @@ import { registerReplyCard } from './surfaces/reply_card';
 import { registerStatusLine } from './surfaces/statusline';
 import { registerToolGroup } from './surfaces/tool_group';
 
+function ignoreFailure(): null {
+    // NOTE:: a failing collector must never block the engine's event
+    return null;
+}
+
 function registerSessionEvents(on: On): void {
     on('classic.SessionStart', async ($, e, next) => {
-        await recordSessionStart($, e);
-        await reloadSnapshot($, e);
+        await recordSessionStart($, e).catch(ignoreFailure);
+        await reloadSnapshot($, e).catch(ignoreFailure);
         startTicker($);
-        await refreshGit($);
+        await refreshGit($).catch(ignoreFailure);
         return next(e);
-    });
+    }).catch(($, e, next) => next(e));
 }
 
 function registerMeasureEvents(on: On): void {
@@ -84,32 +89,36 @@ function registerStepEvents(on: On): void {
 
 function registerToolEvents(on: On, config: HudConfig): void {
     on('tool.call', async ($, e, next) => {
-        const open = await beginToolCall($, e, config);
-        await beginAgentTool($, e);
+        const open = await beginToolCall($, e, config).catch(ignoreFailure);
+        await beginAgentTool($, e).catch(ignoreFailure);
         let reply;
         try {
             reply = await next(e);
         } catch (error) {
-            await finishToolCall($, open, { kind: 'failure', error });
-            await finishAgentTool($, e);
+            await finishToolCall($, open, { kind: 'failure', error }).catch(
+                ignoreFailure,
+            );
+            await finishAgentTool($, e).catch(ignoreFailure);
             throw error;
         }
-        await finishToolCall($, open, { kind: 'reply', reply });
-        await finishAgentTool($, e);
+        await finishToolCall($, open, { kind: 'reply', reply }).catch(
+            ignoreFailure,
+        );
+        await finishAgentTool($, e).catch(ignoreFailure);
         return reply;
-    });
+    }).catch(($, e, next) => next(e));
 }
 
 function registerAgentEvents(on: On): void {
     on('agent.spawn', async ($, e, next) => {
         const result = await next(e);
-        await recordAgentSpawn($, e, result);
+        await recordAgentSpawn($, e, result).catch(ignoreFailure);
         return result;
-    });
+    }).catch(($, e, next) => next(e));
     on('agent.report', async ($, e, next) => {
-        await recordAgentReport($, e);
+        await recordAgentReport($, e).catch(ignoreFailure);
         return next(e);
-    });
+    }).catch(($, e, next) => next(e));
 }
 
 export function register(on: On, options: unknown): void {
