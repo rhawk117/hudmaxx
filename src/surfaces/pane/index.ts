@@ -1,9 +1,10 @@
 /**
  * Pane surface: opens the tabbed hudmaxx pane when a turn starts and draws
  * it. The first body row is a header: the title at the left, a rule, then four
- * plain tab buttons at the right end; each tab is a builder in TABS. The
- * engine draws the frame, so the body carries no box. The render hook only
- * reads state; the tab write happens in the button press handler.
+ * tabs at the right end; each tab is a builder in TABS. The selected tab is an
+ * accent bold Text, the others dim plain Buttons, or bare digits when the row
+ * is narrow. The engine draws the frame, so the body carries no box. The
+ * render hook only reads state; the tab write happens in the press handler.
  */
 import type { EngineInterface, On } from 'claude-code';
 
@@ -159,10 +160,16 @@ export interface HeaderLayout {
     mode: TabMode;
 }
 
+function tabText(info: PaneTabInfo, mode: TabMode): string {
+    if (mode === 'compact') {
+        return info.key;
+    }
+    return `${info.key}: ${info.label}`;
+}
+
 export function tabsWidth(mode: TabMode): number {
     const widths = PANE_TABS.map((info) => {
-        const label = mode === 'compact' ? '' : ` ${info.label}`;
-        return displayWidth(`${info.key}:${label}`);
+        return displayWidth(tabText(info, mode));
     });
     const total = widths.reduce((sum, width) => sum + width, 0);
     return total + TAB_GAP * (PANE_TABS.length - 1);
@@ -172,21 +179,40 @@ function paneTitle(tab: PaneTab): string {
     if (tab === 'tools') {
         return TOOLS_TITLE;
     }
+    return shortTitle(tab);
+}
+
+function shortTitle(tab: PaneTab): string {
     return (
         PANE_TABS.find((info) => info.tab === tab)?.label.toLowerCase() ?? tab
     );
 }
 
+function fits(title: string, mode: TabMode, columns: number): boolean {
+    const used =
+        displayWidth(title) + MIN_RULE + HEADER_SPACES + tabsWidth(mode);
+    return used <= columns;
+}
+
+function pickForm(tab: PaneTab, columns: number): [string, TabMode] {
+    const long = paneTitle(tab);
+    const short = shortTitle(tab);
+    if (fits(long, 'full', columns)) {
+        return [long, 'full'];
+    }
+    if (fits(short, 'full', columns)) {
+        return [short, 'full'];
+    }
+    return [short, 'compact'];
+}
+
 /**
  * Sizes the header so title, rule and tabs add up to exactly `columns`. The
- * tab labels shrink to their digits before the title is cut.
+ * title falls back to the tab's name first; only then do the tab labels
+ * shrink to their digits, and the title is cut last.
  */
 export function headerLayout(tab: PaneTab, columns: number): HeaderLayout {
-    const title = paneTitle(tab);
-    const titleWidth = displayWidth(title);
-    const fullFits =
-        titleWidth + MIN_RULE + HEADER_SPACES + tabsWidth('full') <= columns;
-    const mode: TabMode = fullFits ? 'full' : 'compact';
+    const [title, mode] = pickForm(tab, columns);
     const room = Math.max(
         0,
         columns - tabsWidth(mode) - MIN_RULE - HEADER_SPACES,
@@ -204,16 +230,30 @@ export function registerPane(on: On, config: HudConfig): void {
         const view = await readView(deps, config);
         const table = deps.ui.elements(e);
         const layout = headerLayout(view.pane.tab, e.props.bodyColumns);
-        const buttons = PANE_TABS.map((info) =>
-            table.Button({
+        const buttons = PANE_TABS.map((info) => {
+            const text = tabText(info, layout.mode);
+            if (info.tab === view.pane.tab) {
+                return table.Text({
+                    color: view.theme.colors.accent,
+                    weight: 'bold',
+                    children: [text],
+                });
+            }
+            if (layout.mode === 'compact') {
+                return table.Text({
+                    dimColor: true,
+                    children: [text],
+                });
+            }
+            return table.Button({
                 key: info.key,
-                label: layout.mode === 'compact' ? '' : info.label,
+                label: info.label,
                 hotkey: info.key,
                 plain: true,
-                dimColor: info.tab !== view.pane.tab,
+                dimColor: true,
                 onPress: () => showTab(deps, info.tab),
-            }),
-        );
+            });
+        });
         const rows = TABS[view.pane.tab](
             view,
             e.props.bodyColumns,

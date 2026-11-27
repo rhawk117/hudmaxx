@@ -64,7 +64,7 @@ describe('TABS', () => {
 
 describe('headerLayout', () => {
     test('title, rule and tabs fill the body exactly at every width', () => {
-        for (const columns of [80, 110, 144, 200]) {
+        for (const columns of [30, 63, 80, 110, 144, 200]) {
             for (const { tab } of PANE_TABS) {
                 const layout = headerLayout(tab, columns);
                 const used =
@@ -77,15 +77,16 @@ describe('headerLayout', () => {
         }
     });
 
-    test('the labels shrink to digits before the title is cut', () => {
-        const wide = headerLayout('tools', 80);
+    test('the title falls back to the tab name before the labels shrink', () => {
+        const wide = headerLayout('tools', 144);
         expect(wide.mode).toBe('full');
-        const narrow = headerLayout('tools', 50);
+        expect(wide.title).toBe('tools · live · all agents');
+        const dock = headerLayout('tools', 63);
+        expect(dock.mode).toBe('full');
+        expect(dock.title).toBe('tools');
+        const narrow = headerLayout('tools', 30);
         expect(narrow.mode).toBe('compact');
-        expect(narrow.title).toBe('tools · live · all agents');
-        expect(headerLayout('tools', 30).title).not.toBe(
-            'tools · live · all agents',
-        );
+        expect(narrow.title).toBe('tools');
     });
 });
 
@@ -109,7 +110,12 @@ describe('registerPane', () => {
             },
             viewport: { columns: 120, rows: 30 },
         });
-        expect(m.find({ type: 'Button', text: '1: Tools' })).toBeDefined();
+        const selected = await m.find({ type: 'Text', text: '1: Tools' });
+        expect(selected?.props.weight).toBe('bold');
+        expect(selected?.props.color).toBe(VIEW.theme.colors.accent);
+        const other = await m.find({ type: 'Button', key: '2' });
+        expect(other?.props.dimColor).toBe(true);
+        expect(selected?.props.dimColor).toBeUndefined();
         for (const { key, tab } of [
             { key: '2', tab: 'cache' },
             { key: '3', tab: 'agents' },
@@ -120,6 +126,29 @@ describe('registerPane', () => {
             expect(m.find({ type: 'Text', text: tab })).toBeDefined();
         }
         await m.drawn();
+        await m.unmount();
+    });
+
+    test('a narrow pane draws the tabs as bare Text digits', async ($, on) => {
+        stubOpen(on, 'placed');
+        const m = await $.ui.mount({
+            plugin: 'hudmaxx',
+            surface: 'terminal',
+            component: 'Pane',
+            requestId: REQUEST_ID,
+            props: {
+                title: 'hudmaxx',
+                isFocused: true,
+                bodyColumns: 30,
+                placement: 'inline',
+                scroll: { offset: 0, bodyRows: 20 },
+                view: {},
+            },
+            viewport: { columns: 40, rows: 30 },
+        });
+        expect(await m.findAll({ type: 'Button' })).toHaveLength(0);
+        const digits = await m.findAll({ type: 'Text', text: /^[1-4]$/ });
+        expect(digits).toHaveLength(4);
         await m.unmount();
     });
 
