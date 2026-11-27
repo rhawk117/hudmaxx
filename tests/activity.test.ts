@@ -53,4 +53,14 @@ describe('primaryActivity', () => {
         const feed = [call({ tool: 'Task', target: '' })];
         expect(primaryActivity('tool', feed).label).toBe('Task');
     });
+
+    test('a tool phase with no running call in the feed reads working', () => {
+        expect(primaryActivity('tool', [])).toEqual({
+            kind: 'tool',
+            label: 'working',
+        });
+        expect(primaryActivity('tool', [call({ status: 'ok' })]).label).toBe(
+            'working',
+        );
+    });
 });
