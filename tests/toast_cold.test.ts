@@ -14,6 +14,7 @@ const START = 1_000_000;
 const TTL_MS = 300_000;
 const WARN_MS = 30_000;
 const OPTION_MS = 60_000;
+const CROSS_TICKS = 3;
 
 interface StateEvent {
     key: string;
@@ -22,12 +23,13 @@ interface StateEvent {
 
 function stubCold(
     on: On,
-    options: { isRunning: boolean },
+    options: { isRunning: boolean; warnMs: number },
 ): { clock: ReturnType<typeof mock.clock>; toasts: string[] } {
     const toasts: string[] = [];
     const clock = mock.clock(on, { now: START });
+    const requestAt = START - (TTL_MS - options.warnMs) + CROSS_TICKS * TICK_MS;
     const sample = {
-        at: START,
+        at: requestAt,
         agentId: null,
         cacheRead: 5000,
         cacheWrite5m: 100,
@@ -35,7 +37,7 @@ function stubCold(
     };
     const held = new Map<string, unknown>([
         ['turn', { isRunning: options.isRunning }],
-        ['step', { lastRequestAt: START, model: null, requests: [sample] }],
+        ['step', { lastRequestAt: requestAt, model: null, requests: [sample] }],
     ]);
     on('classic.SessionStart', () => ({}));
     on('session.version', () => ({ value: { version: '1' } }));
@@ -58,9 +60,9 @@ function stubCold(
 
 describe('toastCold', () => {
     test('one toast 30 seconds before cold while idle', async ($, on) => {
-        const seen = stubCold(on, { isRunning: false });
+        const seen = stubCold(on, { isRunning: false, warnMs: WARN_MS });
         await $.classic.SessionStart({ source: 'startup' });
-        await seen.clock.advance(TTL_MS - WARN_MS);
+        await seen.clock.advance(CROSS_TICKS * TICK_MS);
         expect(seen.toasts).toHaveLength(1);
         expect(seen.toasts[0]).toContain('cache goes cold in 30s');
         await seen.clock.advance(TICK_MS);
@@ -74,25 +76,25 @@ describe('toastCold', () => {
         'option 60 raises the toast 60 seconds before cold',
         sixty,
         async ($, on) => {
-            const seen = stubCold(on, { isRunning: false });
+            const seen = stubCold(on, { isRunning: false, warnMs: OPTION_MS });
             await $.classic.SessionStart({ source: 'startup' });
-            await seen.clock.advance(TTL_MS - OPTION_MS);
+            await seen.clock.advance(CROSS_TICKS * TICK_MS);
             expect(seen.toasts).toHaveLength(1);
             expect(seen.toasts[0]).toContain('cache goes cold in 60s');
         },
     );
 
     test('default does not raise the toast at 60 seconds', async ($, on) => {
-        const seen = stubCold(on, { isRunning: false });
+        const seen = stubCold(on, { isRunning: false, warnMs: OPTION_MS });
         await $.classic.SessionStart({ source: 'startup' });
-        await seen.clock.advance(TTL_MS - OPTION_MS);
+        await seen.clock.advance(CROSS_TICKS * TICK_MS);
         expect(seen.toasts).toHaveLength(0);
     });
 
     test('no toast while a turn is running', async ($, on) => {
-        const seen = stubCold(on, { isRunning: true });
+        const seen = stubCold(on, { isRunning: true, warnMs: WARN_MS });
         await $.classic.SessionStart({ source: 'startup' });
-        await seen.clock.advance(TTL_MS - WARN_MS);
+        await seen.clock.advance(CROSS_TICKS * TICK_MS);
         expect(seen.toasts).toHaveLength(0);
     });
 });

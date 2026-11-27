@@ -27,6 +27,28 @@ interface Seen {
 function stubEngine(on: On): Seen {
     const seen: Seen = { percent: 0, toasts: [], held: new Map() };
     mock.clock(on, { now: NOW });
+    mock.store(on, {});
+    on('vcs.detect', (_api, e) => {
+        const { path } = e as unknown as { path: string };
+        return {
+            vcs: 'git',
+            root: path,
+            mainRoot: path,
+            revision: '1',
+            branch: null,
+            defaultBranch: null,
+            remote: null,
+        };
+    });
+    on('process.run', () => ({
+        value: {
+            exitCode: 0,
+            stdout: '',
+            stderr: '',
+            isStdoutTruncated: false,
+            isStderrTruncated: false,
+        },
+    }));
     on('turn.complete', () => ({ text: '' }));
     on('state.get', (_api, e) => {
         const key = (e as unknown as StateWrite).key;
