@@ -44,6 +44,7 @@ import {
     announceLoop,
 } from './surfaces/toasts';
 import { registerToolGroup } from './surfaces/tool_group';
+import { registerToolUse } from './surfaces/tool_use';
 
 function ignoreFailure(): null {
     // NOTE:: a failing collector must never block the engine's event
@@ -156,6 +157,7 @@ export function register(on: On, options: unknown): void {
     registerStatusLine(on, config);
     registerBand(on, config);
     registerToolGroup(on, config);
+    registerToolUse(on, config);
     registerAgentRow(on, config);
     registerPane(on, config);
     registerReplyCard(on, config);
