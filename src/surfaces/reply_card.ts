@@ -5,7 +5,12 @@
  * are still handed to the code block surface. The render hook only reads
  * state and builds the tree.
  */
-import type { EngineInterface, On, RenderElement } from 'claude-code';
+import type {
+    EngineInterface,
+    On,
+    RenderElement,
+    ResolveInput,
+} from 'claude-code';
 
 import { createState } from '../adapter/state';
 import type {
@@ -16,6 +21,9 @@ import type {
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
 import { resolveTheme } from '../palette/themes';
+import type { Theme } from '../palette/themes';
+import { splitCallouts } from '../render/callouts';
+import type { ReplyPart } from '../render/callouts';
 import { formatDuration } from '../render/format';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
@@ -28,6 +36,7 @@ const MAIN_AGENT = 'main';
 const CONTINUED = 'continued';
 const FALLBACK_COLUMNS = 80;
 const CARD_CHROME = 4;
+const LABELS = { note: 'Note', warning: 'Warning' } as const;
 
 const PRIORITY = {
     agent: 6,
@@ -142,6 +151,52 @@ export function replyHeaderCells(view: ReplyView, columns: number): Cell[] {
     return fitSegments(cells, columns, SEPARATOR);
 }
 
+interface CalloutCtx {
+    ui: Ui;
+    theme: Theme;
+    text: string;
+}
+
+function calloutBox(
+    ctx: CalloutCtx,
+    e: ResolveInput,
+    part: ReplyPart,
+): RenderElement {
+    const { ui, theme } = ctx;
+    const kind = part.kind === 'warning' ? 'warning' : 'note';
+    const color = theme.colors[kind];
+    const rows = part.text
+        .split('\n')
+        .map((row) => ui.line(e, [{ text: row, color: theme.colors.text }]));
+    return ui.elements(e).Box({
+        flexDirection: 'column',
+        borderStyle: 'round',
+        borderColor: color,
+        paddingX: 1,
+        children: [ui.line(e, [{ text: LABELS[kind], color }]), ...rows],
+    });
+}
+
+async function drawBody(
+    ctx: CalloutCtx,
+    e: ResolveInput,
+    drawProse: (text: string | null) => Promise<RenderElement>,
+): Promise<RenderElement[]> {
+    const parts = splitCallouts(ctx.text);
+    if (parts.length === 1 && parts[0]?.kind === 'prose') {
+        return [await drawProse(null)];
+    }
+    const body: RenderElement[] = [];
+    for (const part of parts) {
+        if (part.kind === 'prose') {
+            body.push(await drawProse(part.text));
+        } else {
+            body.push(calloutBox(ctx, e, part));
+        }
+    }
+    return body;
+}
+
 async function readView(state: State, props: ReplyProps): Promise<ReplyView> {
     const turn = (await state.turn.get()).number;
     const replies = await state.replies.get();
@@ -158,7 +213,16 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         const { state, ui } = createDeps($);
         const theme = resolveTheme(config.theme);
         const elements = ui.elements(e);
-        const body = await next(e);
+        const body = await drawBody(
+            { ui, theme, text: e.props.text },
+            e,
+            (text) => {
+                if (text === null) {
+                    return next(e);
+                }
+                return next({ ...e, props: { ...e.props, text } });
+            },
+        );
         const columns = (e.viewport?.columns ?? FALLBACK_COLUMNS) - CARD_CHROME;
         let spans = [{ text: CONTINUED, color: theme.colors.dim }];
         const view = await readView(state, e.props);
@@ -187,7 +251,7 @@ export function registerReplyCard(on: On, config: HudConfig): void {
             borderStyle: 'round',
             borderColor: theme.colors.dim,
             paddingX: 1,
-            children: [ui.line(e, spans), body, ...footer],
+            children: [ui.line(e, spans), ...body, ...footer],
         });
     });
 }
