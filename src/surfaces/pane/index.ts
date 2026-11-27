@@ -25,6 +25,7 @@ import type { Theme } from '../../palette/themes';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
+import { agentsTab } from './tab_agents';
 import { toolsTab } from './tab_tools';
 
 const PANE_ID = 'hudmaxx';
@@ -86,7 +87,7 @@ function placeholder(name: string): TabBuilder {
 export const TABS: Record<PaneTab, TabBuilder> = {
     tools: toolsTab,
     cache: placeholder('cache'),
-    agents: placeholder('agents'),
+    agents: agentsTab,
     limits: placeholder('limits'),
 };
 
