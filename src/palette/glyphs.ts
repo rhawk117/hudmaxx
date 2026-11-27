@@ -34,6 +34,7 @@ export const MARKS = {
     star: '★',
     approx: '≈',
     arrow: '→',
+    cache: '◇',
 } as const;
 
 export type Mark = keyof typeof MARKS;

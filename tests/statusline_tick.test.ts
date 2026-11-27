@@ -66,14 +66,14 @@ describe('status line tick', () => {
         await $.classic.SessionStart({ source: 'startup' });
         const first = await $.ui.mount(options);
         expect(
-            await first.find({ type: 'Text', text: 'cache 5m00s left' }),
+            await first.find({ type: 'Text', text: '◇ warm 05:00' }),
         ).toBeDefined();
         expect(await first.keepsBeneath()).toBe(false);
         await first.unmount();
         await clock.advance(FIVE_SECONDS);
         const later = await $.ui.mount(options);
         expect(
-            await later.find({ type: 'Text', text: 'cache 4m55s left' }),
+            await later.find({ type: 'Text', text: '◇ warm 04:55' }),
         ).toBeDefined();
         expect(await later.keepsBeneath()).toBe(false);
         await later.unmount();

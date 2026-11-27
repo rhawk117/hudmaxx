@@ -91,6 +91,19 @@ describe('buildCacheRow', () => {
         expect(cold).toContain('◇ cold');
     });
 
+    test('reads a one-hour lifetime as ttl 1h', () => {
+        const view: StatusView = {
+            ...makeView(NOW),
+            step: {
+                ...defaults.step,
+                requests: [{ ...BASE, at: NOW, cacheWrite1h: 40_000 }],
+            },
+        };
+        const text = rowText(view, 200);
+        expect(text).toContain('ttl 1h');
+        expect(text).toContain('◇ warm 60:00');
+    });
+
     test('drops missing facts without printing null, undefined or NaN', () => {
         const view: StatusView = {
             ...makeView(NOW),

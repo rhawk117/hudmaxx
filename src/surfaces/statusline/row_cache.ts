@@ -4,6 +4,7 @@
  * would re-cache. Pure: everything arrives in the view, and a fact that is
  * missing drops its cell.
  */
+import { MARKS } from '../../palette/glyphs';
 import { formatPercent, formatTokens } from '../../render/format';
 import { labelledRow } from '../../render/groups';
 import type { Group } from '../../render/groups';
@@ -14,7 +15,7 @@ import type { CacheView } from '../../signals/cache';
 import type { StatusView } from './index';
 
 const LABEL = 'cache';
-const STATE_MARK = '◇';
+const STATE_MARK = MARKS.cache;
 const HIT_GOOD = 80;
 const HIT_FAIR = 50;
 const WARM_SHARE = 0.2;
