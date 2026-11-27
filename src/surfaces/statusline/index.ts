@@ -1,8 +1,8 @@
 /**
  * Status line surface: draws five rows of hudmaxx over the engine's own
  * status line. The render hook only reads state and builds the tree. Each row
- * is a builder in ROWS. A one-second timer started on session start asks for a
- * redraw, so the cache countdown moves.
+ * is a builder in ROWS. The view reads the tick atom the hub ticker writes each
+ * second, so the cache countdown moves without a timer here.
  */
 import type { EngineInterface, On } from 'claude-code';
 
@@ -33,9 +33,6 @@ import { buildTokensRow } from './row_tokens';
 import { buildUsageRow } from './row_usage';
 
 const SEPARATOR = '  ';
-const TICK_MS = 1000;
-
-let cancelTick: (() => void) | null = null;
 
 export interface StatusView {
     session: SessionState;
@@ -89,6 +86,7 @@ async function readView(
     clock: Clock,
     config: HudConfig,
 ): Promise<StatusView> {
+    await state.tick.get();
     return {
         session: await state.session.get(),
         turn: await state.turn.get(),
@@ -102,24 +100,7 @@ async function readView(
     };
 }
 
-function startTicker($: EngineInterface): void {
-    cancelTick?.();
-    const clock = createClock($);
-    // oxlint-disable-next-line unicorn/no-array-callback-reference -- Clock.every is a timer, not an array method
-    cancelTick = clock.every(TICK_MS, () => {
-        $.ui.invalidate('ui.render');
-    });
-}
-
 export function registerStatusLine(on: On, config: HudConfig): void {
-    on(
-        'classic.SessionStart',
-        { source: ['startup', 'resume', 'clear', 'fork', 'compact'] },
-        async ($, e, next) => {
-            startTicker($);
-            return next(e);
-        },
-    );
     on('ui.render', { component: 'StatusLine' }, async ($, e) => {
         const { state, ui, clock } = createDeps($);
         const view = await readView(state, clock, config);
