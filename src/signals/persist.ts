@@ -5,7 +5,7 @@
  * The store is shared by all sessions and has no atomic update, so nothing is
  * ever rewritten as one collection.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
@@ -107,24 +107,19 @@ async function prune(store: Store): Promise<void> {
     }
 }
 
-export function registerPersist(on: On): void {
-    let scope: string | null = null;
+let scope: string | null = null;
 
-    // NOTE:: the matcher keeps this hook distinct from the other collectors'.
-    on('turn.complete', { isAborted: [true, false] }, async ($, e, next) => {
-        const result = await next(e);
-        try {
-            const deps = createDeps($);
-            const at = await deps.clock.now();
-            scope ??= at.toString(RADIX);
-            for (const key of PERSISTED_KEYS) {
-                await writeKey(deps, scope, key);
-            }
-            await deps.store.put(LATEST_KEY, { scope, at });
-            await prune(deps.store);
-        } catch {
-            // NOTE:: persistence must never break a turn.
+export async function writeSnapshot($: EngineInterface): Promise<void> {
+    try {
+        const deps = createDeps($);
+        const at = await deps.clock.now();
+        scope ??= at.toString(RADIX);
+        for (const key of PERSISTED_KEYS) {
+            await writeKey(deps, scope, key);
         }
-        return result;
-    });
+        await deps.store.put(LATEST_KEY, { scope, at });
+        await prune(deps.store);
+    } catch {
+        // NOTE:: persistence must never break a turn.
+    }
 }

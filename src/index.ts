@@ -16,7 +16,7 @@ import { beginToolCall, finishToolCall } from './signals/collect_tools';
 import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
-import { registerPersist } from './signals/persist';
+import { writeSnapshot } from './signals/persist';
 import { registerStatusLine } from './surfaces/statusline';
 
 function registerSessionEvents(on: On): void {
@@ -43,6 +43,7 @@ function registerTurnEvents(on: On): void {
         await recordTurnComplete($, e);
         await sampleUsage($);
         await refreshGit($);
+        await writeSnapshot($);
         return next(e);
     });
 }
@@ -83,7 +84,5 @@ export function register(on: On, options: unknown): void {
     registerStepEvents(on);
     registerTurnEvents(on);
     registerToolEvents(on, config);
-    registerPersist(on);
-    registerPersist(on);
     registerStatusLine(on, config);
 }
