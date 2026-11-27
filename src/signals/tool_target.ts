@@ -16,6 +16,8 @@ const PATTERN_TOOLS: ReadonlySet<string> = new Set(['Grep', 'Glob']);
 const ADDRESS_TOOLS: ReadonlySet<string> = new Set(['WebFetch', 'WebSearch']);
 const MCP_PREFIX = 'mcp__';
 const MCP_SEPARATOR = '__';
+const LEADING_CD =
+    /^\s*cd\s+(?:'[^']*'|"[^"]*"|[^\s&;|'"]+)\s*&&\s*(\S[\s\S]*)$/;
 
 function isFields(value: unknown): value is Fields {
     return typeof value === 'object' && value !== null;
@@ -39,12 +41,17 @@ function firstLine(text: string): string {
     return line === undefined ? '' : line.trim();
 }
 
+function withoutLeadingCd(command: string): string {
+    const match = LEADING_CD.exec(command);
+    return match?.[1] ?? command;
+}
+
 function rawTarget(tool: string, input: unknown): string {
     if (FILE_TOOLS.has(tool)) {
         return field(input, ['file_path', 'notebook_path', 'path']);
     }
     if (tool === 'Bash') {
-        return firstLine(field(input, ['command']));
+        return firstLine(withoutLeadingCd(field(input, ['command'])));
     }
     if (PATTERN_TOOLS.has(tool)) {
         return field(input, ['pattern']);

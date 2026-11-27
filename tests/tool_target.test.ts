@@ -25,6 +25,23 @@ describe('toolTarget', () => {
         );
     });
 
+    test('a leading cd is dropped in all three path forms', () => {
+        const run = (command: string): string =>
+            toolTarget('Bash', { command }, WIDE);
+        expect(run("cd '/tmp/a b' && ls -la")).toBe('ls -la');
+        expect(run('cd "/tmp/a b" && ls -la')).toBe('ls -la');
+        expect(run('cd /tmp/ab && ls -la')).toBe('ls -la');
+    });
+
+    test('a cd-only command and a cd later on stay whole', () => {
+        expect(toolTarget('Bash', { command: 'cd /tmp/ab' }, WIDE)).toBe(
+            'cd /tmp/ab',
+        );
+        expect(
+            toolTarget('Bash', { command: 'ls && cd /tmp/ab && ls' }, WIDE),
+        ).toBe('ls && cd /tmp/ab && ls');
+    });
+
     test('searches show the pattern and fetches the address', () => {
         expect(toolTarget('Grep', { pattern: 'foo.*' }, WIDE)).toBe('foo.*');
         expect(toolTarget('WebFetch', { url: 'https://x.dev' }, WIDE)).toBe(
