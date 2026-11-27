@@ -2,7 +2,9 @@
  * Tool-call fingerprints and loop detection. A fingerprint is a short hash of
  * the tool name plus its input serialized with object keys sorted at every
  * depth, so key order never changes it. The Bash description is a label, not
- * part of what the call does, so it is left out for Bash only.
+ * part of what the call does, so it is left out for Bash only. The hash
+ * carries a fixed letter prefix so a fingerprint is never all digits: an
+ * object lists all-digit keys first, which would reorder a record keyed by it.
  */
 export interface LoopFact {
     tool: string;
@@ -13,6 +15,7 @@ const FNV_OFFSET_BASIS = 2_166_136_261;
 const FNV_PRIME = 16_777_619;
 const HEX_RADIX = 16;
 const HEX_WIDTH = 8;
+const PREFIX = 'f';
 
 function stableStringify(value: unknown): string {
     if (Array.isArray(value)) {
@@ -39,7 +42,7 @@ function fnv1a(text: string): string {
     for (let index = 0; index < text.length; index += 1) {
         hash = Math.imul(hash ^ text.charCodeAt(index), FNV_PRIME) >>> 0;
     }
-    return hash.toString(HEX_RADIX).padStart(HEX_WIDTH, '0');
+    return PREFIX + hash.toString(HEX_RADIX).padStart(HEX_WIDTH, '0');
 }
 
 function withoutBashDescription(tool: string, input: unknown): unknown {

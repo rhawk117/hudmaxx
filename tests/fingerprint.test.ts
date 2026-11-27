@@ -44,7 +44,7 @@ describe('fingerprint', () => {
 
     test('handles undefined and primitive inputs', () => {
         expect(fingerprint('Bash', undefined)).toBe(fingerprint('Bash', null));
-        expect(fingerprint('Bash', 'ls')).toHaveLength(8);
+        expect(fingerprint('Bash', 'ls')).toMatch(/^f[0-9a-f]{8}$/);
     });
 });
 

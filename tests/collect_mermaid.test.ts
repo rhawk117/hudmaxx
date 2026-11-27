@@ -16,6 +16,8 @@ import { mermaidKey } from '../src/surfaces/code_block';
 const BAD = 'not a diagram';
 const GOOD = 'graph TD\n  A --> B';
 const FENCE = '```';
+// NOTE:: its hash, without the letter prefix, is all digits (89779880)
+const DIGIT_SOURCE = `${BAD} 12`;
 
 interface Write {
     key: string;
@@ -124,5 +126,22 @@ describe('collectMermaid', () => {
         );
         await complete($, reply(...sources));
         expect(Object.keys(seen.cache())).toHaveLength(MERMAID_CACHE_LIMIT);
+    });
+
+    test('drops the oldest entry, even when a key would be all digits', async ($, on) => {
+        const seen = stub(on, 'diagram');
+        const sources = Array.from(
+            { length: MERMAID_CACHE_LIMIT + 1 },
+            (_v, i) => `${BAD} ${String(i)}`,
+        );
+        await complete($, reply(...sources));
+        const keys = Object.keys(seen.cache());
+        expect(keys).not.toContain(mermaidKey(sources[0] ?? ''));
+        expect(keys).toContain(mermaidKey(sources[MERMAID_CACHE_LIMIT] ?? ''));
+        expect(keys).toContain(mermaidKey(DIGIT_SOURCE));
+    });
+
+    test('never builds a key from digits alone', () => {
+        expect(mermaidKey(DIGIT_SOURCE)).toMatch(/^[a-z]/);
     });
 });
