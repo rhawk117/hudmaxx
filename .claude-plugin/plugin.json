@@ -6,6 +6,7 @@
     "name": "rhawk117"
   },
   "license": "Apache-2.0",
+  "types": "./types/index.d.ts",
   "userConfig": {
     "theme": {
       "type": "string",
