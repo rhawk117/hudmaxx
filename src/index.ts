@@ -21,6 +21,7 @@ import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
 import { writeSnapshot } from './signals/persist';
+import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerStatusLine } from './surfaces/statusline';
 import { registerToolGroup } from './surfaces/tool_group';
 
@@ -43,6 +44,7 @@ function registerTurnEvents(on: On): void {
     on('turn.start', async ($, e, next) => {
         await recordTurnStart($, e);
         await resetToolLoop($);
+        await openPaneOnTurnStart($);
         return next(e);
     });
     on('turn.complete', async ($, e, next) => {
@@ -92,4 +94,5 @@ export function register(on: On, options: unknown): void {
     registerToolEvents(on, config);
     registerStatusLine(on, config);
     registerToolGroup(on, config);
+    registerPane(on, config);
 }
