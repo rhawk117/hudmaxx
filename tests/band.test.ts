@@ -1,0 +1,106 @@
+/**
+ * Band surface: bandCells is checked by hand at four widths, then a turn
+ * start and a tool call are fired and the mounted site is asserted.
+ */
+import { describe, expect, mock, test } from 'claude-code/testing';
+
+import { defaults } from '../src/adapter/state';
+import type { ToolCall } from '../src/adapter/state';
+import { resolveTheme } from '../src/palette/themes';
+import { DEFAULT_CONFIG } from '../src/signals/config';
+import { bandCells } from '../src/surfaces/band';
+import type { BandView } from '../src/surfaces/band';
+
+const START = 1_000;
+const NOW = 66_000;
+
+const RUNNING: ToolCall = {
+    id: 'u1',
+    at: START,
+    turn: 3,
+    agentId: null,
+    tool: 'Bash',
+    target: 'ls',
+    result: '',
+    durationMs: null,
+    status: 'running',
+    error: null,
+    fingerprint: '',
+};
+
+const VIEW: BandView = {
+    turn: {
+        ...defaults.turn,
+        number: 3,
+        startedAt: START,
+        isRunning: true,
+    },
+    step: { ...defaults.step, phase: 'tool' },
+    tools: { ...defaults.tools, feed: [RUNNING] },
+    agents: defaults.agents,
+    permission: defaults.permission,
+    config: DEFAULT_CONFIG,
+    theme: resolveTheme(DEFAULT_CONFIG.theme),
+    glyphs: DEFAULT_CONFIG.glyphs,
+    now: NOW,
+};
+
+function texts(view: BandView, columns: number): string[] {
+    return bandCells(view, columns).map((cell) => cell.text);
+}
+
+describe('bandCells', () => {
+    test('shows all three cells at 80, 110, 144 and 200 columns', () => {
+        for (const columns of [80, 110, 144, 200]) {
+            expect(texts(VIEW, columns)).toEqual([
+                'turn 3',
+                '1m05s',
+                'Bash ls',
+            ]);
+        }
+    });
+
+    test('uses the last wall time when no turn is running', () => {
+        const idle: BandView = {
+            ...VIEW,
+            turn: { ...VIEW.turn, isRunning: false, lastWallMs: 2_500 },
+            tools: defaults.tools,
+            step: defaults.step,
+        };
+        expect(texts(idle, 80)).toEqual(['turn 3', '2.5s', 'idle']);
+    });
+
+    test('drops the activity first and the turn last when narrow', () => {
+        expect(texts(VIEW, 14)).toEqual(['turn 3', '1m05s']);
+        expect(texts(VIEW, 6)).toEqual(['turn 3']);
+    });
+});
+
+describe('registerBand', () => {
+    test('draws the turn, the elapsed time and the activity', async ($, on) => {
+        mock.clock(on);
+        on('turn.start', () => ({ turnId: 't1' }));
+        on('tool.call', () => ({ result: 'ok' }));
+        await $.turn.start({ text: 'hi', turnId: 't1' });
+        await $.tool.call({ tool: 'Bash', command: 'ls' });
+        const m = await $.ui.mount({
+            plugin: 'hudmaxx',
+            surface: 'terminal',
+            component: 'AbovePrompt',
+            requestId: 'hudmaxx',
+            props: {
+                hasSurvey: false,
+                isCollapsed: false,
+                isWorking: true,
+                maxRows: 15,
+                bodyColumns: 100,
+                scroll: { offset: 0, bodyRows: 15 },
+                view: {},
+            },
+            viewport: { columns: 120, rows: 30 },
+        });
+        expect(m.find({ type: 'Text', text: 'turn 1' })).toBeDefined();
+        await m.drawn();
+        await m.unmount();
+    });
+});

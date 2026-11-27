@@ -21,6 +21,7 @@ import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
 import { writeSnapshot } from './signals/persist';
+import { registerBand } from './surfaces/band';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerStatusLine } from './surfaces/statusline';
 import { registerToolGroup } from './surfaces/tool_group';
@@ -93,6 +94,7 @@ export function register(on: On, options: unknown): void {
     registerTurnEvents(on);
     registerToolEvents(on, config);
     registerStatusLine(on, config);
+    registerBand(on, config);
     registerToolGroup(on, config);
     registerPane(on, config);
 }
