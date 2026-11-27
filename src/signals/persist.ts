@@ -185,6 +185,14 @@ async function readKey(
     }
 }
 
+async function clearPaneFlags(deps: PersistDeps): Promise<void> {
+    await deps.state.pane.update((current) => ({
+        ...current,
+        isOpen: false,
+        isPlaced: null,
+    }));
+}
+
 export async function reloadSnapshot(
     $: EngineInterface,
     e: Args<'classic.SessionStart'>,
@@ -200,6 +208,9 @@ export async function reloadSnapshot(
         }
         for (const key of PERSISTED_KEYS) {
             await readKey(deps, picked, key);
+        }
+        if (e.source === 'resume') {
+            await clearPaneFlags(deps);
         }
     } catch {
         // NOTE:: a reload that fails must never break the session.

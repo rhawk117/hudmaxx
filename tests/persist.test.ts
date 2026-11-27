@@ -43,7 +43,51 @@ function stubTurn(on: On): Map<string, unknown> {
     return held;
 }
 
+interface KeyEvent {
+    key: string;
+}
+
 describe('persist', () => {
+    test('a resume keeps the saved tab and the first turn start places the pane', async ($, on) => {
+        const values = new Map<string, unknown>();
+        let opens = 0;
+        mock.clock(on);
+        mock.store(on, {
+            [LATEST_KEY]: { scope: 'old', at: 1 },
+            [snapshotKey('old', 'pane')]: {
+                tab: 'cache',
+                isOpen: true,
+                isPlaced: true,
+            },
+        });
+        on('classic.SessionStart', () => ({}));
+        on('session.version', () => ({ value: { version: '1' } }));
+        on('session.model', () => ({ value: 'm' }));
+        on('turn.start', () => ({ turnId: 't1' }));
+        on('ui.open', () => {
+            opens += 1;
+            return { value: { isPlaced: true } };
+        });
+        on('state.get', (_api, e) => {
+            const { key } = e as unknown as KeyEvent;
+            return { value: { value: values.get(key), version: 1 } };
+        });
+        on('state.set', (_api, e) => {
+            const event = e as unknown as KeyEvent & { value: unknown };
+            values.set(event.key, event.value);
+            return { value: { isSet: true, version: 1 } };
+        });
+        await $.classic.SessionStart({ source: 'resume' });
+        expect(opens).toBe(0);
+        await $.turn.start({ text: 'hi', turnId: 't1' });
+        expect(opens).toBe(1);
+        expect(values.get('pane')).toEqual({
+            tab: 'cache',
+            isOpen: true,
+            isPlaced: true,
+        });
+    });
+
     test('a completed turn writes one key per atom and the latest pointer', async ($, on) => {
         const held = stubTurn(on);
         await $.turn.start({ text: 'hi', turnId: 't1' });
