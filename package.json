@@ -1,0 +1,29 @@
+{
+    "name": "hudmaxx",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Development tooling for the hudmaxx Claude Code plugin.",
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "lint": "oxlint src tests types && eslint src tests types",
+        "typecheck": "tsc -p ."
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@stylistic/eslint-plugin": "^5.10.0",
+        "@types/node": "24",
+        "eslint": "^10.14.0",
+        "eslint-config-prettier": "^10.1.8",
+        "eslint-plugin-oxlint": "^1.92.0",
+        "eslint-plugin-sonarjs": "^4.2.2",
+        "jiti": "^2.7.0",
+        "oxlint": "^1.92.0",
+        "prettier": "^3.9.10",
+        "typescript": "6",
+        "typescript-eslint": "^8.72.1"
+    }
+}

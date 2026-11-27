@@ -1,5 +1,5 @@
 declare module 'claude-code' {
   interface PluginState {
-    hudmaxx: {}
+    hudmaxx: Record<string, never>
   }
 }
