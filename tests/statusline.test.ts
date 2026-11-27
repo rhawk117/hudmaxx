@@ -1,6 +1,6 @@
 /**
  * Status line surface: buildRows is pure and capped by the row limit, and the
- * render hook draws five placeholder rows through the kit.
+ * render hook draws the five rows through the kit.
  */
 import { describe, expect, mock, test } from 'claude-code/testing';
 
@@ -33,8 +33,10 @@ describe('buildRows', () => {
     });
 
     test('never returns more rows than the limit, dropping from the bottom', () => {
+        const full = buildRows(makeView(), COLUMNS, 5);
         const rows = buildRows(makeView(), COLUMNS, 2);
-        expect(rows.map((row) => row[0]?.text)).toEqual(['identity', 'tokens']);
+        expect(rows).toHaveLength(2);
+        expect(rows).toEqual(full.slice(0, 2));
     });
 
     test('returns no rows where none is to spare', () => {
@@ -43,7 +45,7 @@ describe('buildRows', () => {
 });
 
 describe('registerStatusLine', () => {
-    test('draws the five row names', async ($, on) => {
+    test('draws the first cell of each of the five rows', async ($, on) => {
         mock.clock(on);
         const m = await $.ui.mount({
             plugin: 'hudmaxx',
@@ -59,14 +61,9 @@ describe('registerStatusLine', () => {
             },
             viewport: { columns: COLUMNS, rows: 40 },
         });
-        for (const name of [
-            'identity',
-            'tokens',
-            'usage',
-            'context',
-            'cache',
-        ]) {
-            expect(m.find({ type: 'Text', text: name })).toBeDefined();
+        for (const row of buildRows(makeView(), COLUMNS, 5)) {
+            const text = row[0]?.text;
+            expect(m.find({ type: 'Text', text })).toBeDefined();
         }
         expect(await m.keepsBeneath()).toBe(false);
         await m.unmount();
