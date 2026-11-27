@@ -34,6 +34,7 @@ import { registerCodeBlock } from './surfaces/code_block';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
 import { registerStatusLine } from './surfaces/statusline';
+import { announceCacheMiss } from './surfaces/toasts';
 import { registerToolGroup } from './surfaces/tool_group';
 
 function ignoreFailure(): null {
@@ -84,6 +85,7 @@ function registerStepEvents(on: On): void {
         }
         const result = await stream.result;
         await finishModelStep($, e, { startedAt, result });
+        await announceCacheMiss($);
         return result;
     });
 }
