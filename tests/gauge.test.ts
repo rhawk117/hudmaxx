@@ -5,7 +5,7 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import { gaugeCells } from '../src/render/gauge';
 
-function texts(cells: { text: string }[]): string {
+function texts(cells: Array<{ text: string }>): string {
     return cells.map((cell) => cell.text).join('');
 }
 

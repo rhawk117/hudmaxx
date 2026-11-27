@@ -119,8 +119,10 @@ function trimToWidth(cells: readonly Cell[], columns: number): Cell[] {
     while (kept.length > 0 && cellsWidth(kept) > columns) {
         kept.pop();
     }
-    while (kept.length > 0 && isSeparator(kept[kept.length - 1] as Cell)) {
+    let last = kept.at(-1);
+    while (last !== undefined && isSeparator(last)) {
         kept.pop();
+        last = kept.at(-1);
     }
     return kept;
 }
