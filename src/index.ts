@@ -31,6 +31,7 @@ import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
 import { reloadSnapshot, writeSnapshot } from './signals/persist';
 import { startTicker } from './signals/ticker';
+import { registerAskQuestion } from './surfaces/ask_question';
 import { registerBand } from './surfaces/band';
 import { registerAgentRow } from './surfaces/agent_row';
 import { registerCodeBlock } from './surfaces/code_block';
@@ -162,4 +163,5 @@ export function register(on: On, options: unknown): void {
     registerPane(on, config);
     registerReplyCard(on, config);
     registerCodeBlock(on, config);
+    registerAskQuestion(on, config);
 }
