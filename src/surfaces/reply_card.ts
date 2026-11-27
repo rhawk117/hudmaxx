@@ -2,7 +2,8 @@
  * Reply card surface: wraps each assistant reply block in a closed rounded
  * box. The header (agent, model, effort, thinking, turn, with the elapsed time
  * at the right end) is an absolutely positioned row laid over the box's top
- * border between its corners, because Box has no border-title prop. The body
+ * border between its corners, because Box has no border-title prop. It is a
+ * later sibling of the bordered box in a wrapper. The body
  * is the engine's own drawing, awaited once, so code blocks inside a reply are
  * still handed to the code block surface. The render hook only reads state and
  * builds the tree.
@@ -38,7 +39,6 @@ const FALLBACK_COLUMNS = 80;
 const BODY_PAD = 1;
 const PADDED_SIDES = 2;
 const BORDER_SIDES = 2;
-const ABOVE_INNER_TOP = -1;
 const SECONDS_WIDTH = 2;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
@@ -316,18 +316,11 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         const header = replyHeaderRow(view, columns, { isFirst });
         const footer = footerRows(ctx, e, view.stats);
         const elements = ui.elements(e);
-        return elements.Box({
+        const card = elements.Box({
             flexDirection: 'column',
             borderStyle: 'round',
             borderColor: theme.colors.border,
             children: [
-                elements.Box({
-                    position: 'absolute',
-                    top: ABOVE_INNER_TOP,
-                    left: 0,
-                    right: 0,
-                    children: [ui.line(e, paint(header, theme))],
-                }),
                 elements.Box({
                     flexDirection: 'column',
                     paddingX: BODY_PAD,
@@ -335,6 +328,17 @@ export function registerReplyCard(on: On, config: HudConfig): void {
                 }),
                 ...footer,
             ],
+        });
+        const title = elements.Box({
+            position: 'absolute',
+            top: 0,
+            left: 1,
+            width: columns - BORDER_SIDES,
+            children: [ui.line(e, paint(header, theme))],
+        });
+        return elements.Box({
+            flexDirection: 'column',
+            children: [card, title],
         });
     });
 }

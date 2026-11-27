@@ -4,7 +4,7 @@
  */
 import type { On } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
-import type { Engine } from 'claude-code/testing';
+import type { Engine, FoundElement } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { ReplyStats } from '../src/adapter/state';
@@ -156,6 +156,23 @@ function stubState(on: On, replies: readonly ReplyStats[]): void {
     });
 }
 
+function expectCardTree(wrapper: FoundElement | undefined): void {
+    expect(wrapper?.props.borderStyle).toBeUndefined();
+    const kids = (wrapper?.children ?? []) as FoundElement[];
+    expect(kids).toHaveLength(2);
+    const [card, title] = kids as [FoundElement, FoundElement];
+    expect(card.props.borderStyle).toBe('round');
+    expect(card.props.position).toBeUndefined();
+    expect(title.props).toMatchObject({
+        position: 'absolute',
+        top: 0,
+        left: 1,
+        width: 118,
+    });
+    const inside = card.children as FoundElement[];
+    expect(inside.some((kid) => kid.props.position === 'absolute')).toBe(false);
+}
+
 async function mountReply($: Engine, props: { isFirstOfReply: boolean }) {
     return $.ui.mount({
         plugin: 'hudmaxx',
@@ -172,14 +189,7 @@ describe('registerReplyCard', () => {
         stubState(on, [STATS]);
         const m = await mountReply($, { isFirstOfReply: true });
         const boxes = await m.findAll({ type: 'Box' });
-        expect(boxes[0]?.props.borderStyle).toBe('round');
-        const header = boxes.find((box) => box.props.position === 'absolute');
-        expect(header?.props.top).toBe(-1);
-        expect(header?.props.left).toBe(0);
-        expect(header?.props.right).toBe(0);
-        expect(
-            boxes.filter((box) => box.props.borderStyle === 'round'),
-        ).toHaveLength(1);
+        expectCardTree(boxes[0]);
         expect(
             await m.find({ type: 'Text', text: 'claude-opus-4' }),
         ).toBeDefined();
