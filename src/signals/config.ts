@@ -3,6 +3,8 @@
  * userConfig entries in .claude-plugin/plugin.json; a missing or malformed
  * value falls back to the documented default.
  */
+import type { GlyphSet } from '../palette/glyphs';
+import { DEFAULT_THEME_ID } from '../palette/themes';
 
 export interface HealthThresholds {
     contextGradeB: number;
@@ -19,35 +21,50 @@ export interface HealthThresholds {
 
 export interface HudConfig {
     theme: string;
-    glyphs: 'unicode' | 'nerd';
+    glyphs: GlyphSet;
     thresholds: HealthThresholds;
 }
 
 interface Bounds {
     min: number;
     max: number;
+    whole: boolean;
 }
 
-const PERCENT: Bounds = { min: 0, max: 100 };
-const NON_NEGATIVE: Bounds = { min: 0, max: Number.POSITIVE_INFINITY };
-const AT_LEAST_ONE: Bounds = { min: 1, max: Number.POSITIVE_INFINITY };
-const AT_LEAST_TWO: Bounds = { min: 2, max: Number.POSITIVE_INFINITY };
+const PERCENT: Bounds = { min: 0, max: 100, whole: false };
+const NON_NEGATIVE: Bounds = {
+    min: 0,
+    max: Number.POSITIVE_INFINITY,
+    whole: false,
+};
+const NON_NEGATIVE_COUNT: Bounds = { ...NON_NEGATIVE, whole: true };
+const AT_LEAST_ONE: Bounds = {
+    min: 1,
+    max: Number.POSITIVE_INFINITY,
+    whole: false,
+};
+const AT_LEAST_ONE_COUNT: Bounds = { ...AT_LEAST_ONE, whole: true };
+const AT_LEAST_TWO_COUNT: Bounds = {
+    min: 2,
+    max: Number.POSITIVE_INFINITY,
+    whole: true,
+};
 
 const THRESHOLD_BOUNDS: Record<keyof HealthThresholds, Bounds> = {
     contextGradeB: PERCENT,
     contextGradeC: PERCENT,
     contextGradeD: PERCENT,
     contextGradeF: PERCENT,
-    cacheColdRecacheTokens: NON_NEGATIVE,
-    cacheMissWindow: AT_LEAST_ONE,
-    loopRepeatCount: AT_LEAST_TWO,
+    cacheColdRecacheTokens: NON_NEGATIVE_COUNT,
+    cacheMissWindow: AT_LEAST_ONE_COUNT,
+    loopRepeatCount: AT_LEAST_TWO_COUNT,
     paceRatioLimit: NON_NEGATIVE,
     paceResetMinHours: NON_NEGATIVE,
     cacheColdToastSeconds: AT_LEAST_ONE,
 };
 
 export const DEFAULT_CONFIG: HudConfig = {
-    theme: 'tokyo-night',
+    theme: DEFAULT_THEME_ID,
     glyphs: 'unicode',
     thresholds: {
         contextGradeB: 50,
@@ -77,6 +94,9 @@ function readNumber(raw: unknown, bounds: Bounds, fallback: number): number {
     if (raw < bounds.min || raw > bounds.max) {
         return fallback;
     }
+    if (bounds.whole && !Number.isInteger(raw)) {
+        return fallback;
+    }
     return raw;
 }
 
@@ -87,11 +107,31 @@ function readTheme(raw: unknown): string {
     return DEFAULT_CONFIG.theme;
 }
 
-function readGlyphs(raw: unknown): HudConfig['glyphs'] {
+function readGlyphs(raw: unknown): GlyphSet {
     if (raw === 'unicode' || raw === 'nerd') {
         return raw;
     }
     return DEFAULT_CONFIG.glyphs;
+}
+
+function withOrderedGrades(thresholds: HealthThresholds): HealthThresholds {
+    const { contextGradeB, contextGradeC, contextGradeD, contextGradeF } =
+        thresholds;
+    if (
+        contextGradeB < contextGradeC &&
+        contextGradeC < contextGradeD &&
+        contextGradeD < contextGradeF
+    ) {
+        return thresholds;
+    }
+    const defaults = DEFAULT_CONFIG.thresholds;
+    return {
+        ...thresholds,
+        contextGradeB: defaults.contextGradeB,
+        contextGradeC: defaults.contextGradeC,
+        contextGradeD: defaults.contextGradeD,
+        contextGradeF: defaults.contextGradeF,
+    };
 }
 
 function readThresholds(options: Record<string, unknown>): HealthThresholds {
@@ -105,7 +145,7 @@ function readThresholds(options: Record<string, unknown>): HealthThresholds {
             thresholds[key],
         );
     }
-    return thresholds;
+    return withOrderedGrades(thresholds);
 }
 
 export function parseConfig(options: unknown): HudConfig {

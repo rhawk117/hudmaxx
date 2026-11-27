@@ -39,4 +39,58 @@ describe('parseConfig', () => {
         });
         expect(config).toEqual(DEFAULT_CONFIG);
     });
+
+    test('rejects fractional counts', () => {
+        const config = parseConfig({
+            cacheMissWindow: 2.5,
+            loopRepeatCount: 3.5,
+            cacheColdRecacheTokens: 100.5,
+        });
+        expect(config.thresholds.cacheMissWindow).toBe(
+            DEFAULT_CONFIG.thresholds.cacheMissWindow,
+        );
+        expect(config.thresholds.loopRepeatCount).toBe(
+            DEFAULT_CONFIG.thresholds.loopRepeatCount,
+        );
+        expect(config.thresholds.cacheColdRecacheTokens).toBe(
+            DEFAULT_CONFIG.thresholds.cacheColdRecacheTokens,
+        );
+    });
+
+    test('resets all four grades together when out of order', () => {
+        const config = parseConfig({
+            contextGradeB: 80,
+            contextGradeC: 60,
+            contextGradeD: 90,
+            contextGradeF: 95,
+        });
+        expect(config.thresholds.contextGradeB).toBe(50);
+        expect(config.thresholds.contextGradeC).toBe(70);
+        expect(config.thresholds.contextGradeD).toBe(85);
+        expect(config.thresholds.contextGradeF).toBe(92);
+    });
+
+    test('accepts values exactly on each bound', () => {
+        const config = parseConfig({
+            contextGradeB: 0,
+            contextGradeC: 10,
+            contextGradeD: 20,
+            contextGradeF: 100,
+            cacheMissWindow: 1,
+            loopRepeatCount: 2,
+            cacheColdRecacheTokens: 0,
+            paceRatioLimit: 0,
+        });
+        expect(config.thresholds.contextGradeB).toBe(0);
+        expect(config.thresholds.contextGradeF).toBe(100);
+        expect(config.thresholds.cacheMissWindow).toBe(1);
+        expect(config.thresholds.loopRepeatCount).toBe(2);
+        expect(config.thresholds.cacheColdRecacheTokens).toBe(0);
+        expect(config.thresholds.paceRatioLimit).toBe(0);
+    });
+
+    test('falls back to the default theme for a blank name', () => {
+        expect(parseConfig({ theme: '' }).theme).toBe(DEFAULT_CONFIG.theme);
+        expect(parseConfig({ theme: '   ' }).theme).toBe(DEFAULT_CONFIG.theme);
+    });
 });
