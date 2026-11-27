@@ -27,6 +27,7 @@ import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { primaryActivity } from '../signals/activity';
+import { PANE_TABS, showTab } from './pane/index';
 
 const SEPARATOR = '  ';
 
@@ -131,6 +132,21 @@ export function registerBand(on: On, config: HudConfig): void {
                 color: view.theme.colors[cell.role],
             };
         });
-        return ui.line(e, spans);
+        const table = ui.elements(e);
+        const keys = PANE_TABS.map((info) =>
+            table.Button({
+                key: info.key,
+                label: info.label,
+                hotkey: info.key,
+                plain: true,
+                dimColor: true,
+                onPress: () => showTab({ state, ui }, info.tab),
+            }),
+        );
+        return table.Box({
+            flexDirection: 'row',
+            columnGap: 2,
+            children: [ui.line(e, spans), ...keys],
+        });
     });
 }
