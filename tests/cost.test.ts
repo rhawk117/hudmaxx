@@ -1,0 +1,77 @@
+/**
+ * Tests for the price table: hand-computed figures and unknown models.
+ */
+import { describe, expect, test } from 'claude-code/testing';
+import { apiCost, priceFor, recacheCost } from '../src/signals/cost';
+
+const USAGE = {
+    input: 1_000_000,
+    cacheRead: 2_000_000,
+    cacheWrite5m: 1_000_000,
+    cacheWrite1h: 1_000_000,
+    output: 1_000_000,
+};
+
+describe('priceFor', () => {
+    test('derives cache prices from input', () => {
+        expect(priceFor('claude-opus-4-7', false)).toEqual({
+            input: 5,
+            output: 25,
+            cacheRead: 0.5,
+            cacheWrite5m: 6.25,
+            cacheWrite1h: 10,
+        });
+    });
+
+    test('uses the cheaper cache read on fable 5.2', () => {
+        expect(priceFor('claude-fable-5-2', false)?.cacheRead).toBe(0.2);
+        expect(priceFor('claude-opus-5-5', false)?.cacheRead).toBe(0.2);
+    });
+
+    test('doubles every price in fast mode', () => {
+        expect(priceFor('claude-opus-4-7', true)).toEqual({
+            input: 10,
+            output: 50,
+            cacheRead: 1,
+            cacheWrite5m: 12.5,
+            cacheWrite1h: 20,
+        });
+    });
+
+    test('matches the longest id after stripping decorations', () => {
+        expect(priceFor('claude-fable-5-2[1m]', false)?.input).toBe(8);
+        expect(priceFor('claude-fable-5[1m]', false)?.input).toBe(10);
+        expect(priceFor('claude-haiku-5-5-20260301', false)?.input).toBe(0.1);
+    });
+
+    test('returns null for unknown or missing models', () => {
+        expect(priceFor('gpt-4', false)).toBeNull();
+        expect(priceFor(null, false)).toBeNull();
+    });
+});
+
+describe('apiCost', () => {
+    test('sums every token class', () => {
+        // 5 + 2 * 0.5 + 6.25 + 10 + 25 dollars
+        expect(apiCost(USAGE, 'claude-opus-4-7', false)).toBe(47.25);
+    });
+
+    test('is null for an unknown model', () => {
+        expect(apiCost(USAGE, 'mystery', false)).toBeNull();
+    });
+});
+
+describe('recacheCost', () => {
+    test('uses the five-minute price below an hour', () => {
+        expect(recacheCost(1_000_000, 'claude-opus-4-7', 300_000)).toBe(6.25);
+        expect(recacheCost(1_000_000, 'claude-opus-4-7', null)).toBe(6.25);
+    });
+
+    test('uses the one-hour price at an hour or more', () => {
+        expect(recacheCost(500_000, 'claude-opus-4-7', 3_600_000)).toBe(5);
+    });
+
+    test('is null for an unknown model', () => {
+        expect(recacheCost(1000, null, null)).toBeNull();
+    });
+});
