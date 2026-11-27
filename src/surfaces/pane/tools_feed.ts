@@ -1,63 +1,78 @@
 /**
- * Tools tab live feed: one row per call, newest at the bottom, with time,
- * agent, glyph and tool, target, result, duration and status. A failed call
- * adds an indented error row; a running call draws in the accent color with
- * its elapsed time. Pure: the view comes in, rows of cells go out.
+ * Tools tab live feed as an aligned table: a header row, then one row per
+ * call with the elapsed time in the turn, agent, glyph and tool, target,
+ * result, duration and status mark. A failed call adds an indented error row;
+ * a running call draws in the accent color. Narrow panes drop whole columns
+ * (result, then agent, then time). Pure: the view comes in, rows of cells go out.
  */
 import { statusGlyph, toolGlyph } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
-import { formatClock, formatDuration } from '../../render/format';
+import { formatDuration } from '../../render/format';
+import { tableRows } from '../../render/frame';
+import type { TableColumn } from '../../render/frame';
 import type { Cell } from '../../render/layout';
-import { displayWidth, padEnd, padStart, truncate } from '../../render/width';
+import { displayWidth, truncate } from '../../render/width';
 import type { ToolCall } from '../../adapter/state';
+import { agentTypeRole } from '../agent_row';
 
 import type { PaneView } from './index';
 
 const MAIN_AGENT = 'main';
 const NO_DURATION = '-';
-const GAP = ' ';
-const ERROR_INDENT = '  ';
-
-const TIME_WIDTH = 8;
-const AGENT_WIDTH = 10;
-const TOOL_WIDTH = 16;
-const RESULT_WIDTH = 12;
-const DURATION_WIDTH = 7;
-const STATUS_WIDTH = 1;
+const GAP_WIDTH = 2;
+const ERROR_MARK = '└ ';
 const MIN_TARGET = 16;
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+const SECOND_DIGITS = 2;
 
-interface Layout {
-    hasAgent: boolean;
-    hasResult: boolean;
-    target: number;
+const TIME = 0;
+const AGENT = 1;
+const TARGET = 3;
+const RESULT = 4;
+const DROP_ORDER: readonly number[] = [RESULT, AGENT, TIME];
+
+const COLUMNS: TableColumn[] = [
+    { header: 'time', priority: 3, align: 'left' },
+    { header: 'agent', priority: 2, align: 'left' },
+    { header: 'tool', priority: 5, align: 'left' },
+    { header: 'target', priority: 5, align: 'left' },
+    { header: 'result', priority: 1, align: 'left' },
+    { header: 'dur', priority: 4, align: 'right' },
+    { header: '', priority: 5, align: 'left' },
+];
+
+function cell(text: string, role: ColorRole): Cell {
+    return { text, priority: 1, role };
 }
 
-function agentName(view: PaneView, call: ToolCall): string {
-    if (call.agentId === null) {
-        return MAIN_AGENT;
-    }
-    const agent = view.agents.find((entry) => entry.id === call.agentId);
-    return agent?.name ?? MAIN_AGENT;
-}
-
-function layoutFor(columns: number): Layout {
-    const base = TIME_WIDTH + TOOL_WIDTH + DURATION_WIDTH + STATUS_WIDTH;
-    const baseGaps = 4;
-    const options = [
-        { hasAgent: true, hasResult: true },
-        { hasAgent: true, hasResult: false },
-        { hasAgent: false, hasResult: false },
-    ];
-    for (const option of options) {
-        const agent = option.hasAgent ? AGENT_WIDTH + 1 : 0;
-        const result = option.hasResult ? RESULT_WIDTH + 1 : 0;
-        const target = columns - (base + baseGaps + agent + result);
-        if (target >= MIN_TARGET) {
-            return { ...option, target };
+function turnStarts(feed: readonly ToolCall[]): Map<number, number> {
+    const starts = new Map<number, number>();
+    for (const call of feed) {
+        const known = starts.get(call.turn);
+        if (known === undefined || call.at < known) {
+            starts.set(call.turn, call.at);
         }
     }
-    const target = columns - (base + baseGaps);
-    return { hasAgent: false, hasResult: false, target: Math.max(0, target) };
+    return starts;
+}
+
+function formatElapsed(ms: number): string {
+    const totalSeconds = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
+    const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
+    const seconds = String(totalSeconds % SECONDS_PER_MINUTE);
+    return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
+}
+
+function agentOf(
+    view: PaneView,
+    call: ToolCall,
+): { name: string; role: ColorRole } {
+    const agent = view.agents.find((entry) => entry.id === call.agentId);
+    if (agent === undefined) {
+        return { name: MAIN_AGENT, role: agentTypeRole('general') };
+    }
+    return { name: agent.name, role: agentTypeRole(agent.type) };
 }
 
 function statusRole(call: ToolCall): ColorRole {
@@ -80,73 +95,117 @@ function durationText(call: ToolCall, now: number): string {
     return formatDuration(call.durationMs);
 }
 
-function cell(text: string, priority: number, role: ColorRole): Cell {
-    return { text, priority, role };
+function resultText(call: ToolCall): string {
+    if (call.status === 'running') {
+        return 'running';
+    }
+    return call.result;
 }
 
-function callCells(view: PaneView, call: ToolCall, layout: Layout): Cell[] {
+function rawRow(view: PaneView, call: ToolCall, start: number): Cell[] {
     const isRunning = call.status === 'running';
-    const glyph = toolGlyph(call.tool, view.glyphs);
     const tint = (role: ColorRole): ColorRole => (isRunning ? 'accent' : role);
-    const tool = padEnd(
-        truncate(`${glyph.glyph} ${call.tool}`, TOOL_WIDTH),
-        TOOL_WIDTH,
-    );
-    const cells: Cell[] = [
-        cell(padEnd(formatClock(call.at), TIME_WIDTH), 1, tint('dim')),
+    const glyph = toolGlyph(call.tool, view.glyphs);
+    const agent = agentOf(view, call);
+    return [
+        cell(formatElapsed(call.at - start), tint('dim')),
+        cell(agent.name, agent.role),
+        cell(`${glyph.glyph} ${call.tool}`, tint(glyph.role)),
+        cell(call.target, tint('text')),
+        cell(resultText(call), tint('dim')),
+        cell(durationText(call, view.now), tint('dim')),
+        cell(statusGlyph(call.status, view.glyphs), statusRole(call)),
     ];
-    if (layout.hasAgent) {
-        const name = truncate(agentName(view, call), AGENT_WIDTH);
-        cells.push(cell(padEnd(name, AGENT_WIDTH), 1, tint('text')));
-    }
-    cells.push(cell(tool, 1, tint(glyph.role)));
-    cells.push(
-        cell(
-            padEnd(truncate(call.target, layout.target), layout.target),
-            1,
-            tint('text'),
-        ),
-    );
-    if (layout.hasResult) {
-        const result = truncate(call.result, RESULT_WIDTH);
-        cells.push(cell(padEnd(result, RESULT_WIDTH), 1, tint('dim')));
-    }
-    const duration = padStart(durationText(call, view.now), DURATION_WIDTH);
-    cells.push(cell(duration, 1, tint('dim')));
-    cells.push(
-        cell(statusGlyph(call.status, view.glyphs), 1, statusRole(call)),
-    );
-    return cells;
 }
 
-function joinCells(cells: readonly Cell[]): Cell[] {
-    return cells.flatMap((entry, index) => {
-        if (index === 0) {
-            return [entry];
+function columnWidth(index: number, rows: readonly Cell[][]): number {
+    let size = displayWidth(COLUMNS[index]?.header ?? '');
+    for (const row of rows) {
+        size = Math.max(size, displayWidth(row[index]?.text ?? ''));
+    }
+    return size;
+}
+
+function targetRoom(
+    rows: readonly Cell[][],
+    columns: number,
+    dropped: number,
+): number {
+    const gone = DROP_ORDER.slice(0, dropped);
+    const kept = COLUMNS.map((_column, index) => index).filter(
+        (index) => !gone.includes(index),
+    );
+    let used = GAP_WIDTH * (kept.length - 1);
+    for (const index of kept) {
+        if (index !== TARGET) {
+            used += columnWidth(index, rows);
         }
-        return [cell(GAP, 0, 'dim'), entry];
+    }
+    return columns - used;
+}
+
+function targetWidth(rows: readonly Cell[][], columns: number): number {
+    let room = 0;
+    for (let dropped = 0; dropped <= DROP_ORDER.length; dropped += 1) {
+        room = targetRoom(rows, columns, dropped);
+        if (room >= MIN_TARGET) {
+            return room;
+        }
+    }
+    return Math.max(0, room);
+}
+
+function fitTarget(row: Cell[], room: number): Cell[] {
+    return row.map((entry, index) => {
+        if (index !== TARGET) {
+            return entry;
+        }
+        return { ...entry, text: truncate(entry.text, room) };
     });
 }
 
-function errorRow(call: ToolCall, columns: number): Cell[] | null {
+function errorRow(
+    call: ToolCall,
+    indent: number,
+    columns: number,
+): Cell[] | null {
     if (call.status !== 'failed' || call.error === null || call.error === '') {
         return null;
     }
-    const room = columns - displayWidth(ERROR_INDENT);
-    return [
-        cell(ERROR_INDENT, 0, 'dim'),
-        cell(truncate(call.error, room), 1, 'bad'),
-    ];
+    const text = truncate(
+        ERROR_MARK + call.error,
+        Math.max(0, columns - indent),
+    );
+    return [cell(' '.repeat(indent), 'dim'), cell(text, 'bad')];
 }
 
-function callRows(view: PaneView, call: ToolCall, columns: number): Cell[][] {
-    const layout = layoutFor(columns);
-    const rows = [joinCells(callCells(view, call, layout))];
-    const error = errorRow(call, columns);
-    if (error !== null) {
-        rows.push(error);
+function indentOf(
+    header: readonly Cell[],
+    first: readonly Cell[] | undefined,
+): number {
+    if (
+        header[0]?.text.trim() !== COLUMNS[TIME]?.header ||
+        first === undefined
+    ) {
+        return 0;
     }
-    return rows;
+    return displayWidth(first[0]?.text ?? '') + GAP_WIDTH;
+}
+
+function withErrors(
+    table: Cell[][],
+    feed: readonly ToolCall[],
+    columns: number,
+): Cell[][] {
+    const [header = [], ...body] = table;
+    const indent = indentOf(header, body[0]);
+    const lines = body.flatMap((row, index) => {
+        const call = feed[index];
+        const error =
+            call === undefined ? null : errorRow(call, indent, columns);
+        return error === null ? [row] : [row, error];
+    });
+    return [header, ...lines];
 }
 
 export function feedRows(
@@ -154,11 +213,27 @@ export function feedRows(
     columns: number,
     maxRows: number,
 ): Cell[][] {
-    if (maxRows <= 0 || columns <= 0) {
+    const feed = view.tools.feed;
+    if (maxRows <= 0 || columns <= 0 || feed.length === 0) {
         return [];
     }
-    const rows = view.tools.feed.flatMap((call) =>
-        callRows(view, call, columns),
+    const starts = turnStarts(feed);
+    const raw = feed.map((call) =>
+        rawRow(view, call, starts.get(call.turn) ?? call.at),
     );
-    return rows.slice(-maxRows);
+    const room = targetWidth(raw, columns);
+    const table = tableRows(
+        COLUMNS,
+        raw.map((row) => fitTarget(row, room)),
+        columns,
+    );
+    if (table.length === 0) {
+        return [];
+    }
+    const [header = [], ...lines] = withErrors(table, feed, columns);
+    const bodyRows = maxRows - 1;
+    if (bodyRows <= 0) {
+        return [header];
+    }
+    return [header, ...lines.slice(-bodyRows)];
 }

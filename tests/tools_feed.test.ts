@@ -1,11 +1,12 @@
 /**
- * Tools tab live feed at 71 and 156 columns: an ok, a failed and a running
- * call, each row within the width, the error under its call.
+ * Tools tab live feed table at 71 and 156 columns: header, alignment, elapsed
+ * time, agent color, error row, running highlight and column dropping.
  */
 import { describe, expect, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { ToolCall } from '../src/adapter/state';
+import { statusGlyph } from '../src/palette/glyphs';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
@@ -14,6 +15,7 @@ import { toolsTab } from '../src/surfaces/pane/tab_tools';
 import { feedRows } from '../src/surfaces/pane/tools_feed';
 
 const WIDTHS = [71, 156];
+const GLYPHS = DEFAULT_CONFIG.glyphs;
 const START = Date.UTC(2026, 0, 1, 12, 0, 0);
 
 function call(overrides: Partial<ToolCall>): ToolCall {
@@ -83,43 +85,94 @@ function lines(columns: number, maxRows = 20): string[] {
 }
 
 describe('feedRows', () => {
-    test('every row fits the width', () => {
+    test('starts with the header row and every row fits the width', () => {
         for (const columns of WIDTHS) {
-            for (const line of lines(columns)) {
+            const all = lines(columns);
+            expect(all[0]?.replace(/\s+/gu, ' ').trim()).toBe(
+                'time agent tool target result dur',
+            );
+            for (const line of all) {
                 expect(displayWidth(line)).toBeLessThanOrEqual(columns);
             }
         }
     });
 
+    test('columns line up under the header', () => {
+        const all = lines(156);
+        const at = all[0]?.indexOf('target') ?? -1;
+        expect(at).toBeGreaterThan(0);
+        expect(all[1]?.slice(at, at + 6)).toBe('bun ru');
+        expect(all[0]?.indexOf('tool')).toBe(all[1]?.indexOf('▶'));
+    });
+
+    test('time is elapsed in the turn and the status mark ends the row', () => {
+        const all = lines(156);
+        expect(all[1]?.startsWith('0:00')).toBe(true);
+        expect(all[4]?.startsWith('0:01')).toBe(true);
+        expect(all[1]?.trimEnd().endsWith(statusGlyph('ok', GLYPHS))).toBe(
+            true,
+        );
+        expect(all[2]?.trimEnd().endsWith(statusGlyph('failed', GLYPHS))).toBe(
+            true,
+        );
+    });
+
+    test('the agent name is in its type color', () => {
+        const rows = feedRows(viewWith(FEED), 156, 20);
+        const named = rows[2]?.find((entry) => entry.text.includes('reviewer'));
+        expect(named?.role).toBe('agentGeneral');
+    });
+
     test('a failed call has its error on an indented row under it', () => {
         for (const columns of WIDTHS) {
             const rows = feedRows(viewWith(FEED), columns, 20);
-            expect(rows).toHaveLength(4);
-            const error = rows[2] ?? [];
-            expect(error[0]?.text).toBe('  ');
+            expect(rows).toHaveLength(5);
+            const error = rows[3] ?? [];
+            expect(error[0]?.text.trim()).toBe('');
             expect(error[1]?.role).toBe('bad');
-            expect(error[1]?.text).toContain('ENOENT');
+            expect(error[1]?.text.startsWith('└ ENOENT')).toBe(true);
         }
     });
 
     test('a running call is accent colored with elapsed time', () => {
         const rows = feedRows(viewWith(FEED), 156, 20);
-        const running = rows[3] ?? [];
-        const colored = running.filter((cell) => cell.text.trim() !== '');
-        expect(colored.every((cell) => cell.role === 'accent')).toBe(true);
-        expect(lines(156)[3]).toContain('2.5s');
+        const running = rows[4] ?? [];
+        const colored = running.filter(
+            (entry) =>
+                entry.text.trim() !== '' && entry.role !== 'agentGeneral',
+        );
+        expect(colored.every((entry) => entry.role === 'accent')).toBe(true);
+        expect(lines(156)[4]).toContain('2.5s');
     });
 
-    test('narrow rows drop the result first and keep the agent', () => {
-        expect(lines(156)[0]).toContain('exit 0');
-        expect(lines(156)[1]).toContain('reviewer');
-        expect(lines(71)[0]).not.toContain('exit 0');
-        expect(lines(71)[1]).toContain('reviewer');
-        expect(lines(156)[0]).toContain('main');
+    test('narrow panes drop result, then agent, then time', () => {
+        expect(lines(156)[1]).toContain('exit 0');
+        expect(lines(156)[1]).toContain('main');
+        expect(lines(71)[1]).toContain('exit 0');
+        expect(lines(71)[1]).toContain('main');
+        const mid = lines(54);
+        expect(mid[0]).not.toContain('result');
+        expect(mid[0]).toContain('agent');
+        const tight = lines(45);
+        expect(tight[0]).not.toContain('result');
+        expect(tight[0]).not.toContain('agent');
+        expect(tight[0]).toContain('time');
+        const tiny = lines(36);
+        expect(tiny[0]).not.toContain('time');
+        for (const part of ['tool', 'target']) {
+            expect(tiny[0]).toContain(part);
+        }
+        expect(tiny[1]?.trimEnd().endsWith(statusGlyph('ok', GLYPHS))).toBe(
+            true,
+        );
+        for (const line of tiny) {
+            expect(displayWidth(line)).toBeLessThanOrEqual(36);
+        }
     });
 
-    test('keeps the last maxRows rows and prints no placeholders', () => {
+    test('keeps the header and the last rows, with no placeholders', () => {
         expect(feedRows(viewWith(FEED), 71, 2)).toHaveLength(2);
+        expect(feedRows(viewWith(FEED), 71, 1)).toHaveLength(1);
         expect(feedRows(viewWith([]), 71, 5)).toEqual([]);
         expect(lines(71).join('')).not.toMatch(/null|NaN|undefined/u);
     });
