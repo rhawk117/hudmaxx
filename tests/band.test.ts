@@ -37,6 +37,7 @@ const VIEW: BandView = {
     },
     step: { ...defaults.step, phase: 'tool' },
     tools: { ...defaults.tools, feed: [RUNNING] },
+    measure: defaults.measure,
     agents: defaults.agents,
     permission: defaults.permission,
     config: DEFAULT_CONFIG,
@@ -50,10 +51,11 @@ function texts(view: BandView, columns: number): string[] {
 }
 
 describe('bandCells', () => {
-    test('shows all three cells at 80, 110, 144 and 200 columns', () => {
+    test('shows all four cells at 80, 110, 144 and 200 columns', () => {
         for (const columns of [80, 110, 144, 200]) {
             expect(texts(VIEW, columns)).toEqual([
                 'turn 3',
+                'A',
                 '1m05s',
                 'Bash ls',
             ]);
@@ -67,12 +69,16 @@ describe('bandCells', () => {
             tools: defaults.tools,
             step: defaults.step,
         };
-        expect(texts(idle, 80)).toEqual(['turn 3', '2.5s', 'idle']);
+        expect(texts(idle, 80)).toEqual(['turn 3', 'A', '2.5s', 'idle']);
     });
 
-    test('drops the activity first and the turn last when narrow', () => {
-        expect(texts(VIEW, 14)).toEqual(['turn 3', '1m05s']);
-        expect(texts(VIEW, 6)).toEqual(['turn 3']);
+    test('drops the activity first, then the elapsed time, when narrow', () => {
+        expect(texts(VIEW, 16)).toEqual(['turn 3', 'A', '1m05s']);
+        expect(texts(VIEW, 14)).toEqual(['turn 3', 'A']);
+    });
+
+    test('keeps the grade letter, the highest priority, at the narrowest', () => {
+        expect(texts(VIEW, 6)).toEqual(['A']);
     });
 });
 
