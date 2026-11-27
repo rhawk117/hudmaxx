@@ -23,6 +23,7 @@ const STATS: ReplyStats = {
     },
     apiMs: 4_000,
     agentId: null,
+    rows: [],
 };
 
 function texts(stats: ReplyStats, columns: number): string[] {

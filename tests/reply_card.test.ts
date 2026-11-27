@@ -20,6 +20,7 @@ const STATS: ReplyStats = {
     usage: defaults.step.totals,
     apiMs: 4_200,
     agentId: null,
+    rows: [],
 };
 
 const VIEW: ReplyView = { stats: STATS, agentName: 'main', turn: 2 };
