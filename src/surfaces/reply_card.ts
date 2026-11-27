@@ -5,7 +5,7 @@
  * are still handed to the code block surface. The render hook only reads
  * state and builds the tree.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { EngineInterface, On, RenderElement } from 'claude-code';
 
 import { createState } from '../adapter/state';
 import type {
@@ -20,6 +20,8 @@ import { formatDuration } from '../render/format';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
+
+import { replyFooterCells } from './reply_footer';
 
 const SEPARATOR = '  ';
 const MAIN_AGENT = 'main';
@@ -159,19 +161,33 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         const body = await next(e);
         const columns = (e.viewport?.columns ?? FALLBACK_COLUMNS) - CARD_CHROME;
         let spans = [{ text: CONTINUED, color: theme.colors.dim }];
+        const view = await readView(state, e.props);
         if (e.props.isFirstOfReply) {
-            const view = await readView(state, e.props);
             spans = replyHeaderCells(view, columns).map((cell, index) => ({
                 text: (index > 0 ? SEPARATOR : '') + cell.text,
                 color: theme.colors[cell.role],
             }));
+        }
+        const footer: RenderElement[] = [];
+        if (view.stats !== null) {
+            const isFast = (await state.session.get()).isFastMode === true;
+            const cells = replyFooterCells(view.stats, isFast, columns);
+            footer.push(
+                ui.line(
+                    e,
+                    cells.map((cell, index) => ({
+                        text: (index > 0 ? SEPARATOR : '') + cell.text,
+                        color: theme.colors[cell.role],
+                    })),
+                ),
+            );
         }
         return elements.Box({
             flexDirection: 'column',
             borderStyle: 'round',
             borderColor: theme.colors.dim,
             paddingX: 1,
-            children: [ui.line(e, spans), body],
+            children: [ui.line(e, spans), body, ...footer],
         });
     });
 }

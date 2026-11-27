@@ -1,0 +1,93 @@
+/**
+ * Reply card footer: one row of token and cost figures for a reply, built
+ * as prioritized cells. Pure; the fast mode flag arrives with the view and
+ * the model price comes from the cost module.
+ */
+import type { ReplyStats } from '../adapter/state';
+import { MARKS } from '../palette/glyphs';
+import { formatMoney, formatPercent, formatTokens } from '../render/format';
+import { fitSegments } from '../render/layout';
+import type { Cell } from '../render/layout';
+import { apiCost } from '../signals/cost';
+
+const SEPARATOR = '  ';
+const MS_PER_SECOND = 1000;
+const PERCENT = 100;
+
+const PRIORITY = {
+    output: 7,
+    speed: 6,
+    input: 5,
+    cacheRead: 4,
+    hitRate: 3,
+    cacheWrite: 2,
+    cost: 1,
+} as const;
+
+function cell(text: string, priority: number): Cell {
+    return { text, priority, role: 'dim' };
+}
+
+function speedCell(stats: ReplyStats): Cell | null {
+    if (stats.apiMs <= 0) {
+        return null;
+    }
+    const perSecond = (stats.usage.output * MS_PER_SECOND) / stats.apiMs;
+    return cell(`${formatTokens(perSecond)} tok/s`, PRIORITY.speed);
+}
+
+function hitRateCell(stats: ReplyStats): Cell | null {
+    const { input, cacheRead, cacheWrite5m, cacheWrite1h } = stats.usage;
+    const total = cacheRead + input + cacheWrite5m + cacheWrite1h;
+    if (total <= 0) {
+        return null;
+    }
+    const percent = (cacheRead / total) * PERCENT;
+    return cell(`hit ${formatPercent(percent)}`, PRIORITY.hitRate);
+}
+
+function cacheWriteCell(stats: ReplyStats): Cell | null {
+    const parts: string[] = [];
+    if (stats.usage.cacheWrite5m > 0) {
+        parts.push(`${formatTokens(stats.usage.cacheWrite5m)}@5m`);
+    }
+    if (stats.usage.cacheWrite1h > 0) {
+        parts.push(`${formatTokens(stats.usage.cacheWrite1h)}@1h`);
+    }
+    if (parts.length === 0) {
+        return null;
+    }
+    return cell(`w ${parts.join(' ')}`, PRIORITY.cacheWrite);
+}
+
+function costCell(
+    stats: ReplyStats,
+    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
+    isFastMode: boolean,
+): Cell | null {
+    const cost = apiCost(stats.usage, stats.model, isFastMode);
+    if (cost === null) {
+        return null;
+    }
+    const text = `${MARKS.approx}${formatMoney(cost)} API-eq`;
+    return cell(text, PRIORITY.cost);
+}
+
+export function replyFooterCells(
+    stats: ReplyStats,
+    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
+    isFastMode: boolean,
+    columns: number,
+): Cell[] {
+    const { usage } = stats;
+    const cells = [
+        cell(`out ${formatTokens(usage.output)}`, PRIORITY.output),
+        speedCell(stats),
+        cell(`in ${formatTokens(usage.input)}`, PRIORITY.input),
+        cell(`cache ${formatTokens(usage.cacheRead)}`, PRIORITY.cacheRead),
+        hitRateCell(stats),
+        cacheWriteCell(stats),
+        costCell(stats, isFastMode),
+    ].filter((entry): entry is Cell => entry !== null);
+    return fitSegments(cells, columns, SEPARATOR);
+}
