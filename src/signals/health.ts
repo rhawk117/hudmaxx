@@ -3,6 +3,7 @@
  * grade with the reason of the check that set it. Every boundary comes from
  * the thresholds argument.
  */
+import { formatTokens } from '../render/format';
 import type { HealthThresholds } from './config';
 import type { LoopFact } from './fingerprint';
 import type { Pace } from './pace';
@@ -72,8 +73,8 @@ function checkCache(
         input.isCacheCold &&
         input.recacheTokens >= thresholds.cacheColdRecacheTokens
     ) {
-        const tokens = String(Math.round(input.recacheTokens));
-        return check('cache', 'D', `cache cold, ${tokens} tokens to re-cache`);
+        const tokens = formatTokens(input.recacheTokens);
+        return check('cache', 'D', `cache cold, ${tokens} to re-cache`);
     }
     if (input.missesInWindow > 0) {
         const window = String(thresholds.cacheMissWindow);

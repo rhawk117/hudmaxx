@@ -48,7 +48,7 @@ describe('gradeHealth', () => {
             THRESHOLDS,
         );
         expect(health.grade).toBe('D');
-        expect(health.reason).toContain('cache cold');
+        expect(health.reason).toBe('cache cold, 60k to re-cache');
     });
 
     test('a cold cache with a small re-cache stays A', () => {
