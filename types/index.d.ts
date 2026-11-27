@@ -110,6 +110,7 @@ declare module 'claude-code' {
         contextPercent: number | null;
         limits: RateLimit[];
         costUsd: number | null;
+        baselineCostUsd: number | null;
         linesAdded: number | null;
         linesRemoved: number | null;
         samples: {

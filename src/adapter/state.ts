@@ -84,6 +84,7 @@ export const defaults: HudmaxxState = {
         contextPercent: null,
         limits: [],
         costUsd: null,
+        baselineCostUsd: null,
         linesAdded: null,
         linesRemoved: null,
         samples: { context: [], cost: [], fiveHour: [], sevenDay: [] },

@@ -64,6 +64,59 @@ describe('collectMeasure', () => {
         });
     });
 
+    test('the first cost reading stays the baseline, a costless reading sets none', async ($, on) => {
+        const seen = stubMeasure(on);
+        const base = {
+            context: { tokens: 1, window: 10, percent: 1 },
+            rateLimits: [],
+            changed: ['context' as const],
+        };
+        await $.session.measure(base);
+        expect(seen.written()?.baselineCostUsd).toBeNull();
+        for (const usd of [100, 101, 102]) {
+            await $.session.measure({ ...base, cost: { usd } });
+        }
+        expect(seen.written()?.baselineCostUsd).toBe(100);
+        expect(seen.written()?.costUsd).toBe(102);
+    });
+
+    test('a snapshot without the field takes the next cost as baseline', async ($, on) => {
+        let last: unknown = null;
+        on('state.get', () => ({
+            value: {
+                value: {
+                    contextTokens: null,
+                    contextWindow: null,
+                    contextPercent: null,
+                    limits: [],
+                    costUsd: 5,
+                    linesAdded: null,
+                    linesRemoved: null,
+                    samples: {
+                        context: [],
+                        cost: [],
+                        fiveHour: [],
+                        sevenDay: [],
+                    },
+                },
+                version: 1,
+            },
+        }));
+        mock.clock(on);
+        on('session.measure', () => ({ changed: ['context'] }));
+        on('state.set', (_api, e) => {
+            last = (e as unknown as MeasureWrite).value;
+            return { value: { isSet: true, version: 1 } };
+        });
+        await $.session.measure({
+            context: { tokens: 1, window: 10, percent: 1 },
+            rateLimits: [],
+            cost: { usd: 7 },
+            changed: ['context'],
+        });
+        expect((last as MeasureState).baselineCostUsd).toBe(7);
+    });
+
     test('a turn complete appends one sample and skips absent limits', async ($, on) => {
         const seen = stubMeasure(on);
         on('session.usage', () => ({

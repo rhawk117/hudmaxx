@@ -50,6 +50,14 @@ function parseResetsAt(raw: string | undefined): number | null {
     return parsed;
 }
 
+function baselineFor(current: Measure, reading: Reading): number | null {
+    const held = (current as Partial<Measure>).baselineCostUsd;
+    if (held !== undefined && held !== null) {
+        return held;
+    }
+    return reading.cost?.usd ?? null;
+}
+
 function applyReading(current: Measure, reading: Reading): Measure {
     return {
         ...current,
@@ -62,6 +70,7 @@ function applyReading(current: Measure, reading: Reading): Measure {
             resetsAt: parseResetsAt(limit.resetsAt),
         })),
         costUsd: reading.cost?.usd ?? null,
+        baselineCostUsd: baselineFor(current, reading),
     };
 }
 
