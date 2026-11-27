@@ -3,6 +3,7 @@
  */
 import { describe, expect, test } from 'claude-code/testing';
 
+import { displayWidth } from '../src/render/width';
 import { toolResult, toolTarget } from '../src/signals/tool_target';
 
 const WIDE = 200;
@@ -60,5 +61,14 @@ describe('toolResult', () => {
         expect(toolResult(42, WIDE)).toBe('');
         expect(toolResult(null, WIDE)).toBe('');
         expect(toolResult('  \n', WIDE)).toBe('');
+    });
+
+    test('never exceeds the width asked', () => {
+        const output = 'first line\nsecond\nthird';
+        expect(displayWidth(toolResult(output, 5))).toBeLessThanOrEqual(5);
+        expect(toolResult(output, 5)).not.toBe('');
+        expect(displayWidth(toolResult(output, 0))).toBeLessThanOrEqual(0);
+        expect(toolResult(output, 0)).toBe('');
+        expect(toolResult(output, Number.NaN)).toBe('');
     });
 });

@@ -2,7 +2,7 @@
  * One-line summary of a tool call: the target it acts on and the first line
  * of what it returned. Pure; inputs arrive as unknown and are narrowed.
  */
-import { truncate } from '../render/width';
+import { displayWidth, truncate } from '../render/width';
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -79,16 +79,19 @@ function outputText(output: unknown): string {
 }
 
 export function toolResult(output: unknown, columns: number): string {
-    const text = outputText(output);
-    const lines = text.split('\n').filter((line) => line.trim() !== '');
-    if (lines.length === 0) {
+    if (!Number.isFinite(columns) || columns <= 0) {
         return '';
     }
+    const text = outputText(output);
+    const lines = text.split('\n').filter((line) => line.trim() !== '');
     const first = (lines[0] ?? '').trim();
-    if (lines.length === 1) {
+    if (lines.length <= 1) {
         return truncate(first, columns);
     }
     const suffix = ` (${String(lines.length)} lines)`;
-    const room = columns - suffix.length;
+    const room = columns - displayWidth(suffix);
+    if (room < 1) {
+        return truncate(first, columns);
+    }
     return `${truncate(first, room)}${suffix}`;
 }
