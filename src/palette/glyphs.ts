@@ -15,6 +15,19 @@ export type Status = 'running' | 'ok' | 'failed' | 'idle' | 'waiting';
 
 export const ELLIPSIS = '…';
 
+export const MARKS = {
+    ahead: '↑',
+    behind: '↓',
+    dirty: '*',
+    dot: '·',
+    bar: '│',
+    star: '★',
+    approx: '≈',
+    arrow: '→',
+} as const;
+
+export type Mark = keyof typeof MARKS;
+
 export const SPARK_BLOCKS: readonly string[] = [
     '▁',
     '▂',

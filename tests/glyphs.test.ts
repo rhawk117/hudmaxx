@@ -2,7 +2,12 @@
  * Glyph sets: tools map to their glyph and role; Unicode glyphs are one column.
  */
 import { describe, expect, test } from 'claude-code/testing';
-import { UNICODE_GLYPHS, statusGlyph, toolGlyph } from '../src/palette/glyphs';
+import {
+    MARKS,
+    UNICODE_GLYPHS,
+    statusGlyph,
+    toolGlyph,
+} from '../src/palette/glyphs';
 import { displayWidth } from '../src/render/width';
 
 describe('toolGlyph', () => {
@@ -78,6 +83,14 @@ describe('unicode set', () => {
     test('every glyph measures one column', () => {
         for (const glyph of UNICODE_GLYPHS) {
             expect(displayWidth(glyph)).toBe(1);
+        }
+    });
+});
+
+describe('MARKS', () => {
+    test('every mark measures one column', () => {
+        for (const mark of Object.values(MARKS)) {
+            expect(displayWidth(mark)).toBe(1);
         }
     });
 });

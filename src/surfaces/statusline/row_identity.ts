@@ -3,7 +3,7 @@
  * review state and version. Pure: everything arrives in the view, and a fact
  * that is missing drops its cell.
  */
-import { statusGlyph } from '../../palette/glyphs';
+import { MARKS, statusGlyph } from '../../palette/glyphs';
 import type { GlyphSet, Status } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
 import { fitSegments } from '../../render/layout';
@@ -12,8 +12,6 @@ import type { Cell } from '../../render/layout';
 import type { StatusView } from './index';
 
 const SEPARATOR = '  ';
-const DIRTY_MARK = '*';
-const AHEAD_MARK = '↑';
 
 const PRIORITY = {
     model: 7,
@@ -52,10 +50,10 @@ function branchCell(view: StatusView): Cell | null {
     }
     let text = branch;
     if (ahead !== null && ahead > 0) {
-        text += `${AHEAD_MARK}${String(ahead)}`;
+        text += `${MARKS.ahead}${String(ahead)}`;
     }
     if (isDirty === true) {
-        text += DIRTY_MARK;
+        text += MARKS.dirty;
     }
     const role = isDirty === true ? 'warn' : 'text';
     return { text, priority: PRIORITY.branch, role };
