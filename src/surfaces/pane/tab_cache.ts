@@ -6,6 +6,7 @@
  * cells go out; a missing fact drops its cell.
  */
 import type { RequestSample } from '../../adapter/state';
+import { MARKS } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
 import {
     formatClock,
@@ -15,13 +16,14 @@ import {
 } from '../../render/format';
 import { fitSegments } from '../../render/layout';
 import type { Cell } from '../../render/layout';
-import { padEnd, truncate } from '../../render/width';
+import { displayWidth, padEnd, truncate } from '../../render/width';
 import { summarizeCache } from '../../signals/cache';
 import type { CacheMiss, CacheView } from '../../signals/cache';
 
 import type { PaneView, TabBuilder } from './index';
 
-const GAP = ' ';
+const GAP = '   ';
+const FACT_SEPARATOR = ` ${MARKS.dot} `;
 const TAB_LABEL = 'cache';
 const COLD = 'cold';
 const HIT = 'hit';
@@ -46,17 +48,30 @@ function cell(text: string, priority: number, role: ColorRole): Cell {
     return { text, priority, role };
 }
 
-function withGaps(cells: readonly Cell[]): Cell[] {
+function withSeparator(cells: readonly Cell[], separator: string): Cell[] {
     return cells.flatMap((entry, index) => {
         if (index === 0) {
             return [entry];
         }
-        return [cell(GAP, 0, 'dim'), entry];
+        return [cell(separator, 0, 'dim'), entry];
     });
 }
 
 function fitRow(cells: readonly Cell[], columns: number): Cell[] {
-    return withGaps(fitSegments(cells, columns, GAP));
+    return withSeparator(fitSegments(cells, columns, GAP), GAP);
+}
+
+function fitSummary(
+    label: Cell,
+    facts: readonly Cell[],
+    columns: number,
+): Cell[] {
+    const room = columns - displayWidth(label.text) - GAP.length;
+    const kept = fitSegments(facts, room, FACT_SEPARATOR);
+    if (kept.length === 0) {
+        return fitSegments([label], columns, GAP);
+    }
+    return [label, cell(GAP, 0, 'dim'), ...withSeparator(kept, FACT_SEPARATOR)];
 }
 
 function timeLeftCell(summary: CacheView): Cell | null {
@@ -69,8 +84,8 @@ function timeLeftCell(summary: CacheView): Cell | null {
     return cell(`${formatDuration(summary.msLeft)} left`, LEFT_PRIORITY, 'ok');
 }
 
-function summaryCells(summary: CacheView): Cell[] {
-    const cells = [cell(TAB_LABEL, LABEL_PRIORITY, 'accent')];
+function summaryFacts(summary: CacheView): Cell[] {
+    const cells: Cell[] = [];
     if (summary.ttlMs !== null) {
         cells.push(
             cell(
@@ -118,9 +133,32 @@ function outcomeCell(
     return null;
 }
 
+interface Widths {
+    read: number;
+    write: number;
+}
+
+function readText(request: RequestSample): string {
+    return `read ${formatTokens(request.cacheRead)}`;
+}
+
+function writeText(request: RequestSample): string {
+    return `write ${formatTokens(request.cacheWrite5m + request.cacheWrite1h)}`;
+}
+
+function columnWidths(requests: readonly RequestSample[]): Widths {
+    const widths: Widths = { read: 0, write: 0 };
+    for (const request of requests) {
+        widths.read = Math.max(widths.read, displayWidth(readText(request)));
+        widths.write = Math.max(widths.write, displayWidth(writeText(request)));
+    }
+    return widths;
+}
+
 function requestCells(
     request: RequestSample,
     misses: readonly CacheMiss[],
+    widths: Widths,
 ): Cell[] {
     const cells = [
         cell(padEnd(formatClock(request.at), TIME_WIDTH), TIME_PRIORITY, 'dim'),
@@ -130,12 +168,8 @@ function requestCells(
         cells.push(cell(padEnd(model, MODEL_WIDTH), MODEL_PRIORITY, 'text'));
     }
     cells.push(
-        cell(`read ${formatTokens(request.cacheRead)}`, READ_PRIORITY, 'text'),
-        cell(
-            `write ${formatTokens(request.cacheWrite5m + request.cacheWrite1h)}`,
-            WRITE_PRIORITY,
-            'text',
-        ),
+        cell(padEnd(readText(request), widths.read), READ_PRIORITY, 'text'),
+        cell(padEnd(writeText(request), widths.write), WRITE_PRIORITY, 'text'),
     );
     const outcome = outcomeCell(request, misses);
     if (outcome !== null) {
@@ -156,10 +190,12 @@ export function cacheRows(
     const own = view.step.requests.filter(
         (request) => request.agentId === null,
     );
+    const widths = columnWidths(own);
     const rows = own.map((request) =>
-        fitRow(requestCells(request, summary.misses), columns),
+        fitRow(requestCells(request, summary.misses, widths), columns),
     );
-    const header = fitRow(summaryCells(summary), columns);
+    const label = cell(TAB_LABEL, LABEL_PRIORITY, 'accent');
+    const header = fitSummary(label, summaryFacts(summary), columns);
     return [header, ...rows.slice(-(maxRows - 1))].slice(0, maxRows);
 }
 

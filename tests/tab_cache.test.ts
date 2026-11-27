@@ -13,6 +13,7 @@ import type { PaneView } from '../src/surfaces/pane';
 import { cacheRows } from '../src/surfaces/pane/tab_cache';
 
 const WIDTHS = [71, 156];
+const SPACING_WIDTHS = [63, 80, 110, 144];
 const MINUTE = 60_000;
 
 function request(at: number, patch: Partial<RequestSample>): RequestSample {
@@ -79,6 +80,35 @@ describe('cacheRows', () => {
             expect(out[2]).toContain('read 5k');
             expect(out[3]).toContain('write 5.2k');
             for (const line of out) {
+                expect(displayWidth(line)).toBeLessThanOrEqual(columns);
+            }
+        }
+    });
+
+    test('summary joins facts with a dim dot after a three space gap', () => {
+        const out = lines(viewWith(REQUESTS), 156);
+        expect(out[0]).toMatch(/^cache {3}ttl \S+ · \S+ left · /);
+        expect(out[0]).toContain(' · 2 rebuilds · ');
+    });
+
+    test('request columns are three spaces apart and aligned', () => {
+        const requests = [
+            request(0, { cacheWrite5m: 5000 }),
+            request(MINUTE, { cacheRead: 123_456 }),
+        ];
+        const out = lines(viewWith(requests), 156);
+        expect(out[1]).toMatch(/^\S+ {3}opus\s+ {3}read 0 +write 5k/);
+        expect(out[1]?.indexOf('write')).toBe(out[2]?.indexOf('write'));
+        expect(out[1]?.indexOf('read')).toBe(out[2]?.indexOf('read'));
+    });
+
+    test('no row is wider than the pane at the spacing widths', () => {
+        const requests = [
+            request(0, { cacheWrite5m: 5000, model: 'claude-haiku-4-5-long' }),
+            request(MINUTE, { cacheRead: 5000 }),
+        ];
+        for (const columns of SPACING_WIDTHS) {
+            for (const line of lines(viewWith(requests), columns)) {
                 expect(displayWidth(line)).toBeLessThanOrEqual(columns);
             }
         }
