@@ -1,0 +1,86 @@
+/**
+ * Code block surface: draws a fenced block with a header row (language or
+ * path, line count) above the source with line numbers on. A block with no
+ * language, or a source over MAX_SOURCE_CHARS, is left to the engine. The
+ * render hook only reads state and builds the tree.
+ */
+import type { EngineInterface, On } from 'claude-code';
+
+import { createState } from '../adapter/state';
+import type { HudState as State } from '../adapter/state';
+import { createUi } from '../adapter/ui';
+import type { Ui } from '../adapter/ui';
+import { MARKS } from '../palette/glyphs';
+import { resolveTheme } from '../palette/themes';
+import type { HudConfig } from '../signals/config';
+
+export const MAX_SOURCE_CHARS = 20000;
+
+const PATH_SEPARATOR = ':';
+const FIRST_LINE = 1;
+
+interface CodeDeps {
+    state: State;
+    ui: Ui;
+}
+
+interface CodeProps {
+    language: string;
+    source: string;
+    isClosed: boolean;
+}
+
+function createDeps($: EngineInterface): CodeDeps {
+    return { state: createState($), ui: createUi($) };
+}
+
+function countLines(source: string): number {
+    const trimmed = source.endsWith('\n') ? source.slice(0, -1) : source;
+    return trimmed.split('\n').length;
+}
+
+export function codeHeader(language: string, source: string): string {
+    const count = countLines(source);
+    const lines = count === 1 ? '1 line' : `${String(count)} lines`;
+    return `${language} ${MARKS.dot} ${lines}`;
+}
+
+function splitLanguage(info: string): { language: string; label: string } {
+    const at = info.indexOf(PATH_SEPARATOR);
+    if (at <= 0 || at === info.length - 1) {
+        return { language: info, label: info };
+    }
+    return { language: info.slice(0, at), label: info.slice(at + 1) };
+}
+
+export function registerCodeBlock(on: On, config: HudConfig): void {
+    on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
+        const props: CodeProps = e.props;
+        if (props.language === '' || props.source.length > MAX_SOURCE_CHARS) {
+            return next(e);
+        }
+        const { ui } = createDeps($);
+        const theme = resolveTheme(config.theme);
+        const elements = ui.elements(e);
+        const { language, label } = splitLanguage(props.language);
+        const header = codeHeader(label, props.source);
+        const labelEnd = label.length;
+        return elements.Box({
+            flexDirection: 'column',
+            children: [
+                ui.line(e, [
+                    {
+                        text: header.slice(0, labelEnd),
+                        color: theme.colors.accent,
+                    },
+                    { text: header.slice(labelEnd), color: theme.colors.dim },
+                ]),
+                elements.Code({
+                    source: props.source,
+                    language,
+                    startLine: FIRST_LINE,
+                }),
+            ],
+        });
+    });
+}
