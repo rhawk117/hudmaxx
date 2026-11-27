@@ -75,7 +75,7 @@ function registerTurnEvents(on: On, config: HudConfig): void {
     });
     on('turn.complete', async ($, e, next) => {
         await recordTurnComplete($, e);
-        await sampleUsage($);
+        await sampleUsage($, e);
         await announcePace($, config);
         await refreshGit($);
         await writeSnapshot($);

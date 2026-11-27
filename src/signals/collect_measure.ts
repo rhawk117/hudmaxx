@@ -82,7 +82,7 @@ function appendSamples(current: Measure): Measure {
     return {
         ...current,
         samples: {
-            context: appendSample(samples.context, current.contextPercent),
+            context: appendSample(samples.context, current.contextTokens),
             cost: appendSample(samples.cost, current.costUsd),
             fiveHour: appendSample(
                 samples.fiveHour,
@@ -108,7 +108,13 @@ export async function recordMeasure(
     }
 }
 
-export async function sampleUsage($: EngineInterface): Promise<void> {
+export async function sampleUsage(
+    $: EngineInterface,
+    e: Args<'turn.complete'>,
+): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
+    }
     try {
         const { state, session } = createDeps($);
         const reading = await session.usage();

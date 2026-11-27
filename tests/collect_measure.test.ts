@@ -4,6 +4,8 @@
  * $.state only inside hooks, so writes are captured through a stub.
  */
 import type { MeasureState, On } from 'claude-code';
+
+import { contextTrend } from '../src/signals/context';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 const RESET_ISO = '2026-11-26T12:00:00.000Z';
@@ -15,6 +17,11 @@ interface MeasureWrite {
 
 function stubMeasure(on: On): { written: () => MeasureState | null } {
     let last: MeasureState | null = null;
+    on('state.get', (_api, e) => {
+        const read = e as unknown as { key: string };
+        const held = read.key === 'measure' ? last : null;
+        return { value: { value: held ?? undefined, version: 1 } };
+    });
     mock.clock(on);
     on('session.measure', () => ({ changed: ['context'] }));
     on('turn.complete', () => ({ text: '' }));
@@ -80,5 +87,32 @@ describe('collectMeasure', () => {
             fiveHour: [],
             sevenDay: [40],
         });
+    });
+
+    test('three turns growing 3000 tokens give a 3000 trend, subagents add none', async ($, on) => {
+        const seen = stubMeasure(on);
+        let tokens = 10000;
+        on('session.usage', () => ({
+            value: {
+                startedAt: 0,
+                context: { tokens, window: 200000, percent: 5 },
+                rateLimits: [],
+            },
+        }));
+        const turn = {
+            answer: '',
+            durationMs: 1,
+            isAborted: false,
+            turnId: 't1',
+            reason: 'answer' as const,
+        };
+        for (let count = 0; count < 3; count += 1) {
+            await $.turn.complete(turn);
+            tokens += 3000;
+        }
+        await $.turn.complete({ ...turn, agentId: 'a1' });
+        const samples = seen.written()?.samples.context ?? [];
+        expect(samples).toEqual([10000, 13000, 16000]);
+        expect(contextTrend(samples, 200000, 80).addedPerTurn).toBe(3000);
     });
 });
