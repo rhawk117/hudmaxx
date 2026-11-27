@@ -10,7 +10,6 @@ import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { StatusView } from '../src/surfaces/statusline';
 import { buildCacheRow } from '../src/surfaces/statusline/row_cache';
 
-const SEPARATOR = '  ';
 const MINUTE_MS = 60_000;
 const NOW = 1_800_000_000_000;
 
@@ -48,36 +47,48 @@ function makeView(now: number): StatusView {
 function rowText(view: StatusView, columns: number): string {
     return buildCacheRow(view, columns)
         .map((cell) => cell.text)
-        .join(SEPARATOR);
+        .join('');
 }
 
 describe('buildCacheRow', () => {
-    test('shows every cell at 200 columns', () => {
+    test('shows every cell at 200 columns after the label', () => {
+        const cells = buildCacheRow(makeView(NOW), 200);
+        expect(cells[0]?.text.trim()).toBe('cache');
+        expect(cells[0]?.role).toBe('dim');
         const text = rowText(makeView(NOW), 200);
-        expect(text).toContain('cache 3m00s left');
-        expect(text).toContain('ttl 5m00s');
+        expect(text).toContain('◇ warm 03:00');
+        expect(text).toContain('ttl 5m');
         expect(text).toMatch(/hit \d+%/);
-        expect(text).toContain('miss 1 (expired)');
+        expect(text).toContain('misses 1 (expired)');
         expect(text).toContain('rebuilds 1');
         expect(text).toContain('written 85k');
-        expect(text).toMatch(/API-eq \$\d+\.\d+ if cold/);
+        expect(text).toMatch(/if cold re-caches \d+/);
     });
 
-    test('fits 80, 110, 144 and 200 columns', () => {
+    test('fits 80, 110, 144 and 200 columns and drops facts in order', () => {
         for (const columns of [80, 110, 144, 200]) {
             const text = rowText(makeView(NOW), columns);
             expect(displayWidth(text)).toBeLessThanOrEqual(columns);
-            expect(text).toContain('left');
+            expect(text).toContain('warm');
+            expect(text).toMatch(/hit \d+%/);
+            expect(text).toContain('misses 1');
         }
+        const text80 = rowText(makeView(NOW), 80);
+        expect(text80).not.toContain('written');
+        expect(text80).not.toContain('rebuilds');
+        const full = rowText(makeView(NOW), 200);
+        const mid = full.length - 'written 85k'.length - 3;
+        expect(rowText(makeView(NOW), mid)).not.toContain('written');
+        expect(rowText(makeView(NOW), mid)).toContain('rebuilds');
     });
 
     test('counts down as the clock advances and goes cold at zero', () => {
         const first = rowText(makeView(NOW), 200);
         const later = rowText(makeView(NOW + MINUTE_MS), 200);
         const cold = rowText(makeView(NOW + 4 * MINUTE_MS), 200);
-        expect(first).toContain('cache 3m00s left');
-        expect(later).toContain('cache 2m00s left');
-        expect(cold).toContain('cache cold');
+        expect(first).toContain('warm 03:00');
+        expect(later).toContain('warm 02:00');
+        expect(cold).toContain('◇ cold');
     });
 
     test('drops missing facts without printing null, undefined or NaN', () => {
@@ -87,7 +98,7 @@ describe('buildCacheRow', () => {
         };
         const text = rowText(view, 200);
         expect(text).not.toMatch(/null|undefined|NaN/);
-        expect(text).not.toContain('left');
-        expect(text).not.toContain('API-eq');
+        expect(text).not.toContain('warm');
+        expect(text).not.toContain('re-caches');
     });
 });
