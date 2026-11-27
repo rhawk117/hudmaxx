@@ -28,6 +28,20 @@ describe('fingerprint', () => {
         expect(fingerprint('Read', { path: 'b' })).not.toBe(base);
     });
 
+    test('ignores the Bash description but not its command', () => {
+        const first = fingerprint('Bash', { command: 'ls', description: 'a' });
+        const second = fingerprint('Bash', { command: 'ls', description: 'b' });
+        const other = fingerprint('Bash', { command: 'pwd', description: 'a' });
+        expect(first).toBe(second);
+        expect(other).not.toBe(first);
+    });
+
+    test('keeps the description for tools other than Bash', () => {
+        const first = fingerprint('Task', { prompt: 'x', description: 'a' });
+        const second = fingerprint('Task', { prompt: 'x', description: 'b' });
+        expect(first).not.toBe(second);
+    });
+
     test('handles undefined and primitive inputs', () => {
         expect(fingerprint('Bash', undefined)).toBe(fingerprint('Bash', null));
         expect(fingerprint('Bash', 'ls')).toHaveLength(8);
