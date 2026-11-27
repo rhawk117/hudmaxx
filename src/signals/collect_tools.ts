@@ -1,0 +1,188 @@
+/**
+ * Tool collector: records every tool call in the feed. A call is appended as
+ * running before the engine runs it and settled to ok or failed afterwards,
+ * with its duration, result text and error text. The engine result is always
+ * returned unchanged. Nothing here draws.
+ */
+import type { EngineInterface, On } from 'claude-code';
+
+import { createClock } from '../adapter/clock';
+import type { Clock } from '../adapter/clock';
+import { createState } from '../adapter/state';
+import type { HudState as State, ToolCall } from '../adapter/state';
+import type { HudConfig } from './config';
+import { countFingerprint, detectLoop, fingerprint } from './fingerprint';
+import { toolResult, toolTarget } from './tool_target';
+
+export const FEED_LIMIT = 200;
+
+const TARGET_COLUMNS = 80;
+const RESULT_COLUMNS = 80;
+const NO_ERROR_TEXT = 'tool call failed';
+
+export interface ToolsDeps {
+    state: State;
+    clock: Clock;
+}
+
+interface CallFacts {
+    id: string;
+    tool: string;
+    agentId: string | null;
+    input: Record<string, unknown>;
+}
+
+interface Outcome {
+    status: 'ok' | 'failed';
+    result: string;
+    error: string | null;
+}
+
+function createDeps($: EngineInterface): ToolsDeps {
+    return {
+        state: createState($),
+        clock: createClock($),
+    };
+}
+
+const ENVELOPE_KEYS = new Set(['tool', 'tool_use_id', 'agentId']);
+
+function readFacts(e: object): CallFacts {
+    const record = e as Record<string, unknown>;
+    const input = Object.fromEntries(
+        Object.entries(record).filter(([key]) => !ENVELOPE_KEYS.has(key)),
+    );
+    const agentId = record.agentId;
+    return {
+        id: String(record.tool_use_id),
+        tool: String(record.tool),
+        agentId: typeof agentId === 'string' ? agentId : null,
+        input,
+    };
+}
+
+function readOutcome(reply: unknown): Outcome {
+    const { isError, text, result } = reply as {
+        isError?: boolean;
+        text?: string;
+        result?: unknown;
+    };
+    const shown = toolResult(text ?? result, RESULT_COLUMNS);
+    if (isError === true) {
+        return {
+            status: 'failed',
+            result: shown,
+            error: text ?? NO_ERROR_TEXT,
+        };
+    }
+    return { status: 'ok', result: shown, error: null };
+}
+
+function readFailure(error: unknown): Outcome {
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: 'failed', result: '', error: message };
+}
+
+async function recordStart(
+    deps: ToolsDeps,
+    facts: CallFacts,
+    config: HudConfig,
+): Promise<number> {
+    const at = await deps.clock.now();
+    const { number } = await deps.state.turn.get();
+    const print = fingerprint(facts.tool, facts.input);
+    const entry: ToolCall = {
+        id: facts.id,
+        at,
+        turn: number,
+        agentId: facts.agentId,
+        tool: facts.tool,
+        target: toolTarget(facts.tool, facts.input, TARGET_COLUMNS),
+        result: '',
+        durationMs: null,
+        status: 'running',
+        error: null,
+        fingerprint: print,
+    };
+    await deps.state.tools.update((current) => {
+        const isNewTurn = current.feed.at(-1)?.turn !== number;
+        const base = isNewTurn ? {} : current.fingerprints;
+        const fingerprints = countFingerprint(base, print);
+        return {
+            feed: [...current.feed, entry].slice(-FEED_LIMIT),
+            fingerprints,
+            loop: detectLoop(
+                fingerprints[print] ?? 0,
+                facts.tool,
+                config.thresholds.loopRepeatCount,
+            ),
+        };
+    });
+    return at;
+}
+
+interface Started {
+    id: string;
+    at: number;
+}
+
+async function recordEnd(
+    deps: ToolsDeps,
+    started: Started,
+    outcome: Outcome,
+): Promise<void> {
+    const { id, at: startedAt } = started;
+    const endedAt = await deps.clock.now();
+    const durationMs = endedAt - startedAt;
+    await deps.state.tools.update((current) => ({
+        ...current,
+        feed: current.feed.map((entry) =>
+            entry.id === id ? { ...entry, ...outcome, durationMs } : entry,
+        ),
+    }));
+}
+
+async function begin(
+    deps: ToolsDeps,
+    facts: CallFacts,
+    config: HudConfig,
+): Promise<Started | null> {
+    try {
+        const at = await recordStart(deps, facts, config);
+        return { id: facts.id, at };
+    } catch {
+        // NOTE:: a collector that throws must never change a tool result.
+        return null;
+    }
+}
+
+async function finish(
+    deps: ToolsDeps,
+    started: Started | null,
+    outcome: () => Outcome,
+): Promise<void> {
+    if (started === null) {
+        return;
+    }
+    try {
+        await recordEnd(deps, started, outcome());
+    } catch {
+        // NOTE:: a collector that throws must never change a tool result.
+    }
+}
+
+export function registerCollectTools(on: On, config: HudConfig): void {
+    on('tool.call', async ($, e, next) => {
+        const deps = createDeps($);
+        const started = await begin(deps, readFacts(e), config);
+        let reply;
+        try {
+            reply = await next(e);
+        } catch (error) {
+            await finish(deps, started, () => readFailure(error));
+            throw error;
+        }
+        await finish(deps, started, () => readOutcome(reply));
+        return reply;
+    });
+}
