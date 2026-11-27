@@ -11,6 +11,7 @@ import {
     recordAgentSpawn,
 } from './signals/collect_agents';
 import { refreshGit } from './signals/collect_git';
+import { recordAppend } from './signals/collect_append';
 import { recordMeasure, sampleUsage } from './signals/collect_measure';
 import { loadAnswers, recordAnswers } from './signals/collect_questions';
 import { recordSessionStart } from './signals/collect_session';
@@ -64,6 +65,13 @@ function registerMeasureEvents(on: On): void {
         await recordMeasure($, e);
         return next(e);
     });
+}
+
+function registerAppendEvents(on: On): void {
+    on('session.append', async ($, e, next) => {
+        await recordAppend($, e).catch(ignoreFailure);
+        return next(e);
+    }).catch(($, e, next) => next(e));
 }
 
 function registerTurnEvents(on: On, config: HudConfig): void {
@@ -139,6 +147,7 @@ export function register(on: On, options: unknown): void {
     registerSessionEvents(on, config);
     registerMeasureEvents(on);
     registerStepEvents(on);
+    registerAppendEvents(on);
     registerTurnEvents(on, config);
     registerToolEvents(on, config);
     registerAgentEvents(on);
