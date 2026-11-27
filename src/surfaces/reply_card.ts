@@ -50,7 +50,7 @@ const PRIORITY = {
 export interface ReplyView {
     stats: ReplyStats | null;
     agentName: string;
-    turn: number;
+    turn: number | null;
 }
 
 interface ReplyDeps {
@@ -58,30 +58,24 @@ interface ReplyDeps {
     ui: Ui;
 }
 
-interface ReplyProps {
-    isFirstOfReply: boolean;
-    isSummary?: true;
-}
-
 function createDeps($: EngineInterface): ReplyDeps {
     return { state: createState($), ui: createUi($) };
 }
 
 /**
- * The engine hands no step index with a reply block, and the props of an
- * AssistantMessage name no agent, so the main-loop reply stats of the given
- * turn that were recorded last stand for the block.
+ * A card is asked for under its message id, and each reply entry lists the
+ * ids of the rows its model step stored, so the entry holding the id is the
+ * card's own. An entry from an older snapshot has no rows and matches none.
  */
 export function findReplyStats(
     replies: readonly ReplyStats[],
-    props: unknown,
-    turn: number,
+    messageId: string,
 ): ReplyStats | null {
-    if (typeof props !== 'object' || props === null) {
-        return null;
-    }
     const found = replies.findLast(
-        (reply) => reply.turn === turn && reply.agentId === null,
+        (reply) =>
+            Array.isArray(reply.rows) &&
+            reply.agentId === null &&
+            reply.rows.includes(messageId),
     );
     return found ?? null;
 }
@@ -137,14 +131,14 @@ export function replyHeaderCells(view: ReplyView, columns: number): Cell[] {
         priority: PRIORITY.agent,
         role: 'accent',
     };
+    if (view.stats === null || view.turn === null) {
+        return fitSegments([agent], columns, SEPARATOR);
+    }
     const turn: Cell = {
         text: `turn ${String(view.turn)}`,
         priority: PRIORITY.turn,
         role: 'text',
     };
-    if (view.stats === null) {
-        return fitSegments([agent, turn], columns, SEPARATOR);
-    }
     const cells = [
         agent,
         ...statsCells(view.stats),
@@ -200,12 +194,15 @@ async function drawBody(
     return body;
 }
 
-async function readView(state: State, props: ReplyProps): Promise<ReplyView> {
-    const turn = (await state.turn.get()).number;
+async function readView(state: State, messageId: string): Promise<ReplyView> {
     const replies = await state.replies.get();
-    const stats = findReplyStats(replies, props, turn);
+    const stats = findReplyStats(replies, messageId);
     const agents = await state.agents.get();
-    return { stats, agentName: agentNameOf(stats, agents), turn };
+    return {
+        stats,
+        agentName: agentNameOf(stats, agents),
+        turn: stats?.turn ?? null,
+    };
 }
 
 export function registerReplyCard(on: On, config: HudConfig): void {
@@ -228,7 +225,7 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         );
         const columns = (e.viewport?.columns ?? FALLBACK_COLUMNS) - CARD_CHROME;
         let spans = [{ text: CONTINUED, color: theme.colors.dim }];
-        const view = await readView(state, e.props);
+        const view = await readView(state, e.requestId);
         if (e.props.isFirstOfReply) {
             spans = replyHeaderCells(view, columns).map((cell, index) => ({
                 text: (index > 0 ? SEPARATOR : '') + cell.text,

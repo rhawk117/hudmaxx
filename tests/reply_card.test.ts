@@ -20,7 +20,7 @@ const STATS: ReplyStats = {
     usage: defaults.step.totals,
     apiMs: 4_200,
     agentId: null,
-    rows: [],
+    rows: ['m-2a'],
 };
 
 const VIEW: ReplyView = { stats: STATS, agentName: 'main', turn: 2 };
@@ -54,26 +54,44 @@ describe('replyHeaderCells', () => {
         expect(texts(VIEW, 4)).toEqual(['main']);
     });
 
-    test('shows the agent and the turn only without stats', () => {
-        expect(texts({ ...VIEW, stats: null }, 80)).toEqual(['main', 'turn 2']);
+    test('shows the agent only without stats', () => {
+        expect(texts({ ...VIEW, stats: null, turn: null }, 80)).toEqual([
+            'main',
+        ]);
     });
 });
 
 describe('findReplyStats', () => {
-    const earlier: ReplyStats = { ...STATS, key: '1:0', turn: 1 };
-    const later: ReplyStats = { ...STATS, key: '2:1' };
+    const earlier: ReplyStats = {
+        ...STATS,
+        key: '1:0',
+        turn: 1,
+        rows: ['m-1'],
+    };
+    const later: ReplyStats = { ...STATS, key: '2:1', rows: ['m-2b'] };
 
-    test('finds the last reply of the turn', () => {
-        expect(findReplyStats([earlier, STATS, later], {}, 2)).toBe(later);
+    test('finds the entry whose rows hold the id, not the newest', () => {
+        const replies = [earlier, STATS, later];
+        expect(findReplyStats(replies, 'm-2a')).toBe(STATS);
+        expect(findReplyStats(replies, 'm-2b')).toBe(later);
     });
 
-    test('skips a newer subagent entry of the same turn', () => {
+    test('keeps an earlier turn entry after later turns', () => {
+        expect(findReplyStats([earlier, STATS, later], 'm-1')).toBe(earlier);
+    });
+
+    test('skips a subagent entry holding the same id', () => {
         const sub: ReplyStats = { ...STATS, key: 'a1:0', agentId: 'a1' };
-        expect(findReplyStats([STATS, sub], {}, 2)).toBe(STATS);
+        expect(findReplyStats([sub], 'm-2a')).toBeNull();
     });
 
-    test('is null when the turn has no reply', () => {
-        expect(findReplyStats([earlier], {}, 2)).toBeNull();
+    test('is null when no entry holds the id', () => {
+        expect(findReplyStats([earlier, STATS], 'm-9')).toBeNull();
+    });
+
+    test('an entry without rows matches nothing and does not throw', () => {
+        const old = { ...STATS, rows: undefined } as unknown as ReplyStats;
+        expect(findReplyStats([old], 'm-2a')).toBeNull();
     });
 });
 
@@ -95,7 +113,7 @@ async function mountReply($: Engine, props: { isFirstOfReply: boolean }) {
         plugin: 'hudmaxx',
         surface: 'terminal',
         component: 'AssistantMessage',
-        requestId: 'reply-1',
+        requestId: 'm-2a',
         props: { text: 'hello', isFirstOfReply: props.isFirstOfReply },
         viewport: { columns: 120, rows: 30 },
     });
@@ -105,8 +123,22 @@ describe('registerReplyCard', () => {
     test('draws the header above the engine body', async ($, on) => {
         stubState(on, [STATS]);
         const m = await mountReply($, { isFirstOfReply: true });
-        expect(m.find({ type: 'Text', text: 'claude-opus-4' })).toBeDefined();
-        expect(m.find({ type: 'Text', text: '  turn 2' })).toBeDefined();
+        expect(
+            await m.find({ type: 'Text', text: 'claude-opus-4' }),
+        ).toBeDefined();
+        expect(await m.find({ type: 'Text', text: 'turn 2' })).toBeDefined();
+        await m.drawn();
+        await m.unmount();
+    });
+
+    test('a card whose id is in no entry draws no turn or figures', async ($, on) => {
+        stubState(on, [{ ...STATS, rows: ['other'] }]);
+        const m = await mountReply($, { isFirstOfReply: true });
+        expect(await m.find({ type: 'Text', text: 'main' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: 'turn' })).toBeUndefined();
+        expect(
+            await m.find({ type: 'Text', text: 'claude-opus-4' }),
+        ).toBeUndefined();
         await m.drawn();
         await m.unmount();
     });
