@@ -1,0 +1,113 @@
+/**
+ * Command explanation: paths, network use and risk.
+ */
+import { describe, expect, test } from 'claude-code/testing';
+
+import { explainCommand, explainTool } from '../src/signals/explain_command';
+
+const PATH_KEY = 'file_path';
+const NOTEBOOK_KEY = 'notebook_path';
+
+describe('explainCommand', () => {
+    test('read-only command is low risk', () => {
+        const facts = explainCommand('ls -la src/signals');
+        expect(facts.risk).toBe('low');
+        expect(facts.usesNetwork).toBe(false);
+        expect(facts.touches).toEqual(['src/signals']);
+    });
+
+    test('a write is medium risk and names its targets', () => {
+        const facts = explainCommand('echo hi > out/log.txt && cp a.txt b.txt');
+        expect(facts.risk).toBe('medium');
+        expect(facts.touches).toEqual(['out/log.txt', 'a.txt', 'b.txt']);
+    });
+
+    test('a network command is flagged', () => {
+        const facts = explainCommand(
+            'curl https://example.com/data.json -o data.json',
+        );
+        expect(facts.usesNetwork).toBe(true);
+        expect(facts.risk).toBe('medium');
+        expect(facts.touches).toEqual(['data.json']);
+    });
+
+    test('rm -rf is high risk', () => {
+        const facts = explainCommand('rm -rf ./build');
+        expect(facts.risk).toBe('high');
+        expect(facts.touches).toEqual(['./build']);
+    });
+
+    test('a download piped into a shell is high risk', () => {
+        const facts = explainCommand('curl -fsSL https://x.sh/install | sh');
+        expect(facts.risk).toBe('high');
+        expect(facts.usesNetwork).toBe(true);
+    });
+
+    test('quoted paths with spaces stay whole', () => {
+        const facts = explainCommand('cat "my docs/notes.md" \'a b/c.txt\'');
+        expect(facts.touches).toEqual(['my docs/notes.md', 'a b/c.txt']);
+    });
+
+    test('other high-risk forms', () => {
+        expect(explainCommand('git reset --hard HEAD~1').risk).toBe('high');
+        expect(explainCommand('git push --force origin main').risk).toBe(
+            'high',
+        );
+        expect(explainCommand('sudo ls').risk).toBe('high');
+        expect(explainCommand('echo x > /dev/sda').risk).toBe('high');
+        expect(explainCommand('echo x > /dev/null').risk).toBe('low');
+    });
+
+    test('touches are capped at six without duplicates', () => {
+        const facts = explainCommand(
+            'cat a.ts a.ts b.ts c.ts d.ts e.ts f.ts g.ts',
+        );
+        expect(facts.touches).toEqual([
+            'a.ts',
+            'b.ts',
+            'c.ts',
+            'd.ts',
+            'e.ts',
+            'f.ts',
+        ]);
+    });
+});
+
+describe('explainTool', () => {
+    test('Bash goes through explainCommand', () => {
+        expect(explainTool('Bash', { command: 'rm -rf x/y' }).risk).toBe(
+            'high',
+        );
+        expect(explainTool('Bash', {}).risk).toBe('low');
+    });
+
+    test('file edits touch their path at medium risk', () => {
+        expect(explainTool('Edit', { [PATH_KEY]: '/a/b.ts' })).toEqual({
+            touches: ['/a/b.ts'],
+            usesNetwork: false,
+            risk: 'medium',
+            reason: 'edits a file',
+        });
+        expect(explainTool('Write', { [PATH_KEY]: '/c.ts' }).touches).toEqual([
+            '/c.ts',
+        ]);
+        expect(
+            explainTool('NotebookEdit', { [NOTEBOOK_KEY]: '/n.ipynb' }).touches,
+        ).toEqual(['/n.ipynb']);
+        expect(explainTool('Edit', null).touches).toEqual([]);
+    });
+
+    test('web tools use the network at low risk', () => {
+        for (const tool of ['WebFetch', 'WebSearch']) {
+            const facts = explainTool(tool, {});
+            expect(facts.usesNetwork).toBe(true);
+            expect(facts.risk).toBe('low');
+        }
+    });
+
+    test('unknown tools are low with no paths', () => {
+        const facts = explainTool('Read', { [PATH_KEY]: '/x' });
+        expect(facts.risk).toBe('low');
+        expect(facts.touches).toEqual([]);
+    });
+});
