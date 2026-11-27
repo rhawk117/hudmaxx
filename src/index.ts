@@ -2,6 +2,12 @@
  * Entry module of the hudmaxx mod. Claude Code calls register once when the
  * plugin loads.
  */
-export function register(): void {
-    // NOTE:: collectors and surfaces register here from later tasks.
+import type { On } from 'claude-code';
+
+import { registerCollectSession } from './signals/collect_session';
+import { parseConfig } from './signals/config';
+
+export function register(on: On, options: unknown): void {
+    parseConfig(options);
+    registerCollectSession(on);
 }
