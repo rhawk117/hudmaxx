@@ -4,6 +4,7 @@
  */
 import type { On } from 'claude-code';
 
+import { registerCollectMeasure } from './signals/collect_measure';
 import { registerCollectSession } from './signals/collect_session';
 import { registerCollectStep } from './signals/collect_step';
 import { registerCollectTools } from './signals/collect_tools';
@@ -14,6 +15,7 @@ import { registerStatusLine } from './surfaces/statusline';
 export function register(on: On, options: unknown): void {
     const config = parseConfig(options);
     registerCollectSession(on);
+    registerCollectMeasure(on);
     registerCollectStep(on);
     registerCollectTurn(on);
     registerCollectTools(on, config);
