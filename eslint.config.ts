@@ -148,13 +148,15 @@ const namingConvention = [
 ];
 
 const config: Linter.Config[] = defineConfig(
-    { ignores: [
+    {
+        ignores: [
             'node_modules/',
             'vendor/',
             '.claude-plugin/types/',
             '.ref/',
             '.mightymodels/',
-        ] },
+        ],
+    },
     {
         files: ['**/*.ts'],
         extends: [

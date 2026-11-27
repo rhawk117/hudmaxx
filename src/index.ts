@@ -3,5 +3,5 @@
  * plugin loads.
  */
 export function register(): void {
-  // NOTE:: collectors and surfaces register here from later tasks.
+    // NOTE:: collectors and surfaces register here from later tasks.
 }

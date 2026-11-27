@@ -10,7 +10,9 @@
     },
     "scripts": {
         "lint": "oxlint src tests types && eslint src tests types",
-        "typecheck": "tsc -p ."
+        "typecheck": "tsc -p .",
+        "format": "prettier --write .",
+        "format:check": "prettier --check ."
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

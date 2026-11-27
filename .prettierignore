@@ -1,0 +1,6 @@
+vendor
+.claude-plugin/types
+.ref
+.mightymodels
+node_modules
+bun.lock
