@@ -1,16 +1,17 @@
 /**
- * Persistence: when a turn completes, every persisted piece of state is
+ * Persistence: after a clear, resume or fork the persisted keys of the picked
+ * scope are read back into state. When a turn completes, every persisted piece of state is
  * written to the store under its own key, in this session's own scope, and a
  * latest pointer names that scope. Scopes beyond the newest few are removed.
  * The store is shared by all sessions and has no atomic update, so nothing is
  * ever rewritten as one collection.
  */
-import type { EngineInterface } from 'claude-code';
+import type { Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
+import { createState, defaults } from '../adapter/state';
+import type { HudState as State, Slot } from '../adapter/state';
 import { createStore } from '../adapter/store';
 import type { Store } from '../adapter/store';
 
@@ -121,5 +122,86 @@ export async function writeSnapshot($: EngineInterface): Promise<void> {
         await prune(deps.store);
     } catch {
         // NOTE:: persistence must never break a turn.
+    }
+}
+
+const RELOAD_SOURCES: readonly string[] = ['clear', 'resume', 'fork'];
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasExpectedKind(stored: unknown, fallback: unknown): boolean {
+    if (Array.isArray(fallback)) {
+        return Array.isArray(stored);
+    }
+    return isPlainObject(fallback) && isPlainObject(stored);
+}
+
+export function pickScope(
+    own: string,
+    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the reload interface
+    hasOwn: boolean,
+    latest: unknown,
+): string | null {
+    if (hasOwn) {
+        return own;
+    }
+    if (!isPlainObject(latest)) {
+        return null;
+    }
+    const named = latest.scope;
+    if (typeof named !== 'string' || named === '') {
+        return null;
+    }
+    return named;
+}
+
+async function findScope(deps: PersistDeps): Promise<string | null> {
+    const own = scope ?? '';
+    let hasOwn = false;
+    if (own !== '') {
+        const held = await deps.store.get(snapshotKey(own, PERSISTED_KEYS[0]));
+        hasOwn = held !== null;
+    }
+    const latest = await deps.store.get<unknown>(LATEST_KEY);
+    return pickScope(own, hasOwn, latest);
+}
+
+async function readKey(
+    deps: PersistDeps,
+    picked: string,
+    key: (typeof PERSISTED_KEYS)[number],
+): Promise<void> {
+    try {
+        const stored = await deps.store.get<unknown>(snapshotKey(picked, key));
+        if (!hasExpectedKind(stored, defaults[key])) {
+            return;
+        }
+        const slot = deps.state[key] as unknown as Slot<unknown>;
+        await slot.update(() => stored);
+    } catch {
+        // NOTE:: one unreadable key must not stop the others.
+    }
+}
+
+export async function reloadSnapshot(
+    $: EngineInterface,
+    e: Args<'classic.SessionStart'>,
+): Promise<void> {
+    try {
+        if (!RELOAD_SOURCES.includes(e.source)) {
+            return;
+        }
+        const deps = createDeps($);
+        const picked = await findScope(deps);
+        if (picked === null) {
+            return;
+        }
+        for (const key of PERSISTED_KEYS) {
+            await readKey(deps, picked, key);
+        }
+    } catch {
+        // NOTE:: a reload that fails must never break the session.
     }
 }

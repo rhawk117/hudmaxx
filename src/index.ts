@@ -20,7 +20,7 @@ import {
 import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
-import { writeSnapshot } from './signals/persist';
+import { reloadSnapshot, writeSnapshot } from './signals/persist';
 import { registerBand } from './surfaces/band';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
@@ -30,6 +30,7 @@ import { registerToolGroup } from './surfaces/tool_group';
 function registerSessionEvents(on: On): void {
     on('classic.SessionStart', async ($, e, next) => {
         await recordSessionStart($, e);
+        await reloadSnapshot($, e);
         await refreshGit($);
         return next(e);
     });
