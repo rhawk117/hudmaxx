@@ -26,6 +26,8 @@ import { fitSegments } from '../../render/layout';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
+import { buildIdentityRow } from './row_identity';
+
 const SEPARATOR = '  ';
 
 export interface StatusView {
@@ -61,7 +63,7 @@ function placeholder(name: string): RowBuilder {
 }
 
 export const ROWS: readonly RowBuilder[] = [
-    placeholder('identity'),
+    buildIdentityRow,
     placeholder('tokens'),
     placeholder('usage'),
     placeholder('context'),
