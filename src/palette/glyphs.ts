@@ -28,6 +28,11 @@ export const MARKS = {
 
 export type Mark = keyof typeof MARKS;
 
+export const GAUGE_GLYPHS = {
+    filled: '█',
+    empty: '░',
+} as const;
+
 export const SPARK_BLOCKS: readonly string[] = [
     '▁',
     '▂',
