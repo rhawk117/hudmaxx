@@ -26,6 +26,7 @@ function makeCall(
         durationMs: null,
         status,
         error: null,
+        sinceTurnMs: null,
         fingerprint: id,
     };
 }

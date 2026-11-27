@@ -200,6 +200,7 @@ function resolveCalls(
             durationMs: null,
             status: statusOf(call),
             error: null,
+            sinceTurnMs: null,
             fingerprint: '',
         };
     });

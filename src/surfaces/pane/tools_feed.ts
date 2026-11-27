@@ -5,7 +5,7 @@
  * a running call draws in the accent color. Narrow panes drop whole columns
  * (result, then agent, then time). Pure: the view comes in, rows of cells go out.
  */
-import { statusGlyph, toolGlyph } from '../../palette/glyphs';
+import { MARKS, statusGlyph, toolGlyph } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
 import { formatDuration } from '../../render/format';
 import { tableRows } from '../../render/frame';
@@ -21,7 +21,6 @@ const MAIN_AGENT = 'main';
 const NO_DURATION = '-';
 const GAP_WIDTH = 2;
 const GLYPH_INDENT = 2;
-const ERROR_MARK = '└ ';
 const MIN_TARGET = 16;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -104,13 +103,17 @@ function resultText(call: ToolCall): string {
     return call.result;
 }
 
+function elapsedOf(call: ToolCall, start: number): number {
+    return call.sinceTurnMs ?? call.at - start;
+}
+
 function rawRow(view: PaneView, call: ToolCall, start: number): Cell[] {
     const isRunning = call.status === 'running';
     const tint = (role: ColorRole): ColorRole => (isRunning ? 'accent' : role);
     const glyph = toolGlyph(call.tool, view.glyphs);
     const agent = agentOf(view, call);
     return [
-        cell(formatElapsed(call.at - start), tint('dim')),
+        cell(formatElapsed(elapsedOf(call, start)), tint('dim')),
         cell(agent.name, agent.role),
         cell(`${glyph.glyph} ${call.tool}`, tint(glyph.role)),
         cell(call.target, tint('text')),
@@ -175,7 +178,7 @@ function errorRow(
         return null;
     }
     const text = truncate(
-        ERROR_MARK + call.error,
+        `${MARKS.elbow} ${call.error}`,
         Math.max(0, columns - indent),
     );
     return [cell(' '.repeat(indent), 'dim'), cell(text, 'bad')];

@@ -28,6 +28,7 @@ function call(
         durationMs,
         status,
         error: null,
+        sinceTurnMs: null,
         fingerprint: '',
     };
 }

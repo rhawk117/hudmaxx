@@ -25,6 +25,11 @@ export function appendToFeed(feed: ToolCall[], entry: ToolCall): ToolCall[] {
 const TARGET_COLUMNS = 80;
 const RESULT_COLUMNS = 80;
 const NO_ERROR_TEXT = 'tool call failed';
+const ERROR_TAGS = /<\/?tool_use_error>/g;
+
+function stripErrorTags(text: string): string {
+    return text.replace(ERROR_TAGS, '').trim();
+}
 
 export interface ToolsDeps {
     state: State;
@@ -73,20 +78,21 @@ function readOutcome(reply: unknown): Outcome {
         text?: string;
         result?: unknown;
     };
-    const shown = toolResult(text ?? result, RESULT_COLUMNS);
     if (isError === true) {
+        const clean = text === undefined ? undefined : stripErrorTags(text);
         return {
             status: 'failed',
-            result: shown,
-            error: text ?? NO_ERROR_TEXT,
+            result: toolResult(clean ?? result, RESULT_COLUMNS),
+            error: clean ?? NO_ERROR_TEXT,
         };
     }
+    const shown = toolResult(text ?? result, RESULT_COLUMNS);
     return { status: 'ok', result: shown, error: null };
 }
 
 function readFailure(error: unknown): Outcome {
-    const message = error instanceof Error ? error.message : String(error);
-    return { status: 'failed', result: '', error: message };
+    const raw = error instanceof Error ? error.message : String(error);
+    return { status: 'failed', result: '', error: stripErrorTags(raw) };
 }
 
 async function recordStart(
@@ -95,12 +101,13 @@ async function recordStart(
     config: HudConfig,
 ): Promise<number> {
     const at = await deps.clock.now();
-    const { number } = await deps.state.turn.get();
+    const { number, startedAt } = await deps.state.turn.get();
     const print = fingerprint(facts.tool, facts.input);
     const entry: ToolCall = {
         id: facts.id,
         at,
         turn: number,
+        sinceTurnMs: startedAt === null ? null : at - startedAt,
         agentId: facts.agentId,
         tool: facts.tool,
         target: toolTarget(facts.tool, facts.input, TARGET_COLUMNS),

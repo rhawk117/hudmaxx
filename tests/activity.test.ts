@@ -18,6 +18,7 @@ function call(overrides: Partial<ToolCall>): ToolCall {
         durationMs: null,
         status: 'running',
         error: null,
+        sinceTurnMs: null,
         fingerprint: '',
         ...overrides,
     };

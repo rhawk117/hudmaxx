@@ -103,6 +103,17 @@ describe('collectTools', () => {
         expect(entry.error).toBe('exit 2');
     });
 
+    test('strips the tool_use_error wrapper from a failed call', async ($, on) => {
+        const seen = stubTools(on);
+        const text = '<tool_use_error>File not found</tool_use_error>';
+        on('tool.call', () => ({ isError: true as const, result: null, text }));
+        await $.tool.call({ tool: 'Bash', command: 'cat x' });
+        const entry = firstCall(seen);
+        expect(entry.error).toBe('File not found');
+        expect(entry.result).toBe('File not found');
+        expect(entry.sinceTurnMs).toBeNull();
+    });
+
     test('lists a call still in flight as running', async ($, on) => {
         const seen = stubTools(on);
         let release: () => void = () => undefined;

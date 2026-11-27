@@ -30,6 +30,7 @@ function call(overrides: Partial<ToolCall>): ToolCall {
         durationMs: 120,
         status: 'ok',
         error: null,
+        sinceTurnMs: null,
         fingerprint: '',
         ...overrides,
     };
@@ -121,6 +122,16 @@ describe('feedRows', () => {
         const rows = feedRows(viewWith(FEED), 156, 20);
         const named = rows[2]?.find((entry) => entry.text.includes('reviewer'));
         expect(named?.role).toBe('agentGeneral');
+    });
+
+    test('the time column reads the figure from the turn start', () => {
+        const feed = [
+            call({ id: 'x', sinceTurnMs: 40_000 }),
+            call({ id: 'y' }),
+        ];
+        const rows = feedRows(viewWith(feed), 156, 20);
+        expect(rows[1]?.[0]?.text.trim()).toBe('0:40');
+        expect(rows[2]?.[0]?.text.trim()).toBe('0:00');
     });
 
     test('a failed call has its error on an indented row under it', () => {

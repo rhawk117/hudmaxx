@@ -25,6 +25,7 @@ const RUNNING: ToolCall = {
     durationMs: null,
     status: 'running',
     error: null,
+    sinceTurnMs: null,
     fingerprint: '',
 };
 

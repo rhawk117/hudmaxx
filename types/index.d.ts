@@ -40,6 +40,7 @@ declare module 'claude-code' {
         tool: string;
         target: string;
         result: string;
+        sinceTurnMs: number | null;
         durationMs: number | null;
         status: 'running' | 'ok' | 'failed';
         error: string | null;
