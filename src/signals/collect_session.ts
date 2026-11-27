@@ -2,7 +2,7 @@
  * Session collector: when a session starts, records the engine version, model
  * id, session name and start time in state. Nothing here draws.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
@@ -25,23 +25,23 @@ function createDeps($: EngineInterface): SessionDeps {
     };
 }
 
-export function registerCollectSession(on: On): void {
-    on('classic.SessionStart', async ($, e, next) => {
-        try {
-            const { state, session, clock } = createDeps($);
-            const { version } = await session.version();
-            const model = await session.model();
-            const startedAt = await clock.now();
-            await state.session.update((current) => ({
-                ...current,
-                version,
-                model,
-                sessionName: e.session_title ?? null,
-                startedAt,
-            }));
-        } catch {
-            // NOTE:: a collector that throws must never break the session.
-        }
-        return next(e);
-    });
+export async function recordSessionStart(
+    $: EngineInterface,
+    e: Args<'classic.SessionStart'>,
+): Promise<void> {
+    try {
+        const { state, session, clock } = createDeps($);
+        const { version } = await session.version();
+        const model = await session.model();
+        const startedAt = await clock.now();
+        await state.session.update((current) => ({
+            ...current,
+            version,
+            model,
+            sessionName: e.session_title ?? null,
+            startedAt,
+        }));
+    } catch {
+        // NOTE:: a collector that throws must never break the session.
+    }
 }

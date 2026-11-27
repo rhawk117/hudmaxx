@@ -3,7 +3,7 @@
  * number and stamps its start; a turn complete records the wall time. Nothing
  * here draws.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
@@ -22,43 +22,45 @@ function createDeps($: EngineInterface): TurnDeps {
     };
 }
 
-export function registerCollectTurn(on: On): void {
-    on('turn.start', async ($, e, next) => {
-        try {
-            const { state, clock } = createDeps($);
-            const startedAt = await clock.now();
-            await state.turn.update((current) => ({
-                ...current,
-                number: current.number + 1,
-                turnId: e.turnId,
-                startedAt,
-                isRunning: true,
-            }));
-        } catch {
-            // NOTE:: a collector that throws must never break a turn.
-        }
-        return next(e);
-    });
+export async function recordTurnStart(
+    $: EngineInterface,
+    e: Args<'turn.start'>,
+): Promise<void> {
+    try {
+        const { state, clock } = createDeps($);
+        const startedAt = await clock.now();
+        await state.turn.update((current) => ({
+            ...current,
+            number: current.number + 1,
+            turnId: e.turnId,
+            startedAt,
+            isRunning: true,
+        }));
+    } catch {
+        // NOTE:: a collector that throws must never break a turn.
+    }
+}
 
-    on('turn.complete', async ($, e, next) => {
-        try {
-            const { state, clock } = createDeps($);
-            const endedAt = await clock.now();
-            await state.turn.update((current) => {
-                const wallMs =
-                    current.startedAt === null
-                        ? e.durationMs
-                        : endedAt - current.startedAt;
-                return {
-                    ...current,
-                    isRunning: false,
-                    lastWallMs: wallMs,
-                    totalWallMs: current.totalWallMs + wallMs,
-                };
-            });
-        } catch {
-            // NOTE:: a collector that throws must never break a turn.
-        }
-        return next(e);
-    });
+export async function recordTurnComplete(
+    $: EngineInterface,
+    e: Args<'turn.complete'>,
+): Promise<void> {
+    try {
+        const { state, clock } = createDeps($);
+        const endedAt = await clock.now();
+        await state.turn.update((current) => {
+            const wallMs =
+                current.startedAt === null
+                    ? e.durationMs
+                    : endedAt - current.startedAt;
+            return {
+                ...current,
+                isRunning: false,
+                lastWallMs: wallMs,
+                totalWallMs: current.totalWallMs + wallMs,
+            };
+        });
+    } catch {
+        // NOTE:: a collector that throws must never break a turn.
+    }
 }
