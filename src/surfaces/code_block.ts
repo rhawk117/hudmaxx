@@ -18,6 +18,7 @@ export const MAX_SOURCE_CHARS = 20000;
 
 const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
+const DIFF_LANGUAGES = new Set(['diff', 'patch']);
 
 interface CodeDeps {
     state: State;
@@ -43,6 +44,10 @@ export function codeHeader(language: string, source: string): string {
     const count = countLines(source);
     const lines = count === 1 ? '1 line' : `${String(count)} lines`;
     return `${language} ${MARKS.dot} ${lines}`;
+}
+
+export function isDiffLanguage(language: string): boolean {
+    return DIFF_LANGUAGES.has(language.toLowerCase());
 }
 
 function splitLanguage(info: string): { language: string; label: string } {
@@ -79,6 +84,7 @@ export function registerCodeBlock(on: On, config: HudConfig): void {
                     source: props.source,
                     language,
                     startLine: FIRST_LINE,
+                    format: isDiffLanguage(language) ? 'diff' : 'source',
                 }),
             ],
         });
