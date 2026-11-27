@@ -1,12 +1,16 @@
 /**
  * Status line row 1: three spaced groups after the "model" label. Model
- * (glyph and name, id, effort, thinking, fast mode, version), git (branch,
- * commits ahead, local changes) and the pull request review state. Cells
+ * (glyph and name, id, effort, thinking, fast mode, version), git (branch
+ * with its glyph, commits ahead, changed and untracked counts) and the pull request review state. Cells
  * drop one at a time by priority, the name, effort and branch last. Pure:
  * everything arrives in the view, and a fact that is missing drops its cell.
- * NOTE:: the view carries no added-file count, so that cell is left out.
  */
-import { MARKS, statusGlyph, toolGlyph } from '../../palette/glyphs';
+import {
+    MARKS,
+    branchGlyph,
+    statusGlyph,
+    toolGlyph,
+} from '../../palette/glyphs';
 import type { GlyphSet, Status } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
 import { labelledRow } from '../../render/groups';
@@ -22,8 +26,9 @@ const PRIORITY = {
     name: 12,
     effort: 11,
     branch: 10,
-    ahead: 6,
-    changed: 6,
+    ahead: 8,
+    changed: 7,
+    untracked: 6,
     thinking: 5,
     modelId: 4,
     review: 3,
@@ -136,12 +141,14 @@ function modelCells(view: StatusView): Cell[] {
 function branchCell(
     branch: string | null,
     isDirty: boolean | null,
+    glyphs: GlyphSet,
 ): Cell | null {
     if (branch === null || branch === '') {
         return null;
     }
     const role = isDirty === true ? 'warn' : 'text';
-    return { text: branch, priority: PRIORITY.branch, role };
+    const text = `${branchGlyph(glyphs)} ${branch}`;
+    return { text, priority: PRIORITY.branch, role };
 }
 
 function aheadCell(ahead: number | null): Cell | null {
@@ -152,20 +159,24 @@ function aheadCell(ahead: number | null): Cell | null {
     return { text, priority: PRIORITY.ahead, role: 'text' };
 }
 
-function changedCell(isDirty: boolean | null): Cell | null {
-    if (isDirty !== true) {
+function countCell(
+    mark: string,
+    count: number | null,
+    priority: number,
+): Cell | null {
+    if (count === null || count <= 0) {
         return null;
     }
-    const text = `${MARKS.dirty} changed`;
-    return { text, priority: PRIORITY.changed, role: 'warn' };
+    return { text: `${mark}${String(count)}`, priority, role: 'warn' };
 }
 
 function gitCells(view: StatusView): Cell[] {
-    const { branch, ahead, isDirty } = view.git;
+    const { branch, ahead, isDirty, changed, untracked } = view.git;
     const cells = [
-        branchCell(branch, isDirty),
+        branchCell(branch, isDirty, view.glyphs),
         aheadCell(ahead),
-        changedCell(isDirty),
+        countCell(MARKS.changed, changed, PRIORITY.changed),
+        countCell(MARKS.untracked, untracked, PRIORITY.untracked),
     ];
     return cells.filter((cell): cell is Cell => cell !== null);
 }

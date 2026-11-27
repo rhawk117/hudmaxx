@@ -67,7 +67,7 @@ describe('buildIdentityRow', () => {
         expect(groups[0]).toBe(
             '◆ Sonnet 5.5 · claude-sonnet-5-5 · effort high · thinking on · fast on · v2.1.332',
         );
-        expect(groups[1]).toBe('feat/proof-of-concept · ↑2 · * changed');
+        expect(groups[1]).toBe('⎇ feat/proof-of-concept · ↑2 · ~3 · +1');
         expect(groups[2]).toBe('PR ✓ approved');
     });
 
@@ -92,6 +92,26 @@ describe('buildIdentityRow', () => {
         expect(rowText(makeView(), 200)).toContain('v2.1.332');
         expect(rowText(makeView(), 80)).not.toContain('v2.1.332');
         expect(rowText(makeView(), 80)).not.toContain('PR ');
+    });
+
+    test('drops untracked, changed, ahead after thinking, branch last', () => {
+        const row = (columns: number): string => rowText(makeView(), columns);
+        const widths = [200, 144, 110, 80, 60, 50, 40, 30];
+        const marks = ['+1', '~3', '↑2', '⎇ feat/proof-of-concept'];
+        for (const columns of widths) {
+            const present = marks.map((mark) => row(columns).includes(mark));
+            const firstKept = present.indexOf(true);
+            const kept = firstKept === -1 ? [] : present.slice(firstKept);
+            expect(kept.every(Boolean)).toBe(true);
+        }
+        expect(row(80)).toContain('⎇ feat/proof-of-concept');
+    });
+
+    test('leaves out a zero or null count and uses the nerd branch mark', () => {
+        const git = { ...makeView().git, changed: 0, untracked: null };
+        const text = rowText({ ...makeView(), git, glyphs: 'nerd' }, 200);
+        expect(text).not.toMatch(/[~+]\d/);
+        expect(text).toContain('\ue0a0 feat/proof-of-concept');
     });
 
     test('drops missing facts without printing null or undefined', () => {

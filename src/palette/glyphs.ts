@@ -27,6 +27,8 @@ export const MARKS = {
     ahead: '↑',
     behind: '↓',
     dirty: '*',
+    changed: '~',
+    untracked: '+',
     dot: '·',
     bar: '│',
     star: '★',
@@ -51,6 +53,11 @@ export const SPARK_BLOCKS: readonly string[] = [
     '▇',
     '█',
 ];
+
+const BRANCH_GLYPHS: Readonly<Record<GlyphSet, string>> = {
+    unicode: '⎇',
+    nerd: '\ue0a0',
+};
 
 const MCP_PREFIX = 'mcp__';
 
@@ -114,6 +121,10 @@ export function toolGlyph(tool: string, set: GlyphSet): ToolGlyph {
         return { glyph: MCP_GLYPHS[set], role: 'toolMcp' };
     }
     return { glyph: OTHER_GLYPHS[set], role: 'toolOther' };
+}
+
+export function branchGlyph(set: GlyphSet): string {
+    return BRANCH_GLYPHS[set];
 }
 
 export function statusGlyph(status: Status, set: GlyphSet): string {
