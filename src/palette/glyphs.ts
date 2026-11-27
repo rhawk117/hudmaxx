@@ -34,6 +34,8 @@ export const MARKS = {
     star: '★',
     approx: '≈',
     arrow: '→',
+    times: '×',
+    elbow: '└',
     cache: '◇',
 } as const;
 
@@ -93,7 +95,7 @@ const OTHER_GLYPHS: Readonly<Record<GlyphSet, string>> = {
 const UNICODE_STATUS: Readonly<Record<Status, string>> = {
     running: '●',
     ok: '✓',
-    failed: '✗',
+    failed: '✕',
     idle: '○',
     waiting: ELLIPSIS,
 };

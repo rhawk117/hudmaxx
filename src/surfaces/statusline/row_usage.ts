@@ -8,6 +8,7 @@ import {
     formatPercent,
     formatResetTime,
 } from '../../render/format';
+import { MARKS } from '../../palette/glyphs';
 import { labelledRow } from '../../render/groups';
 import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
@@ -25,8 +26,6 @@ const MS_PER_HOUR = 3_600_000;
 const RATIO_DIGITS = 1;
 const PACE_BEHIND = 1.1;
 const PACE_WATCH = 0.9;
-const ARROW = '→';
-const TIMES = '×';
 
 const PRIORITY = {
     fiveHour: 9,
@@ -108,7 +107,7 @@ function paceCell(spec: WindowSpec, pace: Pace | null): Cell | null {
     }
     const ratio = pace.ratio.toFixed(RATIO_DIGITS);
     return {
-        text: `pace ${ratio}${TIMES}`,
+        text: `pace ${ratio}${MARKS.times}`,
         priority: PRIORITY.pace,
         role: paceRole(pace.ratio),
     };
@@ -124,7 +123,7 @@ function resetCell(
     }
     const reset = formatResetTime(view.now + pace.msToReset);
     return {
-        text: `${ARROW} ${reset}`,
+        text: `${MARKS.arrow} ${reset}`,
         priority: spec.resetPriority,
         role: 'dim',
     };
@@ -172,7 +171,7 @@ function perTurnCell(view: StatusView, total: number | null): Cell | null {
     const average = (total - baselineCostUsd) / view.turn.number;
     const spark = sparkline(turnCosts(view.measure.samples.cost), SPARK_WIDTH);
     return {
-        text: `$/turn ${spark} ≈${formatMoney(average)} API-eq`,
+        text: `$/turn ${spark} ${MARKS.approx}${formatMoney(average)} API-eq`,
         priority: PRIORITY.perTurn,
         role: 'text',
     };

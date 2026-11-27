@@ -3,7 +3,7 @@
  * failed and running calls, a total, and a right-hand tail of timings and
  * errors. Pure: the view comes in, rows of cells go out.
  */
-import { toolGlyph } from '../../palette/glyphs';
+import { statusGlyph, toolGlyph } from '../../palette/glyphs';
 import { formatDuration } from '../../render/format';
 import { fitRow, groupCells, withTail } from '../../render/groups';
 import type { Group } from '../../render/groups';
@@ -15,7 +15,7 @@ import type { ToolCall } from '../../adapter/state';
 import type { PaneView, TabBuilder } from './index';
 import { feedRows } from './tools_feed';
 
-const FAILED_MARK = '✕';
+const FAILED_MARK = statusGlyph('failed', 'unicode');
 const EMPTY_LABEL = 'tools';
 const TAIL_GAP = '  ';
 const TAIL_SPACE = 2;

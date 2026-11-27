@@ -79,6 +79,17 @@ describe('statusGlyph', () => {
     });
 });
 
+describe('failed and nesting marks', () => {
+    test('failed status is the cross mark of the target look', () => {
+        expect(statusGlyph('failed', 'unicode')).toBe('✕');
+    });
+
+    test('MARKS holds the times and elbow marks', () => {
+        expect(MARKS.times).toBe('×');
+        expect(MARKS.elbow).toBe('└');
+    });
+});
+
 describe('unicode set', () => {
     test('every glyph measures one column', () => {
         for (const glyph of UNICODE_GLYPHS) {
