@@ -124,6 +124,8 @@ declare module 'claude-code' {
         branch: string | null;
         ahead: number | null;
         isDirty: boolean | null;
+        changed: number | null;
+        untracked: number | null;
         prState: string | null;
     }
 

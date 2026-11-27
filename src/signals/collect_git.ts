@@ -54,14 +54,38 @@ async function readAhead(processes: Processes): Promise<number | null> {
     return Number.isNaN(count) ? null : count;
 }
 
-async function readDirty(processes: Processes): Promise<boolean | null> {
+interface StatusCounts {
+    changed: number;
+    untracked: number;
+}
+
+function countStatus(stdout: string): StatusCounts {
+    const counts: StatusCounts = { changed: 0, untracked: 0 };
+    for (const line of stdout.split('\n')) {
+        if (line.startsWith('??')) {
+            counts.untracked += 1;
+        } else if (line.trim() !== '') {
+            counts.changed += 1;
+        }
+    }
+    return counts;
+}
+
+interface StatusFacts {
+    changed: number | null;
+    untracked: number | null;
+    isDirty: boolean | null;
+}
+
+async function readStatus(processes: Processes): Promise<StatusFacts> {
     const result = await processes.run('git', ['status', '--porcelain'], {
         env: GIT_ENV,
     });
     if (result?.code !== 0) {
-        return null;
+        return { changed: null, untracked: null, isDirty: null };
     }
-    return result.stdout.trim() !== '';
+    const { changed, untracked } = countStatus(result.stdout);
+    return { changed, untracked, isDirty: changed + untracked > 0 };
 }
 
 async function readReviewState(processes: Processes): Promise<string | null> {
@@ -106,18 +130,16 @@ async function isReviewDue(
 
 async function clearGit(deps: GitDeps): Promise<void> {
     const current = await deps.state.git.get();
-    const isEmpty =
-        current.branch === null &&
-        current.ahead === null &&
-        current.isDirty === null &&
-        current.prState === null;
-    if (isEmpty) {
+    const values = Object.values(current);
+    if (values.every((value) => value === null)) {
         return;
     }
     await deps.state.git.update(() => ({
         branch: null,
         ahead: null,
         isDirty: null,
+        changed: null,
+        untracked: null,
         prState: null,
     }));
 }
@@ -129,12 +151,15 @@ async function collectGit(deps: GitDeps, throttle: PrThrottle): Promise<void> {
         return;
     }
     const ahead = await readAhead(deps.processes);
-    const isDirty = await readDirty(deps.processes);
+    const status = await readStatus(deps.processes);
+    const { changed, untracked, isDirty } = status;
     await deps.state.git.update((current) => ({
         ...current,
         branch: copy.branch,
         ahead,
         isDirty,
+        changed,
+        untracked,
     }));
     if (await isReviewDue(deps, throttle)) {
         refreshReviewState(deps).catch(() => undefined);

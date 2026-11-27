@@ -27,6 +27,7 @@ interface Stubs {
 
 interface Repo {
     isInside: boolean;
+    status: string;
     gh: { exitCode: number; stdout: string };
 }
 
@@ -39,6 +40,7 @@ const SETTLE_TURNS = 50;
 
 const REPO: Repo = {
     isInside: true,
+    status: ' M a\n M b\n M c\n?? d\n',
     gh: { exitCode: 0, stdout: '{"reviewDecision":"APPROVED"}' },
 };
 
@@ -67,7 +69,7 @@ function stubGit(on: On, repo: Repo): Stubs {
             return { value: { ...TAIL, ...repo.gh } };
         }
         const isAhead = argv[1] === 'rev-list';
-        const stdout = isAhead ? '2\n' : ' M file\n';
+        const stdout = isAhead ? '2\n' : repo.status;
         return { value: { ...TAIL, exitCode: 0, stdout } };
     });
     on('state.get', (_api, e) => {
@@ -100,8 +102,19 @@ describe('collectGit', () => {
             branch: 'main',
             ahead: 2,
             isDirty: true,
+            changed: 3,
+            untracked: 1,
             prState: 'APPROVED',
         });
+    });
+
+    test('holds zero counts and a clean flag for a clean tree', async ($, on) => {
+        const seen = stubGit(on, { ...REPO, status: '' });
+        await $.turn.complete(COMPLETE);
+        await settle();
+        expect(seen.git()?.changed).toBe(0);
+        expect(seen.git()?.untracked).toBe(0);
+        expect(seen.git()?.isDirty).toBe(false);
     });
 
     test('asks gh at most once per interval', async ($, on) => {
@@ -128,6 +141,8 @@ describe('collectGit', () => {
         await $.turn.complete(COMPLETE);
         await settle();
         expect(seen.git()?.branch ?? null).toBeNull();
+        expect(seen.git()?.changed ?? null).toBeNull();
+        expect(seen.git()?.untracked ?? null).toBeNull();
         expect(seen.ghCalls()).toBe(0);
     });
 });

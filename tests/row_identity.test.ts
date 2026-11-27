@@ -35,6 +35,8 @@ function makeView(): StatusView {
             branch: 'feat/proof-of-concept',
             ahead: 2,
             isDirty: true,
+            changed: 3,
+            untracked: 1,
             prState: 'APPROVED',
         },
         config: DEFAULT_CONFIG,
