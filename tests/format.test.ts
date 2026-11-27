@@ -48,11 +48,11 @@ describe('time formats', () => {
     });
 
     test('shows only the time for today', () => {
-        expect(formatResetTime(Date.now())).toMatch(/^\d{1,2}:\d{2}(am|pm)$/);
+        expect(formatResetTime(Date.now())).toMatch(/^\d{2}:\d{2} [A-Z]{2,5}$/);
     });
 
     test('adds the weekday when not today', () => {
         const at = Date.UTC(2020, 0, 14, 20, 40);
-        expect(formatResetTime(at)).toBe('Tue 3:40pm');
+        expect(formatResetTime(at)).toBe('Tue 15:40');
     });
 });

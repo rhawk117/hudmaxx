@@ -26,10 +26,11 @@ const clockFormat = new Intl.DateTimeFormat('en-US', {
 
 const resetFormat = new Intl.DateTimeFormat('en-US', {
     timeZone: TIME_ZONE,
-    hour: 'numeric',
+    hourCycle: 'h23',
+    hour: '2-digit',
     minute: '2-digit',
-    hour12: true,
     weekday: 'short',
+    timeZoneName: 'short',
 });
 
 const dayFormat = new Intl.DateTimeFormat('en-US', {
@@ -99,10 +100,9 @@ export function formatResetTime(at: number): string {
     const parts = resetFormat.formatToParts(date);
     const hour = part(parts, 'hour');
     const minute = part(parts, 'minute');
-    const period = part(parts, 'dayPeriod').toLowerCase();
-    const time = `${hour}:${minute}${period}`;
+    const time = `${hour}:${minute}`;
     if (dayFormat.format(date) === dayFormat.format(new Date())) {
-        return time;
+        return `${time} ${part(parts, 'timeZoneName')}`;
     }
     return `${part(parts, 'weekday')} ${time}`;
 }

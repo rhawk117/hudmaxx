@@ -103,7 +103,7 @@ function windowCell(
 }
 
 function paceCell(spec: WindowSpec, pace: Pace | null): Cell | null {
-    if (pace === null || spec.paceShown === false) {
+    if (pace === null || !spec.paceShown) {
         return null;
     }
     const ratio = pace.ratio.toFixed(RATIO_DIGITS);
