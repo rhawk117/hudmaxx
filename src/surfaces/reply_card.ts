@@ -1,18 +1,13 @@
 /**
- * Reply card surface: wraps each assistant reply block in a rounded box with
- * a header set inside its top border (agent, model, effort, thinking, turn,
- * with the elapsed time at the right end). The top and bottom lines are drawn
- * as text and the sides are left open, because Box has no border-title prop.
- * The body is the engine's own drawing, awaited once, so code blocks inside
- * a reply are still handed to the code block surface. The render hook only
- * reads state and builds the tree.
+ * Reply card surface: wraps each assistant reply block in a closed rounded
+ * box. The header (agent, model, effort, thinking, turn, with the elapsed time
+ * at the right end) is an absolutely positioned row laid over the box's top
+ * border between its corners, because Box has no border-title prop. The body
+ * is the engine's own drawing, awaited once, so code blocks inside a reply are
+ * still handed to the code block surface. The render hook only reads state and
+ * builds the tree.
  */
-import type {
-    EngineInterface,
-    On,
-    RenderElement,
-    ResolveInput,
-} from 'claude-code';
+import type { On, RenderElement, ResolveInput } from 'claude-code';
 
 import { createState } from '../adapter/state';
 import type {
@@ -22,11 +17,13 @@ import type {
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { ColoredSpan, Ui } from '../adapter/ui';
+import { BOX, toolGlyph } from '../palette/glyphs';
+import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { splitCallouts } from '../render/callouts';
 import type { ReplyPart } from '../render/callouts';
-import { plainBottom, ruleLine, titledTop } from '../render/frame';
+import { ruleLine, titledTop } from '../render/frame';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import { displayWidth } from '../render/width';
@@ -35,16 +32,18 @@ import type { HudConfig } from '../signals/config';
 import { replyFooterCells } from './reply_footer';
 
 const SEPARATOR = ' · ';
-const AGENT_MARK = '◆';
 const MAIN_AGENT = 'main';
 const CONTINUED = 'continued';
 const FALLBACK_COLUMNS = 80;
 const BODY_PAD = 1;
 const PADDED_SIDES = 2;
+const BORDER_SIDES = 2;
+const ABOVE_INNER_TOP = -1;
 const SECONDS_WIDTH = 2;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1000;
 const TAIL_FRAME = 9;
+const CORNERS = new RegExp(`^${BOX.topLeft}|${BOX.topRight}$`, 'u');
 const LABELS = { note: 'Note', warning: 'Warning' } as const;
 
 const PRIORITY = {
@@ -59,15 +58,7 @@ export interface ReplyView {
     stats: ReplyStats | null;
     agentName: string;
     turn: number | null;
-}
-
-interface ReplyDeps {
-    state: State;
-    ui: Ui;
-}
-
-function createDeps($: EngineInterface): ReplyDeps {
-    return { state: createState($), ui: createUi($) };
+    glyphs: GlyphSet;
 }
 
 /**
@@ -106,12 +97,9 @@ export interface ReplyHeader {
 
 function elapsedText(ms: number): string {
     const total = Math.max(0, Math.floor(ms / MS_PER_SECOND));
-    const minutes = Math.floor(total / SECONDS_PER_MINUTE);
-    const seconds = String(total % SECONDS_PER_MINUTE).padStart(
-        SECONDS_WIDTH,
-        '0',
-    );
-    return `${String(minutes)}:${seconds}`;
+    const minutes = String(Math.floor(total / SECONDS_PER_MINUTE));
+    const seconds = String(total % SECONDS_PER_MINUTE);
+    return `${minutes}:${seconds.padStart(SECONDS_WIDTH, '0')}`;
 }
 
 function optionalCell(
@@ -136,13 +124,9 @@ function withSeparators(cells: readonly Cell[]): Cell[] {
     return joined;
 }
 
-function titleCells(view: ReplyView, stats: ReplyStats, turn: number): Cell[] {
+function titleCells(agent: Cell, stats: ReplyStats, turn: number): Cell[] {
     return [
-        {
-            text: `${AGENT_MARK} ${view.agentName}`,
-            priority: PRIORITY.agent,
-            role: 'accent',
-        },
+        agent,
         ...optionalCell(stats.model, PRIORITY.model, 'text'),
         ...optionalCell(stats.effort, PRIORITY.effort, 'dim'),
         {
@@ -166,8 +150,9 @@ export function replyHeaderCells(
     view: ReplyView,
     columns: number,
 ): ReplyHeader {
+    const mark = toolGlyph('Agent', view.glyphs).glyph;
     const agent: Cell = {
-        text: `${AGENT_MARK} ${view.agentName}`,
+        text: `${mark} ${view.agentName}`,
         priority: PRIORITY.agent,
         role: 'accent',
     };
@@ -183,7 +168,7 @@ export function replyHeaderCells(
     ];
     const room = columns - TAIL_FRAME - displayWidth(tail[0]?.text ?? '');
     const fitted = fitSegments(
-        titleCells(view, view.stats, view.turn),
+        titleCells(agent, view.stats, view.turn),
         room,
         SEPARATOR,
     );
@@ -194,6 +179,8 @@ interface CalloutCtx {
     ui: Ui;
     theme: Theme;
     text: string;
+    isFast: boolean;
+    columns: number;
 }
 
 function calloutBox(
@@ -236,7 +223,11 @@ async function drawBody(
     return body;
 }
 
-async function readView(state: State, messageId: string): Promise<ReplyView> {
+async function readView(
+    state: State,
+    messageId: string,
+    glyphs: GlyphSet,
+): Promise<ReplyView> {
     const replies = await state.replies.get();
     const stats = findReplyStats(replies, messageId);
     const agents = await state.agents.get();
@@ -244,6 +235,7 @@ async function readView(state: State, messageId: string): Promise<ReplyView> {
         stats,
         agentName: agentNameOf(stats, agents),
         turn: stats?.turn ?? null,
+        glyphs,
     };
 }
 
@@ -254,23 +246,40 @@ function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
     }));
 }
 
-interface FooterInput {
-    state: State;
-    stats: ReplyStats | null;
-    columns: number;
+/**
+ * The top border without its two corners: the header row laid over the
+ * border is exactly as wide as the space between them.
+ */
+export function replyHeaderRow(
+    view: ReplyView,
+    columns: number,
+    options: { isFirst: boolean },
+): Cell[] {
+    let top = titledTop(
+        [{ text: CONTINUED, priority: 1, role: 'dim' }],
+        [],
+        columns,
+    );
+    if (options.isFirst) {
+        const header = replyHeaderCells(view, columns);
+        top = titledTop(header.title, header.tail, columns);
+    }
+    return top.map((cell) => ({
+        ...cell,
+        text: cell.text.replace(CORNERS, ''),
+    }));
 }
 
-async function footerRows(
+function footerRows(
     ctx: CalloutCtx,
     e: ResolveInput,
-    input: FooterInput,
-): Promise<RenderElement[]> {
-    const { state, stats, columns } = input;
+    stats: ReplyStats | null,
+): RenderElement[] {
     if (stats === null) {
         return [];
     }
-    const { ui, theme } = ctx;
-    const isFast = (await state.session.get()).isFastMode === true;
+    const { ui, theme, isFast } = ctx;
+    const columns = ctx.columns - BORDER_SIDES;
     const cells = replyFooterCells(
         stats,
         isFast,
@@ -290,42 +299,41 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         if (e.props.isSummary === true) {
             return next(e);
         }
-        const { state, ui } = createDeps($);
+        const state = createState($);
+        const ui = createUi($);
         const theme = resolveTheme(config.theme);
-        const ctx = { ui, theme, text: e.props.text };
+        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
+        const isFast = (await state.session.get()).isFastMode === true;
+        const ctx = { ui, theme, text: e.props.text, isFast, columns };
         const body = await drawBody(ctx, e, (text) => {
             if (text === null) {
                 return next(e);
             }
             return next({ ...e, props: { ...e.props, text } });
         });
-        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
-        const view = await readView(state, e.requestId);
-        let top = titledTop(
-            [{ text: CONTINUED, priority: 1, role: 'dim' }],
-            [],
-            columns,
-        );
-        if (e.props.isFirstOfReply) {
-            const header = replyHeaderCells(view, columns);
-            top = titledTop(header.title, header.tail, columns);
-        }
-        const footer = await footerRows(ctx, e, {
-            state,
-            stats: view.stats,
-            columns,
-        });
-        return ui.elements(e).Box({
+        const view = await readView(state, e.requestId, config.glyphs);
+        const isFirst = e.props.isFirstOfReply;
+        const header = replyHeaderRow(view, columns, { isFirst });
+        const footer = footerRows(ctx, e, view.stats);
+        const elements = ui.elements(e);
+        return elements.Box({
             flexDirection: 'column',
+            borderStyle: 'round',
+            borderColor: theme.colors.border,
             children: [
-                ui.line(e, paint(top, theme)),
-                ui.elements(e).Box({
+                elements.Box({
+                    position: 'absolute',
+                    top: ABOVE_INNER_TOP,
+                    left: 0,
+                    right: 0,
+                    children: [ui.line(e, paint(header, theme))],
+                }),
+                elements.Box({
                     flexDirection: 'column',
                     paddingX: BODY_PAD,
                     children: body,
                 }),
                 ...footer,
-                ui.line(e, paint(plainBottom(columns), theme)),
             ],
         });
     });

@@ -8,9 +8,12 @@ import type { Engine } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { ReplyStats } from '../src/adapter/state';
-import { titledTop } from '../src/render/frame';
 import { displayWidth } from '../src/render/width';
-import { findReplyStats, replyHeaderCells } from '../src/surfaces/reply_card';
+import {
+    findReplyStats,
+    replyHeaderCells,
+    replyHeaderRow,
+} from '../src/surfaces/reply_card';
 import { replyFooterCells } from '../src/surfaces/reply_footer';
 import type { ReplyView } from '../src/surfaces/reply_card';
 
@@ -26,7 +29,12 @@ const STATS: ReplyStats = {
     rows: ['m-2a'],
 };
 
-const VIEW: ReplyView = { stats: STATS, agentName: 'main', turn: 2 };
+const VIEW: ReplyView = {
+    stats: STATS,
+    agentName: 'main',
+    turn: 2,
+    glyphs: 'unicode',
+};
 
 function texts(view: ReplyView, columns: number): string[] {
     return replyHeaderCells(view, columns)
@@ -35,20 +43,19 @@ function texts(view: ReplyView, columns: number): string[] {
 }
 
 function topLine(view: ReplyView, columns: number): string {
-    const header = replyHeaderCells(view, columns);
-    return titledTop(header.title, header.tail, columns)
+    return replyHeaderRow(view, columns, { isFirst: true })
         .map((cell) => cell.text)
         .join('');
 }
 
 describe('replyHeaderCells', () => {
-    test('reads as one top line, as wide as the card, at four widths', () => {
+    test('reads as one row, as wide as the space between the corners, at four widths', () => {
         for (const columns of [80, 110, 144, 200]) {
             const line = topLine(VIEW, columns);
             expect(line).toMatch(
-                /^┌─ ◆ main · claude-opus-4 · high · thinking on · turn 2 ─+ 0:04 ─┐$/,
+                /^─ ◆ main · claude-opus-4 · high · thinking on · turn 2 ─+ 0:04 ─$/,
             );
-            expect(displayWidth(line)).toBe(columns);
+            expect(displayWidth(line)).toBe(columns - 2);
         }
     });
 
@@ -63,15 +70,15 @@ describe('replyHeaderCells', () => {
         expect(texts(VIEW, 32)).toEqual(['◆ main', 'turn 2']);
         for (const columns of [60, 46, 32]) {
             const line = topLine(VIEW, columns);
-            expect(displayWidth(line)).toBe(columns);
-            expect(line).toMatch(/0:04 ─┐$/);
+            expect(displayWidth(line)).toBe(columns - 2);
+            expect(line).toMatch(/0:04 ─$/);
         }
     });
 
     test('shows the agent only without stats', () => {
         const view = { ...VIEW, stats: null, turn: null };
         expect(texts(view, 80)).toEqual(['◆ main']);
-        expect(displayWidth(topLine(view, 80))).toBe(80);
+        expect(displayWidth(topLine(view, 80))).toBe(78);
     });
 });
 
@@ -85,6 +92,19 @@ describe('reply footer cells as drawn', () => {
             expect(line).toMatch(/^● done {2}out \S+ · /);
             expect(line).not.toMatch(/ {3}| {2}·|· {2}/);
             expect(displayWidth(line)).toBeLessThanOrEqual(inner);
+        }
+    });
+});
+
+describe('replyHeaderRow', () => {
+    test('is the text between the corners at four widths, continued included', () => {
+        for (const columns of [80, 110, 144, 200]) {
+            for (const isFirst of [true, false]) {
+                const row = replyHeaderRow(VIEW, columns, { isFirst });
+                const text = row.map((cell) => cell.text).join('');
+                expect(displayWidth(text)).toBe(columns - 2);
+                expect(text).not.toMatch(/[┌┐]/);
+            }
         }
     });
 });
@@ -148,9 +168,18 @@ async function mountReply($: Engine, props: { isFirstOfReply: boolean }) {
 }
 
 describe('registerReplyCard', () => {
-    test('draws the header inside its top border', async ($, on) => {
+    test('draws a bordered box with the header over its top border', async ($, on) => {
         stubState(on, [STATS]);
         const m = await mountReply($, { isFirstOfReply: true });
+        const boxes = await m.findAll({ type: 'Box' });
+        expect(boxes[0]?.props.borderStyle).toBe('round');
+        const header = boxes.find((box) => box.props.position === 'absolute');
+        expect(header?.props.top).toBe(-1);
+        expect(header?.props.left).toBe(0);
+        expect(header?.props.right).toBe(0);
+        expect(
+            boxes.filter((box) => box.props.borderStyle === 'round'),
+        ).toHaveLength(1);
         expect(
             await m.find({ type: 'Text', text: 'claude-opus-4' }),
         ).toBeDefined();
