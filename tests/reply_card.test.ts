@@ -8,7 +8,9 @@ import type { Engine } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { ReplyStats } from '../src/adapter/state';
+import { displayWidth } from '../src/render/width';
 import { findReplyStats, replyHeaderCells } from '../src/surfaces/reply_card';
+import { replyFooterCells } from '../src/surfaces/reply_footer';
 import type { ReplyView } from '../src/surfaces/reply_card';
 
 const STATS: ReplyStats = {
@@ -58,6 +60,20 @@ describe('replyHeaderCells', () => {
         expect(texts({ ...VIEW, stats: null, turn: null }, 80)).toEqual([
             'main',
         ]);
+    });
+});
+
+describe('reply footer cells as drawn', () => {
+    test('read with one space each side of a dot and fit the inner width', () => {
+        for (const columns of [80, 110, 144, 200]) {
+            const inner = columns - 4;
+            const line = replyFooterCells(STATS, false, inner)
+                .map((cell) => cell.text)
+                .join('');
+            expect(line).toMatch(/^● done {2}out \S+ · /);
+            expect(line).not.toMatch(/ {3}| {2}·|· {2}/);
+            expect(displayWidth(line)).toBeLessThanOrEqual(inner);
+        }
     });
 });
 

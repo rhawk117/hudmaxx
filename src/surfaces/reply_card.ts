@@ -239,8 +239,8 @@ export function registerReplyCard(on: On, config: HudConfig): void {
             footer.push(
                 ui.line(
                     e,
-                    cells.map((cell, index) => ({
-                        text: (index > 0 ? SEPARATOR : '') + cell.text,
+                    cells.map((cell) => ({
+                        text: cell.text,
                         color: theme.colors[cell.role],
                     })),
                 ),

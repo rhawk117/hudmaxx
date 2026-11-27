@@ -5,15 +5,14 @@
  * ReplyStats carries no streaming flag, so the state reads "done".
  */
 import type { ReplyStats } from '../adapter/state';
-import { MARKS } from '../palette/glyphs';
+import { MARKS, statusGlyph } from '../palette/glyphs';
 import { formatMoney, formatPercent, formatTokens } from '../render/format';
 import { labelledRow } from '../render/groups';
 import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
 import { apiCost } from '../signals/cost';
 
-// NOTE:: no exported dot in src/palette/glyphs.ts (owned by another task)
-const STATE_LABEL = '● done';
+const STATE_LABEL = `${statusGlyph('running', 'unicode')} done`;
 const MS_PER_SECOND = 1000;
 const PERCENT = 100;
 
