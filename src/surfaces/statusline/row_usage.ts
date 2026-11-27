@@ -3,25 +3,37 @@
  * then API-equivalent cost per turn and per hour. Pure: everything arrives in
  * the view, and a fact that is missing drops its cell.
  */
-import { formatMoney, formatResetTime } from '../../render/format';
-import { fitSegments } from '../../render/layout';
+import {
+    formatMoney,
+    formatPercent,
+    formatResetTime,
+} from '../../render/format';
+import { labelledRow } from '../../render/groups';
+import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
 import { sparkline } from '../../render/spark';
 import { apiCost } from '../../signals/cost';
 import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../../signals/pace';
+import type { RateLimit } from '../../adapter/state';
+import type { Pace } from '../../signals/pace';
 
 import type { StatusView } from './index';
 
-const SEPARATOR = '  ';
+const LABEL = 'limits';
 const SPARK_WIDTH = 8;
 const MS_PER_HOUR = 3_600_000;
 const RATIO_DIGITS = 1;
 const PACE_BEHIND = 1.1;
 const PACE_WATCH = 0.9;
+const ARROW = '→';
+const TIMES = '×';
 
 const PRIORITY = {
-    fiveHour: 4,
-    sevenDay: 3,
+    fiveHour: 9,
+    sevenDay: 8,
+    resetFive: 5,
+    resetSeven: 4,
+    pace: 3,
     perTurn: 2,
     perHour: 1,
 } as const;
@@ -31,6 +43,8 @@ interface WindowSpec {
     label: string;
     windowMs: number;
     priority: number;
+    resetPriority: number;
+    paceShown: boolean;
 }
 
 const FIVE_HOUR: WindowSpec = {
@@ -38,6 +52,8 @@ const FIVE_HOUR: WindowSpec = {
     label: '5h',
     windowMs: FIVE_HOUR_MS,
     priority: PRIORITY.fiveHour,
+    resetPriority: PRIORITY.resetFive,
+    paceShown: true,
 };
 
 const SEVEN_DAY: WindowSpec = {
@@ -45,6 +61,8 @@ const SEVEN_DAY: WindowSpec = {
     label: '7d',
     windowMs: SEVEN_DAY_MS,
     priority: PRIORITY.sevenDay,
+    resetPriority: PRIORITY.resetSeven,
+    paceShown: false,
 };
 
 function paceRole(ratio: number): Cell['role'] {
@@ -57,14 +75,18 @@ function paceRole(ratio: number): Cell['role'] {
     return 'info';
 }
 
+interface Reading {
+    limit: RateLimit | undefined;
+    pace: Pace | null;
+}
+
 function windowCell(
-    view: StatusView,
     spec: WindowSpec,
+    reading: Reading,
     samples: readonly number[],
 ): Cell {
-    const limit = view.measure.limits.find((entry) => entry.kind === spec.kind);
-    const pace = computePace(limit ?? null, spec.windowMs, view.now);
-    if (limit === undefined || pace === null) {
+    const { limit, pace } = reading;
+    if (limit === undefined) {
         return {
             text: `${spec.label} n/a`,
             priority: spec.priority,
@@ -72,13 +94,55 @@ function windowCell(
         };
     }
     const spark = sparkline(samples, SPARK_WIDTH);
-    const ratio = `${pace.ratio.toFixed(RATIO_DIGITS)}x`;
-    const reset = formatResetTime(view.now + pace.msToReset);
+    const percent = formatPercent(limit.percentUsed);
     return {
-        text: `${spec.label} ${spark} ${ratio} ${reset}`,
+        text: `${spec.label} ${spark} ${percent}`,
         priority: spec.priority,
+        role: paceRole(pace?.ratio ?? 0),
+    };
+}
+
+function paceCell(spec: WindowSpec, pace: Pace | null): Cell | null {
+    if (pace === null || spec.paceShown === false) {
+        return null;
+    }
+    const ratio = pace.ratio.toFixed(RATIO_DIGITS);
+    return {
+        text: `pace ${ratio}${TIMES}`,
+        priority: PRIORITY.pace,
         role: paceRole(pace.ratio),
     };
+}
+
+function resetCell(
+    view: StatusView,
+    spec: WindowSpec,
+    pace: Pace | null,
+): Cell | null {
+    if (pace === null) {
+        return null;
+    }
+    const reset = formatResetTime(view.now + pace.msToReset);
+    return {
+        text: `${ARROW} ${reset}`,
+        priority: spec.resetPriority,
+        role: 'dim',
+    };
+}
+
+function windowGroup(
+    view: StatusView,
+    spec: WindowSpec,
+    samples: readonly number[],
+): Group {
+    const limit = view.measure.limits.find((entry) => entry.kind === spec.kind);
+    const pace = computePace(limit ?? null, spec.windowMs, view.now);
+    const cells = [
+        windowCell(spec, { limit, pace }, samples),
+        paceCell(spec, pace),
+        resetCell(view, spec, pace),
+    ].filter((cell): cell is Cell => cell !== null);
+    return { cells, priority: spec.priority };
 }
 
 function requestTotal(view: StatusView): number | null {
@@ -101,13 +165,14 @@ function turnCosts(totals: readonly number[]): number[] {
 }
 
 function perTurnCell(view: StatusView, total: number | null): Cell | null {
-    if (total === null || view.turn.number <= 0) {
+    const { baselineCostUsd } = view.measure;
+    if (total === null || baselineCostUsd === null || view.turn.number <= 0) {
         return null;
     }
-    const average = total / view.turn.number;
+    const average = (total - baselineCostUsd) / view.turn.number;
     const spark = sparkline(turnCosts(view.measure.samples.cost), SPARK_WIDTH);
     return {
-        text: `API-eq ${spark} ${formatMoney(average)}/turn`,
+        text: `$/turn ${spark} ≈${formatMoney(average)} API-eq`,
         priority: PRIORITY.perTurn,
         role: 'text',
     };
@@ -132,11 +197,13 @@ function perHourCell(view: StatusView, total: number | null): Cell | null {
 export function buildUsageRow(view: StatusView, columns: number): Cell[] {
     const total = sessionCost(view);
     const { samples } = view.measure;
-    const cells = [
-        windowCell(view, FIVE_HOUR, samples.fiveHour),
-        windowCell(view, SEVEN_DAY, samples.sevenDay),
-        perTurnCell(view, total),
-        perHourCell(view, total),
-    ].filter((cell): cell is Cell => cell !== null);
-    return fitSegments(cells, columns, SEPARATOR);
+    const cost = [perTurnCell(view, total), perHourCell(view, total)].filter(
+        (cell): cell is Cell => cell !== null,
+    );
+    const groups: Group[] = [
+        windowGroup(view, FIVE_HOUR, samples.fiveHour),
+        windowGroup(view, SEVEN_DAY, samples.sevenDay),
+        { cells: cost, priority: PRIORITY.perTurn },
+    ];
+    return labelledRow(LABEL, groups, columns);
 }

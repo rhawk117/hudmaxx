@@ -11,7 +11,6 @@ import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { StatusView } from '../src/surfaces/statusline';
 import { buildUsageRow } from '../src/surfaces/statusline/row_usage';
 
-const SEPARATOR = '  ';
 const HOUR_MS = 3_600_000;
 const NOW = 1_800_000_000_000;
 
@@ -38,6 +37,7 @@ function makeView(): StatusView {
         step: { ...defaults.step, requests: [REQUEST, REQUEST] },
         measure: {
             ...defaults.measure,
+            baselineCostUsd: 0,
             limits: [
                 {
                     kind: 'five_hour',
@@ -68,27 +68,56 @@ function makeView(): StatusView {
 function rowText(view: StatusView, columns: number): string {
     return buildUsageRow(view, columns)
         .map((cell) => cell.text)
-        .join(SEPARATOR);
+        .join('');
 }
 
 describe('buildUsageRow', () => {
-    test('shows both windows and both costs at 200 columns', () => {
+    test('reads as the label and three groups at 200 columns', () => {
         const text = rowText(makeView(), 200);
-        expect(text).toContain('5h ');
-        expect(text).toContain('7d ');
-        expect(text).toMatch(/5h \S+ \d+\.\dx /);
+        expect(text.startsWith('limits  ')).toBe(true);
+        expect(text).toMatch(/5h \S+ 40%/);
+        expect(text).toMatch(/pace \d\.\d× · → /);
+        expect(text).toMatch(/7d \S+ 20% · → /);
+        expect(text).toContain('$/turn');
         expect(text).toContain('API-eq');
-        expect(text).toContain('/turn');
         expect(text).toContain('/h');
         expect(text).not.toContain('n/a');
     });
 
-    test('fits 80, 110, 144 and 200 columns', () => {
+    test('labels the row dim in the label column', () => {
+        const [label] = buildUsageRow(makeView(), 200);
+        expect(label?.role).toBe('dim');
+        expect(label?.text).toBe('limits  ');
+    });
+
+    test('fits 80, 110, 144 and 200 columns with both percentages', () => {
         for (const columns of [80, 110, 144, 200]) {
             const text = rowText(makeView(), columns);
             expect(displayWidth(text)).toBeLessThanOrEqual(columns);
-            expect(text).toContain('5h ');
+            expect(text).toMatch(/5h \S+ 40%/);
+            expect(text).toMatch(/7d \S+ 20%/);
         }
+    });
+
+    test('drops $/h, then $/turn, then pace, then reset times', () => {
+        const view = makeView();
+        const texts = [200, 135, 110, 95, 80].map((columns) =>
+            rowText(view, columns),
+        );
+        for (const text of texts) {
+            if (/\$[\d.]+\/h/.test(text)) {
+                expect(text).toContain('$/turn');
+            }
+            if (text.includes('$/turn')) {
+                expect(text).toContain('pace');
+            }
+            if (text.includes('pace')) {
+                expect(text).toContain('→');
+            }
+        }
+        const last = texts.at(-1) ?? '';
+        expect(last).not.toContain('pace');
+        expect(last).not.toContain('$/turn');
     });
 
     test('shows n/a for a window the session does not report', () => {
@@ -99,7 +128,7 @@ describe('buildUsageRow', () => {
         };
         const text = rowText(view, 200);
         expect(text).toContain('5h n/a');
-        expect(text).toContain('7d ');
+        expect(text).toMatch(/7d \S+ 20%/);
     });
 
     test('drops missing facts without printing null or undefined', () => {
@@ -122,25 +151,33 @@ describe('buildUsageRow', () => {
             samples: { ...view.measure.samples, cost: [0.01, 0.03, 0.06] },
         };
         const text = rowText(view, 200);
-        expect(text).toContain(`API-eq ${sparkline([0.02, 0.03], 8)} `);
+        expect(text).toContain(`$/turn ${sparkline([0.02, 0.03], 8)} ≈`);
     });
 
-    test('takes cost figures from the session total past the request cap', () => {
+    test('divides the session cost by the turns when the baseline is 0', () => {
         const view = makeView();
         view.step = {
             ...view.step,
             requests: Array.from({ length: 50 }, () => REQUEST),
         };
-        view.measure = { ...view.measure, costUsd: 60 };
+        view.measure = { ...view.measure, costUsd: 60, baselineCostUsd: 0 };
         const text = rowText(view, 200);
-        expect(text).toContain('$30.00/turn');
+        expect(text).toContain('≈$30.00 API-eq');
         expect(text).toContain('$30.00/h');
     });
 
-    test('falls back to the request sum when the session reports no cost', () => {
+    test('measures $/turn from the cost above the first reading', () => {
         const view = makeView();
-        view.measure = { ...view.measure, costUsd: null };
+        view.measure = { ...view.measure, costUsd: 102, baselineCostUsd: 100 };
         const text = rowText(view, 200);
-        expect(text).toContain('$4.50/turn');
+        expect(text).toContain('≈$1.00 API-eq');
+    });
+
+    test('leaves $/turn out when no baseline was taken', () => {
+        const view = makeView();
+        view.measure = { ...view.measure, costUsd: 5, baselineCostUsd: null };
+        const text = rowText(view, 200);
+        expect(text).not.toContain('$/turn');
+        expect(text).toContain('/h');
     });
 });
