@@ -51,14 +51,11 @@ function stubOpen(on: On, outcome: 'placed' | 'narrow'): Seen {
 }
 
 describe('TABS', () => {
-    test('one placeholder row per tab names the tab', () => {
-        for (const { tab } of PANE_TABS) {
-            if (tab === 'agents' || tab === 'limits') {
-                continue;
-            }
-            const rows = TABS[tab](VIEW, 80, 10);
-            expect(rows[0]?.[0]?.text).toBe(tab);
-        }
+    test('the tools tab reads "no tool calls yet" and the cache tab starts with "cache"', () => {
+        const tools = TABS.tools(VIEW, 80, 10);
+        const cache = TABS.cache(VIEW, 80, 10);
+        expect(tools[0]?.[0]?.text).toBe('no tool calls yet');
+        expect(cache[0]?.[0]?.text).toBe('cache');
     });
 });
 
