@@ -6,6 +6,7 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import {
     fitGroups,
+    fitRow,
     groupCells,
     labelledRow,
     LABEL_WIDTH,
@@ -114,6 +115,43 @@ describe('labelledRow', () => {
         for (const columns of WIDTHS) {
             const row = labelledRow('limits', buildGroups(14), columns);
             expect(displayWidth(rowText(row))).toBeLessThanOrEqual(columns);
+        }
+    });
+});
+
+describe('fitRow', () => {
+    test('removes nothing from a row that already fits', () => {
+        const groups = buildGroups(2);
+        expect(fitRow(groups, 500)).toEqual(groups);
+    });
+
+    test('drops the lowest priority cell, rightmost among equals, across groups', () => {
+        const groups: Group[] = [
+            { priority: 2, cells: [cell('aaaa', 3), cell('bbbb', 1)] },
+            { priority: 1, cells: [cell('cccc', 3), cell('dddd', 1)] },
+        ];
+        const width = displayWidth(rowText(groupCells(groups)));
+        const fitted = fitRow(groups, width - 1);
+        const texts = fitted.flatMap((group) => group.cells.map((c) => c.text));
+        expect(texts).toEqual(['aaaa', 'bbbb', 'cccc']);
+    });
+
+    test('removes a group left empty and never ends in a separator', () => {
+        const groups: Group[] = [
+            { priority: 2, cells: [cell('aaaa', 5)] },
+            { priority: 1, cells: [cell('bbbb', 1)] },
+        ];
+        const fitted = fitRow(groups, 6);
+        expect(fitted).toHaveLength(1);
+        const text = rowText(groupCells(fitted));
+        expect(text).toBe('aaaa');
+    });
+
+    test('labelledRow ends in no separator and fits at every width', () => {
+        for (const columns of WIDTHS) {
+            const row = labelledRow('limits', buildGroups(14), columns);
+            expect(displayWidth(rowText(row))).toBeLessThanOrEqual(columns);
+            expect(rowText(row).trimEnd().endsWith('·')).toBe(false);
         }
     });
 });

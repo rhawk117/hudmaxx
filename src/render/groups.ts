@@ -98,6 +98,55 @@ export function groupCells(groups: readonly Group[]): Cell[] {
     return cells;
 }
 
+function totalWidth(groups: readonly Group[]): number {
+    return cellsWidth(groupCells(groups));
+}
+
+function cellCount(groups: readonly Group[]): number {
+    return groups.reduce((sum, group) => sum + group.cells.length, 0);
+}
+
+/**
+ * Removes the lowest priority cell, the rightmost among equals, and any
+ * group that is left empty.
+ */
+function dropLowest(groups: readonly Group[]): Group[] {
+    let lowest = Number.POSITIVE_INFINITY;
+    let target = -1;
+    let at = -1;
+    groups.forEach((group, groupIndex) => {
+        group.cells.forEach((cell, cellIndex) => {
+            if (cell.priority <= lowest) {
+                lowest = cell.priority;
+                target = groupIndex;
+                at = cellIndex;
+            }
+        });
+    });
+    return groups
+        .map((group, groupIndex) => {
+            if (groupIndex !== target) {
+                return group;
+            }
+            const cells = group.cells.filter((_cell, index) => index !== at);
+            return { ...group, cells };
+        })
+        .filter((group) => group.cells.length > 0);
+}
+
+/**
+ * Makes the row fit by dropping single cells across all groups, lowest
+ * priority first (rightmost among equals), and any group left empty. A row
+ * that already fits is returned whole.
+ */
+export function fitRow(groups: readonly Group[], columns: number): Group[] {
+    let kept = groups.filter((group) => group.cells.length > 0);
+    while (cellCount(kept) > 0 && totalWidth(kept) > columns) {
+        kept = dropLowest(kept);
+    }
+    return kept;
+}
+
 export function labelledRow(
     label: string,
     groups: readonly Group[],
@@ -105,7 +154,7 @@ export function labelledRow(
 ): Cell[] {
     const text = padEnd(truncate(label, LABEL_WIDTH - 1), LABEL_WIDTH);
     const labelCell: Cell = { text, priority: 0, role: 'dim' };
-    const fitted = fitGroups(groups, columns - LABEL_WIDTH);
+    const fitted = fitRow(groups, columns - LABEL_WIDTH);
     return [labelCell, ...groupCells(fitted)];
 }
 

@@ -9,10 +9,9 @@
 import { MARKS, statusGlyph, toolGlyph } from '../../palette/glyphs';
 import type { GlyphSet, Status } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
-import { LABEL_WIDTH, groupCells, labelledRow } from '../../render/groups';
+import { labelledRow } from '../../render/groups';
 import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
-import { displayWidth } from '../../render/width';
 
 import type { StatusView } from './index';
 
@@ -186,51 +185,6 @@ function reviewCell(view: StatusView): Cell | null {
     return { text, priority: PRIORITY.review, role: look.role };
 }
 
-function totalWidth(groups: readonly Group[]): number {
-    const cells = groupCells(groups);
-    return displayWidth(cells.map((cell) => cell.text).join(''));
-}
-
-function cellCount(groups: readonly Group[]): number {
-    return groups.reduce((sum, group) => sum + group.cells.length, 0);
-}
-
-/**
- * Removes the lowest priority cell, the rightmost among equals, and any
- * group that is left empty.
- */
-function dropLowest(groups: readonly Group[]): Group[] {
-    let lowest = Number.POSITIVE_INFINITY;
-    let target = -1;
-    let at = -1;
-    groups.forEach((group, groupIndex) => {
-        group.cells.forEach((cell, cellIndex) => {
-            if (cell.priority <= lowest) {
-                lowest = cell.priority;
-                target = groupIndex;
-                at = cellIndex;
-            }
-        });
-    });
-    return groups
-        .map((group, groupIndex) => {
-            if (groupIndex !== target) {
-                return group;
-            }
-            const cells = group.cells.filter((_cell, index) => index !== at);
-            return { ...group, cells };
-        })
-        .filter((group) => group.cells.length > 0);
-}
-
-function fitCells(groups: readonly Group[], columns: number): Group[] {
-    let kept = [...groups];
-    while (cellCount(kept) > 1 && totalWidth(kept) > columns) {
-        kept = dropLowest(kept);
-    }
-    return kept;
-}
-
 export function buildIdentityRow(view: StatusView, columns: number): Cell[] {
     const groups: Group[] = [
         { cells: modelCells(view), priority: GROUP_PRIORITY.model },
@@ -240,9 +194,5 @@ export function buildIdentityRow(view: StatusView, columns: number): Cell[] {
             priority: GROUP_PRIORITY.review,
         },
     ];
-    const kept = fitCells(
-        groups.filter((group) => group.cells.length > 0),
-        columns - LABEL_WIDTH,
-    );
-    return labelledRow(LABEL, kept, columns);
+    return labelledRow(LABEL, groups, columns);
 }
