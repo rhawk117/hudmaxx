@@ -101,6 +101,25 @@ describe('explainCommand wrappers and operands', () => {
     });
 });
 
+describe('explainCommand wrapper options', () => {
+    test('a recursive delete behind any wrapper options is high', () => {
+        const commands = [
+            'timeout -s KILL 5 rm -rf build',
+            'find . | xargs -I {} rm -rf {}',
+            'xargs -n 1 -P 4 rm -f',
+            'nice -n 10 rm -rf dist',
+            'env FOO=1 rm -rf dist',
+        ];
+        for (const command of commands) {
+            expect(explainCommand(command).risk).toBe('high');
+        }
+    });
+
+    test('find names its start directories after leading flags', () => {
+        expect(explainCommand('find -L src -name x').touches).toEqual(['src']);
+    });
+});
+
 describe('explainTool', () => {
     test('Bash goes through explainCommand', () => {
         expect(explainTool('Bash', { command: 'rm -rf x/y' }).risk).toBe(

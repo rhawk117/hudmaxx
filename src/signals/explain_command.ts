@@ -53,14 +53,14 @@ const PREFIXES: ReadonlySet<string> = new Set(
 );
 
 const WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'nice']);
-const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh']);
 const SINKS: ReadonlySet<string> = new Set(
     '/dev/null /dev/stdout /dev/stderr /dev/tty'.split(' '),
 );
 const FILE_COMMANDS: ReadonlySet<string> = new Set(
     'rm mv cp ls cat mkdir rmdir touch chmod chown ln tee shred'.split(' '),
 );
-const MODE_COMMANDS: ReadonlySet<string> = new Set(['chmod', 'chown']);
+const OTHER_KNOWN =
+    /^(?:git|dd|find|sed|curl|wget|ssh|scp|nc|gh|docker|rsync|sh|bash|zsh|npm|bun|pnpm|yarn|pip|uv|cargo|mkfs\S*)$/;
 
 const HIGH_RULES: readonly Rule[] = [
     [
@@ -129,13 +129,22 @@ function stripPrefix(words: readonly string[]): string[] {
     return start === -1 ? [] : words.slice(start);
 }
 
+function isKnown(word: string): boolean {
+    const name = baseName(word);
+    return FILE_COMMANDS.has(name) || OTHER_KNOWN.test(name);
+}
+
 function unwrap(words: readonly string[]): string[] {
     let core = stripPrefix(words);
     while (WRAPPERS.has(core[0] ?? '')) {
         const rest = core.slice(1);
-        const start = rest.findIndex(
-            (word) => !word.startsWith('-') && !DURATION.test(word),
-        );
+        const known = rest.findIndex((word) => isKnown(word));
+        const start =
+            known === -1
+                ? rest.findIndex(
+                      (word) => !word.startsWith('-') && !DURATION.test(word),
+                  )
+                : known;
         core = start === -1 ? [] : stripPrefix(rest.slice(start));
     }
     return core;
@@ -166,7 +175,7 @@ function expandShell(segment: Segment): Segment[] {
     const plain = segment.words.filter((word) => !REDIRECT.test(word));
     const core = unwrap(plain);
     const script = core[2];
-    if (!SHELLS.has(baseName(core[0] ?? '')) || core[1] !== '-c') {
+    if (!SHELL.test(baseName(core[0] ?? '')) || core[1] !== '-c') {
         return [segment];
     }
     if (script === undefined) {
@@ -226,14 +235,16 @@ function looksLikePath(word: string): boolean {
 
 function operands(parsed: Parsed): string[] {
     if (parsed.name === 'find') {
-        const end = parsed.args.findIndex((arg) => /^[-(!]/.test(arg));
-        return end === -1 ? parsed.args : parsed.args.slice(0, end);
+        const lead = parsed.args.findIndex((arg) => !/^-[HLP]$/.test(arg));
+        const args = lead === -1 ? [] : parsed.args.slice(lead);
+        const end = args.findIndex((arg) => /^[-(!]/.test(arg));
+        return end === -1 ? args : args.slice(0, end);
     }
     if (!FILE_COMMANDS.has(parsed.name)) {
         return parsed.args.filter((arg) => looksLikePath(arg));
     }
     const files = parsed.args.filter((arg) => !arg.startsWith('-'));
-    return MODE_COMMANDS.has(parsed.name) ? files.slice(1) : files;
+    return /^ch(?:mod|own)$/.test(parsed.name) ? files.slice(1) : files;
 }
 
 function riskOf(
@@ -314,18 +325,11 @@ export function explainTool(tool: string, input: unknown): CommandFacts {
     if (tool === 'NotebookEdit') {
         return editFacts(stringField(input, 'notebook_path'));
     }
-    if (tool === 'WebFetch' || tool === 'WebSearch') {
-        return {
-            touches: [],
-            usesNetwork: true,
-            risk: 'low',
-            reason: 'reads from the web',
-        };
-    }
+    const web = tool === 'WebFetch' || tool === 'WebSearch';
     return {
         touches: [],
-        usesNetwork: false,
+        usesNetwork: web,
         risk: 'low',
-        reason: 'no known side effects',
+        reason: web ? 'reads from the web' : 'no known side effects',
     };
 }
