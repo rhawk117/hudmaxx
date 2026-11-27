@@ -4,6 +4,7 @@
  */
 import type { On } from 'claude-code';
 
+import { registerCollectGit } from './signals/collect_git';
 import { registerCollectMeasure } from './signals/collect_measure';
 import { registerCollectSession } from './signals/collect_session';
 import { registerCollectStep } from './signals/collect_step';
@@ -19,5 +20,6 @@ export function register(on: On, options: unknown): void {
     registerCollectStep(on);
     registerCollectTurn(on);
     registerCollectTools(on, config);
+    registerCollectGit(on);
     registerStatusLine(on, config);
 }
