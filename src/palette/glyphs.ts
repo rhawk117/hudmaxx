@@ -39,6 +39,7 @@ export const MARKS = {
     cache: '◇',
     turn: '▸',
     running: '◐',
+    interrupted: '⊘',
 } as const;
 
 export type Mark = keyof typeof MARKS;

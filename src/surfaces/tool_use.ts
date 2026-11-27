@@ -7,8 +7,8 @@
 import type { On } from 'claude-code';
 
 import { createUi } from '../adapter/ui';
-import { statusGlyph, toolGlyph } from '../palette/glyphs';
-import type { GlyphSet, Status } from '../palette/glyphs';
+import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
@@ -16,7 +16,6 @@ import { toolTarget } from '../signals/tool_target';
 
 const CELL_GAP = ' ';
 const TARGET_COLUMNS = 80;
-const INTERRUPTED_MARK = '⊘';
 const PRIORITY = { glyph: 4, name: 4, target: 2, mark: 3 } as const;
 
 export interface ToolUseProps {
@@ -27,7 +26,9 @@ export interface ToolUseProps {
     isInterrupted: boolean;
 }
 
-function statusOf(props: ToolUseProps): Status | 'interrupted' {
+type MarkStatus = 'failed' | 'running' | 'ok' | 'interrupted';
+
+function statusOf(props: ToolUseProps): MarkStatus {
     if (props.isInterrupted) {
         return 'interrupted';
     }
@@ -41,15 +42,17 @@ function markCell(props: ToolUseProps, glyphs: GlyphSet): Cell {
     const status = statusOf(props);
     if (status === 'interrupted') {
         return {
-            text: INTERRUPTED_MARK,
+            text: MARKS.interrupted,
             priority: PRIORITY.mark,
             role: 'warn',
         };
     }
     const roles = { failed: 'bad', running: 'warn', ok: 'ok' } as const;
-    const role =
-        status === 'idle' || status === 'waiting' ? 'dim' : roles[status];
-    return { text: statusGlyph(status, glyphs), priority: PRIORITY.mark, role };
+    return {
+        text: statusGlyph(status, glyphs),
+        priority: PRIORITY.mark,
+        role: roles[status],
+    };
 }
 
 export function toolUseCells(props: ToolUseProps, glyphs: GlyphSet): Cell[] {

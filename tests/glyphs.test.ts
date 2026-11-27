@@ -93,6 +93,10 @@ describe('failed and nesting marks', () => {
         expect(MARKS.turn).toBe('▸');
         expect(MARKS.running).toBe('◐');
     });
+
+    test('MARKS holds the interrupted mark', () => {
+        expect(MARKS.interrupted).toBe('⊘');
+    });
 });
 
 describe('unicode set', () => {
