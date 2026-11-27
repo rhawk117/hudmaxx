@@ -22,6 +22,7 @@ import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
 import { writeSnapshot } from './signals/persist';
 import { registerStatusLine } from './surfaces/statusline';
+import { registerToolGroup } from './surfaces/tool_group';
 
 function registerSessionEvents(on: On): void {
     on('classic.SessionStart', async ($, e, next) => {
@@ -90,4 +91,5 @@ export function register(on: On, options: unknown): void {
     registerTurnEvents(on);
     registerToolEvents(on, config);
     registerStatusLine(on, config);
+    registerToolGroup(on, config);
 }
