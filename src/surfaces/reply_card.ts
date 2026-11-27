@@ -68,8 +68,9 @@ function createDeps($: EngineInterface): ReplyDeps {
 }
 
 /**
- * The engine hands no step index with a reply block, so the reply stats of
- * the given turn that were recorded last stand for the block.
+ * The engine hands no step index with a reply block, and the props of an
+ * AssistantMessage name no agent, so the main-loop reply stats of the given
+ * turn that were recorded last stand for the block.
  */
 export function findReplyStats(
     replies: readonly ReplyStats[],
@@ -79,7 +80,9 @@ export function findReplyStats(
     if (typeof props !== 'object' || props === null) {
         return null;
     }
-    const found = replies.findLast((reply) => reply.turn === turn);
+    const found = replies.findLast(
+        (reply) => reply.turn === turn && reply.agentId === null,
+    );
     return found ?? null;
 }
 

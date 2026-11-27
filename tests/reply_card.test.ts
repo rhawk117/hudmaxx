@@ -66,6 +66,11 @@ describe('findReplyStats', () => {
         expect(findReplyStats([earlier, STATS, later], {}, 2)).toBe(later);
     });
 
+    test('skips a newer subagent entry of the same turn', () => {
+        const sub: ReplyStats = { ...STATS, key: 'a1:0', agentId: 'a1' };
+        expect(findReplyStats([STATS, sub], {}, 2)).toBe(STATS);
+    });
+
     test('is null when the turn has no reply', () => {
         expect(findReplyStats([earlier], {}, 2)).toBeNull();
     });
