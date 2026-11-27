@@ -38,6 +38,7 @@ import { registerStatusLine } from './surfaces/statusline';
 import {
     announceCacheCold,
     announceCacheMiss,
+    announcePace,
     announceLoop,
 } from './surfaces/toasts';
 import { registerToolGroup } from './surfaces/tool_group';
@@ -65,7 +66,7 @@ function registerMeasureEvents(on: On): void {
     });
 }
 
-function registerTurnEvents(on: On): void {
+function registerTurnEvents(on: On, config: HudConfig): void {
     on('turn.start', async ($, e, next) => {
         await recordTurnStart($, e);
         await resetToolLoop($);
@@ -75,6 +76,7 @@ function registerTurnEvents(on: On): void {
     on('turn.complete', async ($, e, next) => {
         await recordTurnComplete($, e);
         await sampleUsage($);
+        await announcePace($, config);
         await refreshGit($);
         await writeSnapshot($);
         return next(e);
@@ -137,7 +139,7 @@ export function register(on: On, options: unknown): void {
     registerSessionEvents(on, config);
     registerMeasureEvents(on);
     registerStepEvents(on);
-    registerTurnEvents(on);
+    registerTurnEvents(on, config);
     registerToolEvents(on, config);
     registerAgentEvents(on);
     registerStatusLine(on, config);

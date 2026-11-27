@@ -12,13 +12,28 @@ import { createState } from '../adapter/state';
 import type { HudState as State } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
-import { formatMoney, formatTokens } from '../render/format';
+import { formatMoney, formatResetTime, formatTokens } from '../render/format';
 import { summarizeCache } from '../signals/cache';
 import type { CacheMiss } from '../signals/cache';
 import type { HudConfig } from '../signals/config';
 import { recacheCost } from '../signals/cost';
+import { computePace, FIVE_HOUR_MS, SEVEN_DAY_MS } from '../signals/pace';
+import type { Pace } from '../signals/pace';
 
 const MS_PER_SECOND = 1000;
+const MS_PER_HOUR = 3_600_000;
+const RATIO_DIGITS = 1;
+
+interface PaceWindow {
+    kind: string;
+    label: string;
+    windowMs: number;
+}
+
+const PACE_WINDOWS: readonly PaceWindow[] = [
+    { kind: 'five_hour', label: '5h', windowMs: FIVE_HOUR_MS },
+    { kind: 'seven_day', label: '7d', windowMs: SEVEN_DAY_MS },
+];
 
 export interface ToastDeps {
     state: State;
@@ -160,5 +175,76 @@ export async function announceLoop($: EngineInterface): Promise<void> {
         await announceLoopWith(createDeps($));
     } catch {
         // NOTE:: a toast that fails must never break the tool call.
+    }
+}
+
+export function paceToast(pace: Pace): string {
+    const ratio = pace.ratio.toFixed(RATIO_DIGITS);
+    return `usage pace ${ratio}x (${String(Math.round(pace.percentUsed))}% used)`;
+}
+
+interface PaceLimits {
+    ratioLimit: number;
+    resetMinMs: number;
+}
+
+function isPaceHot(pace: Pace | null, limits: PaceLimits): pace is Pace {
+    if (pace === null) {
+        return false;
+    }
+    return (
+        pace.ratio > limits.ratioLimit && pace.msToReset >= limits.resetMinMs
+    );
+}
+
+async function announcePaceWith(
+    deps: ToastDeps,
+    config: HudConfig,
+): Promise<void> {
+    const { state, clock, ui } = deps;
+    const { limits } = await state.measure.get();
+    const now = await clock.now();
+    const bounds: PaceLimits = {
+        ratioLimit: config.thresholds.paceRatioLimit,
+        resetMinMs: config.thresholds.paceResetMinHours * MS_PER_HOUR,
+    };
+    const paces = PACE_WINDOWS.map((window) => ({
+        window,
+        pace: computePace(
+            limits.find((entry) => entry.kind === window.kind) ?? null,
+            window.windowMs,
+            now,
+        ),
+    }));
+    const hot = paces.find((entry) => isPaceHot(entry.pace, bounds));
+    const { isPaceWarned } = await state.toasts.get();
+    if (hot === undefined || !isPaceHot(hot.pace, bounds)) {
+        if (isPaceWarned) {
+            await state.toasts.update((current) => ({
+                ...current,
+                isPaceWarned: false,
+            }));
+        }
+        return;
+    }
+    if (isPaceWarned) {
+        return;
+    }
+    await state.toasts.update((current) => ({
+        ...current,
+        isPaceWarned: true,
+    }));
+    const reset = formatResetTime(now + hot.pace.msToReset);
+    ui.toast(`${hot.window.label}: ${paceToast(hot.pace)}, resets ${reset}`);
+}
+
+export async function announcePace(
+    $: EngineInterface,
+    config: HudConfig,
+): Promise<void> {
+    try {
+        await announcePaceWith(createDeps($), config);
+    } catch {
+        // NOTE:: a toast that fails must never break the usage sample.
     }
 }
