@@ -5,13 +5,20 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
+import { LABEL_WIDTH } from '../src/render/groups';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { StatusView } from '../src/surfaces/statusline';
 import { buildIdentityRow } from '../src/surfaces/statusline/row_identity';
 
-const SEPARATOR = '  ';
-const NARROW = 80;
+const WIDTHS = [200, 144, 110, 80];
+const DROP_ORDER = [
+    'v2.1.332',
+    'fast on',
+    'PR ',
+    'claude-sonnet-5-5',
+    'thinking on',
+];
 
 function makeView(): StatusView {
     return {
@@ -40,33 +47,49 @@ function makeView(): StatusView {
 function rowText(view: StatusView, columns: number): string {
     return buildIdentityRow(view, columns)
         .map((cell) => cell.text)
-        .join(SEPARATOR);
+        .join('');
 }
 
 describe('buildIdentityRow', () => {
-    test('shows every part at 200 columns', () => {
-        const text = rowText(makeView(), 200);
-        expect(text).toContain('claude-sonnet-5-5');
-        expect(text).toContain('feat/proof-of-concept↑2*');
-        expect(text).toContain('high');
-        expect(text).toContain('think on');
-        expect(text).toContain('fast');
-        expect(text).toContain('approved');
-        expect(text).toContain('v2.1.332');
+    test('starts with the dim model label', () => {
+        const [label] = buildIdentityRow(makeView(), 200);
+        expect(label?.text.trim()).toBe('model');
+        expect(label?.role).toBe('dim');
+        expect(displayWidth(label?.text ?? '')).toBe(LABEL_WIDTH);
     });
 
-    test('fits 80, 110, 144 and 200 columns', () => {
-        for (const columns of [80, 110, 144, 200]) {
+    test('reads as three spaced groups at 200 columns', () => {
+        const text = rowText(makeView(), 200);
+        const groups = text.slice(LABEL_WIDTH).split('   ');
+        expect(groups).toHaveLength(3);
+        expect(groups[0]).toBe(
+            '◆ Sonnet 5.5 · claude-sonnet-5-5 · effort high · thinking on · fast on · v2.1.332',
+        );
+        expect(groups[1]).toBe('feat/proof-of-concept · ↑2 · * changed');
+        expect(groups[2]).toBe('PR ✓ approved');
+    });
+
+    test('fits every width and keeps name, effort and branch', () => {
+        for (const columns of WIDTHS) {
             const text = rowText(makeView(), columns);
             expect(displayWidth(text)).toBeLessThanOrEqual(columns);
-            expect(text).toContain('claude-sonnet-5-5');
+            expect(text).toContain('Sonnet 5.5');
+            expect(text).toContain('effort high');
+            expect(text).toContain('feat/proof-of-concept');
         }
     });
 
-    test('drops the lowest priority parts first at 80 columns', () => {
-        const text = rowText(makeView(), NARROW);
-        expect(text).not.toContain('v2.1.332');
-        expect(text).toContain('feat/proof-of-concept');
+    test('drops version, fast, pull request, id, thinking in that order', () => {
+        for (const columns of WIDTHS) {
+            const text = rowText(makeView(), columns);
+            const present = DROP_ORDER.map((fact) => text.includes(fact));
+            const firstKept = present.indexOf(true);
+            const kept = firstKept === -1 ? [] : present.slice(firstKept);
+            expect(kept.every(Boolean)).toBe(true);
+        }
+        expect(rowText(makeView(), 200)).toContain('v2.1.332');
+        expect(rowText(makeView(), 80)).not.toContain('v2.1.332');
+        expect(rowText(makeView(), 80)).not.toContain('PR ');
     });
 
     test('drops missing facts without printing null or undefined', () => {
@@ -77,15 +100,15 @@ describe('buildIdentityRow', () => {
             git: { ...defaults.git },
         };
         const text = rowText(view, 200);
-        expect(text).toBe('think off');
+        expect(text.slice(LABEL_WIDTH)).toBe('thinking off');
         expect(text).not.toMatch(/null|undefined|NaN/);
     });
 
-    test('shows fast mode only when on', () => {
-        const view: StatusView = {
-            ...makeView(),
-            session: { ...makeView().session, isFastMode: false },
-        };
+    test('shows fast mode off and drops it when unknown', () => {
+        const session = { ...makeView().session, isFastMode: false };
+        expect(rowText({ ...makeView(), session }, 200)).toContain('fast off');
+        const unknown = { ...makeView().session, isFastMode: null };
+        const view = { ...makeView(), session: unknown };
         expect(rowText(view, 200)).not.toContain('fast');
     });
 });
