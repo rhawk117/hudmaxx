@@ -8,6 +8,7 @@ import type { Engine } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { ReplyStats } from '../src/adapter/state';
+import { titledTop } from '../src/render/frame';
 import { displayWidth } from '../src/render/width';
 import { findReplyStats, replyHeaderCells } from '../src/surfaces/reply_card';
 import { replyFooterCells } from '../src/surfaces/reply_footer';
@@ -28,45 +29,56 @@ const STATS: ReplyStats = {
 const VIEW: ReplyView = { stats: STATS, agentName: 'main', turn: 2 };
 
 function texts(view: ReplyView, columns: number): string[] {
-    return replyHeaderCells(view, columns).map((cell) => cell.text);
+    return replyHeaderCells(view, columns)
+        .title.map((cell) => cell.text)
+        .filter((text) => text !== ' · ');
+}
+
+function topLine(view: ReplyView, columns: number): string {
+    const header = replyHeaderCells(view, columns);
+    return titledTop(header.title, header.tail, columns)
+        .map((cell) => cell.text)
+        .join('');
 }
 
 describe('replyHeaderCells', () => {
-    test('shows every cell at 80, 110, 144 and 200 columns', () => {
+    test('reads as one top line, as wide as the card, at four widths', () => {
         for (const columns of [80, 110, 144, 200]) {
-            expect(texts(VIEW, columns)).toEqual([
-                'main',
-                'claude-opus-4',
-                'turn 2',
-                'high',
-                'thinking on',
-                '4.2s',
-            ]);
+            const line = topLine(VIEW, columns);
+            expect(line).toMatch(
+                /^┌─ ◆ main · claude-opus-4 · high · thinking on · turn 2 ─+ 0:04 ─┐$/,
+            );
+            expect(displayWidth(line)).toBe(columns);
         }
     });
 
-    test('drops elapsed first and the agent last when narrow', () => {
-        expect(texts(VIEW, 50)).toEqual([
-            'main',
+    test('drops thinking, then effort, then model when narrow', () => {
+        expect(texts(VIEW, 60)).toEqual([
+            '◆ main',
             'claude-opus-4',
-            'turn 2',
             'high',
-            'thinking on',
+            'turn 2',
         ]);
-        expect(texts(VIEW, 4)).toEqual(['main']);
+        expect(texts(VIEW, 46)).toEqual(['◆ main', 'claude-opus-4', 'turn 2']);
+        expect(texts(VIEW, 32)).toEqual(['◆ main', 'turn 2']);
+        for (const columns of [60, 46, 32]) {
+            const line = topLine(VIEW, columns);
+            expect(displayWidth(line)).toBe(columns);
+            expect(line).toMatch(/0:04 ─┐$/);
+        }
     });
 
     test('shows the agent only without stats', () => {
-        expect(texts({ ...VIEW, stats: null, turn: null }, 80)).toEqual([
-            'main',
-        ]);
+        const view = { ...VIEW, stats: null, turn: null };
+        expect(texts(view, 80)).toEqual(['◆ main']);
+        expect(displayWidth(topLine(view, 80))).toBe(80);
     });
 });
 
 describe('reply footer cells as drawn', () => {
     test('read with one space each side of a dot and fit the inner width', () => {
         for (const columns of [80, 110, 144, 200]) {
-            const inner = columns - 4;
+            const inner = columns - 2;
             const line = replyFooterCells(STATS, false, inner)
                 .map((cell) => cell.text)
                 .join('');
@@ -136,7 +148,7 @@ async function mountReply($: Engine, props: { isFirstOfReply: boolean }) {
 }
 
 describe('registerReplyCard', () => {
-    test('draws the header above the engine body', async ($, on) => {
+    test('draws the header inside its top border', async ($, on) => {
         stubState(on, [STATS]);
         const m = await mountReply($, { isFirstOfReply: true });
         expect(
@@ -150,7 +162,7 @@ describe('registerReplyCard', () => {
     test('a card whose id is in no entry draws no turn or figures', async ($, on) => {
         stubState(on, [{ ...STATS, rows: ['other'] }]);
         const m = await mountReply($, { isFirstOfReply: true });
-        expect(await m.find({ type: 'Text', text: 'main' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: '◆ main' })).toBeDefined();
         expect(await m.find({ type: 'Text', text: 'turn' })).toBeUndefined();
         expect(
             await m.find({ type: 'Text', text: 'claude-opus-4' }),

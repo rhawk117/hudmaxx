@@ -1,9 +1,11 @@
 /**
  * Reply card surface: wraps each assistant reply block in a rounded box with
- * a one-row header (agent, model, turn, effort, thinking, elapsed). The body
- * is the engine's own drawing, awaited once, so code blocks inside a reply
- * are still handed to the code block surface. The render hook only reads
- * state and builds the tree.
+ * a header set inside its top border (agent, model, effort, thinking, turn,
+ * with the elapsed time at the right end). The top and bottom lines are drawn
+ * as text and the sides are left open, because Box has no border-title prop.
+ * The body is the engine's own drawing, awaited once, so code blocks inside
+ * a reply are still handed to the code block surface. The render hook only
+ * reads state and builds the tree.
  */
 import type {
     EngineInterface,
@@ -19,32 +21,38 @@ import type {
     ReplyStats,
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
-import type { Ui } from '../adapter/ui';
+import type { ColoredSpan, Ui } from '../adapter/ui';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { splitCallouts } from '../render/callouts';
 import type { ReplyPart } from '../render/callouts';
-import { formatDuration } from '../render/format';
+import { plainBottom, ruleLine, titledTop } from '../render/frame';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
+import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
 
 import { replyFooterCells } from './reply_footer';
 
-const SEPARATOR = '  ';
+const SEPARATOR = ' · ';
+const AGENT_MARK = '◆';
 const MAIN_AGENT = 'main';
 const CONTINUED = 'continued';
 const FALLBACK_COLUMNS = 80;
-const CARD_CHROME = 4;
+const BODY_PAD = 1;
+const PADDED_SIDES = 2;
+const SECONDS_WIDTH = 2;
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1000;
+const TAIL_FRAME = 9;
 const LABELS = { note: 'Note', warning: 'Warning' } as const;
 
 const PRIORITY = {
     agent: 6,
-    model: 5,
-    turn: 4,
-    effort: 3,
-    thinking: 2,
-    elapsed: 1,
+    turn: 5,
+    model: 3,
+    effort: 2,
+    thinking: 1,
 } as const;
 
 export interface ReplyView {
@@ -91,61 +99,95 @@ function agentNameOf(
     return agents.find((entry) => entry.id === id)?.name ?? id;
 }
 
-function statsCells(stats: ReplyStats): Cell[] {
-    const cells: Cell[] = [];
-    if (stats.model !== null) {
-        cells.push({
-            text: stats.model,
-            priority: PRIORITY.model,
+export interface ReplyHeader {
+    title: Cell[];
+    tail: Cell[];
+}
+
+function elapsedText(ms: number): string {
+    const total = Math.max(0, Math.floor(ms / MS_PER_SECOND));
+    const minutes = Math.floor(total / SECONDS_PER_MINUTE);
+    const seconds = String(total % SECONDS_PER_MINUTE).padStart(
+        SECONDS_WIDTH,
+        '0',
+    );
+    return `${String(minutes)}:${seconds}`;
+}
+
+function optionalCell(
+    text: string | null,
+    priority: number,
+    role: Cell['role'],
+): Cell[] {
+    if (text === null) {
+        return [];
+    }
+    return [{ text, priority, role }];
+}
+
+function withSeparators(cells: readonly Cell[]): Cell[] {
+    const joined: Cell[] = [];
+    for (const [index, cell] of cells.entries()) {
+        if (index > 0) {
+            joined.push({ text: SEPARATOR, priority: 1, role: 'dim' });
+        }
+        joined.push(cell);
+    }
+    return joined;
+}
+
+function titleCells(view: ReplyView, stats: ReplyStats, turn: number): Cell[] {
+    return [
+        {
+            text: `${AGENT_MARK} ${view.agentName}`,
+            priority: PRIORITY.agent,
+            role: 'accent',
+        },
+        ...optionalCell(stats.model, PRIORITY.model, 'text'),
+        ...optionalCell(stats.effort, PRIORITY.effort, 'dim'),
+        {
+            text: stats.isThinking ? 'thinking on' : 'thinking off',
+            priority: PRIORITY.thinking,
+            role: stats.isThinking ? 'accent' : 'dim',
+        },
+        {
+            text: `turn ${String(turn)}`,
+            priority: PRIORITY.turn,
             role: 'text',
-        });
-    }
-    return cells;
+        },
+    ];
 }
 
-function detailCells(stats: ReplyStats): Cell[] {
-    const cells: Cell[] = [];
-    if (stats.effort !== null) {
-        cells.push({
-            text: stats.effort,
-            priority: PRIORITY.effort,
-            role: 'dim',
-        });
-    }
-    cells.push({
-        text: stats.isThinking ? 'thinking on' : 'thinking off',
-        priority: PRIORITY.thinking,
-        role: stats.isThinking ? 'accent' : 'dim',
-    });
-    cells.push({
-        text: formatDuration(stats.apiMs),
-        priority: PRIORITY.elapsed,
-        role: 'dim',
-    });
-    return cells;
-}
-
-export function replyHeaderCells(view: ReplyView, columns: number): Cell[] {
+/**
+ * The title cells and the tail of the top border. Facts drop thinking, then
+ * effort, then model; the agent, the turn and the elapsed time stay.
+ */
+export function replyHeaderCells(
+    view: ReplyView,
+    columns: number,
+): ReplyHeader {
     const agent: Cell = {
-        text: view.agentName,
+        text: `${AGENT_MARK} ${view.agentName}`,
         priority: PRIORITY.agent,
         role: 'accent',
     };
     if (view.stats === null || view.turn === null) {
-        return fitSegments([agent], columns, SEPARATOR);
+        return { title: [agent], tail: [] };
     }
-    const turn: Cell = {
-        text: `turn ${String(view.turn)}`,
-        priority: PRIORITY.turn,
-        role: 'text',
-    };
-    const cells = [
-        agent,
-        ...statsCells(view.stats),
-        turn,
-        ...detailCells(view.stats),
+    const tail: Cell[] = [
+        {
+            text: elapsedText(view.stats.apiMs),
+            priority: 1,
+            role: 'dim',
+        },
     ];
-    return fitSegments(cells, columns, SEPARATOR);
+    const room = columns - TAIL_FRAME - displayWidth(tail[0]?.text ?? '');
+    const fitted = fitSegments(
+        titleCells(view, view.stats, view.turn),
+        room,
+        SEPARATOR,
+    );
+    return { title: withSeparators(fitted), tail };
 }
 
 interface CalloutCtx {
@@ -205,6 +247,44 @@ async function readView(state: State, messageId: string): Promise<ReplyView> {
     };
 }
 
+function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
+    return cells.map((cell) => ({
+        text: cell.text,
+        color: theme.colors[cell.role],
+    }));
+}
+
+interface FooterInput {
+    state: State;
+    stats: ReplyStats | null;
+    columns: number;
+}
+
+async function footerRows(
+    ctx: CalloutCtx,
+    e: ResolveInput,
+    input: FooterInput,
+): Promise<RenderElement[]> {
+    const { state, stats, columns } = input;
+    if (stats === null) {
+        return [];
+    }
+    const { ui, theme } = ctx;
+    const isFast = (await state.session.get()).isFastMode === true;
+    const cells = replyFooterCells(
+        stats,
+        isFast,
+        columns - PADDED_SIDES * BODY_PAD,
+    );
+    return [
+        ui.line(e, paint(ruleLine(columns), theme)),
+        ui.elements(e).Box({
+            paddingX: BODY_PAD,
+            children: [ui.line(e, paint(cells, theme))],
+        }),
+    ];
+}
+
 export function registerReplyCard(on: On, config: HudConfig): void {
     on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
         if (e.props.isSummary === true) {
@@ -212,46 +292,41 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         }
         const { state, ui } = createDeps($);
         const theme = resolveTheme(config.theme);
-        const elements = ui.elements(e);
-        const body = await drawBody(
-            { ui, theme, text: e.props.text },
-            e,
-            (text) => {
-                if (text === null) {
-                    return next(e);
-                }
-                return next({ ...e, props: { ...e.props, text } });
-            },
-        );
-        const columns = (e.viewport?.columns ?? FALLBACK_COLUMNS) - CARD_CHROME;
-        let spans = [{ text: CONTINUED, color: theme.colors.dim }];
+        const ctx = { ui, theme, text: e.props.text };
+        const body = await drawBody(ctx, e, (text) => {
+            if (text === null) {
+                return next(e);
+            }
+            return next({ ...e, props: { ...e.props, text } });
+        });
+        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
         const view = await readView(state, e.requestId);
+        let top = titledTop(
+            [{ text: CONTINUED, priority: 1, role: 'dim' }],
+            [],
+            columns,
+        );
         if (e.props.isFirstOfReply) {
-            spans = replyHeaderCells(view, columns).map((cell, index) => ({
-                text: (index > 0 ? SEPARATOR : '') + cell.text,
-                color: theme.colors[cell.role],
-            }));
+            const header = replyHeaderCells(view, columns);
+            top = titledTop(header.title, header.tail, columns);
         }
-        const footer: RenderElement[] = [];
-        if (view.stats !== null) {
-            const isFast = (await state.session.get()).isFastMode === true;
-            const cells = replyFooterCells(view.stats, isFast, columns);
-            footer.push(
-                ui.line(
-                    e,
-                    cells.map((cell) => ({
-                        text: cell.text,
-                        color: theme.colors[cell.role],
-                    })),
-                ),
-            );
-        }
-        return elements.Box({
+        const footer = await footerRows(ctx, e, {
+            state,
+            stats: view.stats,
+            columns,
+        });
+        return ui.elements(e).Box({
             flexDirection: 'column',
-            borderStyle: 'round',
-            borderColor: theme.colors.dim,
-            paddingX: 1,
-            children: [ui.line(e, spans), ...body, ...footer],
+            children: [
+                ui.line(e, paint(top, theme)),
+                ui.elements(e).Box({
+                    flexDirection: 'column',
+                    paddingX: BODY_PAD,
+                    children: body,
+                }),
+                ...footer,
+                ui.line(e, paint(plainBottom(columns), theme)),
+            ],
         });
     });
 }
