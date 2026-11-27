@@ -12,6 +12,7 @@ import { toolStats, toolTotals } from '../../signals/tool_stats';
 import type { ToolStats } from '../../signals/tool_stats';
 
 import type { PaneView, TabBuilder } from './index';
+import { feedRows } from './tools_feed';
 
 const CELL_GAP = ' ';
 const GROUP_GAP = '  ';
@@ -124,5 +125,7 @@ export function toolsHeader(view: PaneView, columns: number): Cell[][] {
     return [totalsRow(view), ...packGroups(groups, columns)];
 }
 
-export const toolsTab: TabBuilder = (view, columns) =>
-    toolsHeader(view, columns);
+export const toolsTab: TabBuilder = (view, columns, rows) => {
+    const header = toolsHeader(view, columns);
+    return [...header, ...feedRows(view, columns, rows - header.length)];
+};
