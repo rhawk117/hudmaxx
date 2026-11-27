@@ -12,6 +12,7 @@ import {
 } from './signals/collect_agents';
 import { refreshGit } from './signals/collect_git';
 import { recordMeasure, sampleUsage } from './signals/collect_measure';
+import { loadAnswers, recordAnswers } from './signals/collect_questions';
 import { recordSessionStart } from './signals/collect_session';
 import {
     beginModelStep,
@@ -46,6 +47,7 @@ function registerSessionEvents(on: On): void {
     on('classic.SessionStart', async ($, e, next) => {
         await recordSessionStart($, e).catch(ignoreFailure);
         await reloadSnapshot($, e).catch(ignoreFailure);
+        await loadAnswers($).catch(ignoreFailure);
         startTicker($);
         await refreshGit($).catch(ignoreFailure);
         return next(e);
@@ -108,6 +110,7 @@ function registerToolEvents(on: On, config: HudConfig): void {
             ignoreFailure,
         );
         await finishAgentTool($, e).catch(ignoreFailure);
+        await recordAnswers($, e, reply).catch(ignoreFailure);
         return reply;
     }).catch(($, e, next) => next(e));
 }
