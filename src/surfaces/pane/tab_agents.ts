@@ -6,12 +6,12 @@
  */
 import type { AgentFacts } from '../../adapter/state';
 import { statusGlyph, toolGlyph } from '../../palette/glyphs';
-import type { ColorRole } from '../../palette/themes';
 import { formatDuration } from '../../render/format';
 import { fitSegments } from '../../render/layout';
 import type { Cell } from '../../render/layout';
 import { truncate } from '../../render/width';
 
+import { agentTypeRole } from '../agent_row';
 import type { PaneView, TabBuilder } from './index';
 
 const CELL_GAP = ' ';
@@ -25,16 +25,6 @@ const ELAPSED_PRIORITY = 3;
 const TYPE_PRIORITY = 2;
 const MODEL_PRIORITY = 1;
 const MODEL_INDEX = 2;
-
-const TYPE_ROLES: Readonly<Record<string, ColorRole>> = {
-    'general-purpose': 'agentGeneral',
-    Explore: 'agentExplore',
-    Plan: 'agentPlan',
-};
-
-function agentTypeRole(type: string): ColorRole {
-    return TYPE_ROLES[type] ?? 'agentOther';
-}
 
 function orderAgents(agents: readonly AgentFacts[]): AgentFacts[] {
     return [...agents].sort((a, b) => {

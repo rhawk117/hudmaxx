@@ -20,13 +20,17 @@ function seedMermaid(on: On, seed: Record<string, string>): void {
     });
 }
 
-async function mountBlock($: Engine, source: string, isClosed = true) {
+async function mountBlock(
+    $: Engine,
+    source: string,
+    options: { isClosed: boolean },
+) {
     return $.ui.mount({
         plugin: 'hudmaxx',
         surface: 'terminal',
         component: 'CodeBlock',
         requestId: 'site:code-block:abc:1',
-        props: { language: 'mermaid', source, isClosed },
+        props: { language: 'mermaid', source, isClosed: options.isClosed },
         viewport: { columns: 120, rows: 30 },
     });
 }
@@ -41,7 +45,7 @@ describe('mermaidKey', () => {
 describe('registerCodeBlock mermaid', () => {
     test('draws a good block as a diagram', async ($, on) => {
         seedMermaid(on, {});
-        const m = await mountBlock($, GOOD);
+        const m = await mountBlock($, GOOD, { isClosed: true });
         expect(await m.find({ type: 'Text', text: 'mermaid' })).toBeDefined();
         expect(
             await m.find({ type: 'Text', text: ' · diagram' }),
@@ -52,7 +56,7 @@ describe('registerCodeBlock mermaid', () => {
 
     test('draws a bad block with no cache as source', async ($, on) => {
         seedMermaid(on, {});
-        const m = await mountBlock($, BAD);
+        const m = await mountBlock($, BAD, { isClosed: true });
         const code = await m.find({ type: 'Code' });
         expect(code).toMatchObject({ props: { source: BAD } });
         await m.unmount();
@@ -60,14 +64,14 @@ describe('registerCodeBlock mermaid', () => {
 
     test('draws the cached diagram for a bad block', async ($, on) => {
         seedMermaid(on, { [mermaidKey(BAD)]: CACHED });
-        const m = await mountBlock($, BAD);
+        const m = await mountBlock($, BAD, { isClosed: true });
         expect(await m.find({ type: 'Text', text: CACHED })).toBeDefined();
         await m.unmount();
     });
 
     test('draws an open block as source', async ($, on) => {
         seedMermaid(on, {});
-        const m = await mountBlock($, GOOD, false);
+        const m = await mountBlock($, GOOD, { isClosed: false });
         const code = await m.find({ type: 'Code' });
         expect(code).toMatchObject({ props: { source: GOOD } });
         await m.unmount();
