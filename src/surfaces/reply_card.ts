@@ -321,6 +321,7 @@ export function registerReplyCard(on: On, config: HudConfig): void {
             borderStyle: 'round',
             borderColor: theme.colors.border,
             children: [
+                // NOTE(engine-blank-row): the engine draws one blank row above the first line in the normal view; keep it, because a negative marginTop hides the first line in the ctrl+o transcript and a position prop makes the engine refuse the tree.
                 elements.Box({
                     flexDirection: 'column',
                     paddingX: BODY_PAD,

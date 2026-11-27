@@ -173,14 +173,20 @@ function expectCardTree(wrapper: FoundElement | undefined): void {
     expect(inside.some((kid) => kid.props.position === 'absolute')).toBe(false);
 }
 
-async function mountReply($: Engine, props: { isFirstOfReply: boolean }) {
+const WIDTHS = [80, 110, 144, 200];
+
+async function mountReply(
+    $: Engine,
+    props: { isFirstOfReply: boolean },
+    columns = 120,
+) {
     return $.ui.mount({
         plugin: 'hudmaxx',
         surface: 'terminal',
         component: 'AssistantMessage',
         requestId: 'm-2a',
         props: { text: 'hello', isFirstOfReply: props.isFirstOfReply },
-        viewport: { columns: 120, rows: 30 },
+        viewport: { columns, rows: 30 },
     });
 }
 
@@ -195,6 +201,32 @@ describe('registerReplyCard', () => {
         ).toBeDefined();
         expect(await m.find({ type: 'Text', text: 'turn 2' })).toBeDefined();
         await m.drawn();
+        await m.unmount();
+    });
+
+    test('the absolute header box is columns - 2 wide at four widths', async ($, on) => {
+        stubState(on, [STATS]);
+        for (const columns of WIDTHS) {
+            const m = await mountReply($, { isFirstOfReply: true }, columns);
+            const boxes = await m.findAll({ type: 'Box' });
+            const kids = (boxes[0]?.children ?? []) as FoundElement[];
+            const title = kids[1];
+            expect(title?.props.position).toBe('absolute');
+            expect(title?.props.width).toBe(columns - 2);
+            await m.unmount();
+        }
+    });
+
+    test('the body box has no top margin and no position prop', async ($, on) => {
+        stubState(on, [STATS]);
+        const m = await mountReply($, { isFirstOfReply: true });
+        const boxes = await m.findAll({ type: 'Box' });
+        const [card] = (boxes[0]?.children ?? []) as FoundElement[];
+        const [body] = (card?.children ?? []) as FoundElement[];
+        expect(body?.props.flexDirection).toBe('column');
+        for (const prop of ['marginTop', 'margin', 'marginY', 'position']) {
+            expect(body?.props[prop]).toBeUndefined();
+        }
         await m.unmount();
     });
 
