@@ -8,7 +8,7 @@ import { defaults } from '../src/adapter/state';
 import type { ToolCall } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import { bandCells } from '../src/surfaces/band';
+import { bandCells, bandWidth } from '../src/surfaces/band';
 import type { BandView } from '../src/surfaces/band';
 
 const START = 1_000;
@@ -79,6 +79,19 @@ describe('bandCells', () => {
 
     test('keeps the grade letter, the highest priority, at the narrowest', () => {
         expect(texts(VIEW, 6)).toEqual(['A']);
+    });
+});
+
+describe('bandWidth', () => {
+    test('leaves room for the four tab buttons and their gaps', () => {
+        const buttons =
+            'Tools'.length + 'Cache'.length + 'Agents'.length + 'Limits'.length;
+        for (const columns of [80, 88, 110, 144, 200]) {
+            const cells = bandCells(VIEW, bandWidth(columns));
+            const used = cells.map((cell) => cell.text).join('  ').length;
+            expect(used + buttons + 4 * 2).toBeLessThanOrEqual(columns);
+        }
+        expect(bandWidth(88)).toBe(88 - 22 - 8);
     });
 });
 

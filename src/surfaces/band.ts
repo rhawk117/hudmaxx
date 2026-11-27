@@ -25,7 +25,7 @@ import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { formatDuration } from '../render/format';
 import { fitSegments } from '../render/layout';
-import { truncate } from '../render/width';
+import { displayWidth, truncate } from '../render/width';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { primaryActivity } from '../signals/activity';
@@ -38,6 +38,7 @@ import { agentTypeRole } from './agent_row';
 import { PANE_TABS, showTab } from './pane/index';
 
 const SEPARATOR = '  ';
+const COLUMN_GAP = 2;
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
@@ -199,13 +200,26 @@ export function bandCells(view: BandView, columns: number): Cell[] {
     return fitSegments(cells, columns, SEPARATOR);
 }
 
+export function bandWidth(bodyColumns: number): number {
+    const labels = PANE_TABS.reduce(
+        (sum, info) => sum + displayWidth(info.label),
+        0,
+    );
+    const gaps = PANE_TABS.length * COLUMN_GAP;
+    return Math.max(0, bodyColumns - labels - gaps);
+}
+
 async function readView(
     state: State,
     clock: Clock,
     config: HudConfig,
 ): Promise<BandView> {
+    const turn = await state.turn.get();
+    const tick = await state.tick.get();
+    const wallNow = await clock.now();
+    const now = turn.isRunning && tick.at > 0 ? tick.at : wallNow;
     return {
-        turn: await state.turn.get(),
+        turn,
         step: await state.step.get(),
         tools: await state.tools.get(),
         measure: await state.measure.get(),
@@ -214,7 +228,7 @@ async function readView(
         config,
         theme: resolveTheme(config.theme),
         glyphs: config.glyphs,
-        now: await clock.now(),
+        now,
     };
 }
 
@@ -222,7 +236,7 @@ export function registerBand(on: On, config: HudConfig): void {
     on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
         const { state, ui, clock } = createDeps($);
         const view = await readView(state, clock, config);
-        const cells = bandCells(view, e.props.bodyColumns);
+        const cells = bandCells(view, bandWidth(e.props.bodyColumns));
         const spans = cells.map((cell, index) => {
             const separator = index > 0 ? SEPARATOR : '';
             return {
@@ -243,7 +257,7 @@ export function registerBand(on: On, config: HudConfig): void {
         );
         return table.Box({
             flexDirection: 'row',
-            columnGap: 2,
+            columnGap: COLUMN_GAP,
             children: [ui.line(e, spans), ...keys],
         });
     });
