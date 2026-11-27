@@ -5,12 +5,19 @@
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
+import { LABEL_WIDTH } from '../src/render/groups';
+import { displayWidth } from '../src/render/width';
 import { resolveTheme } from '../src/palette/themes';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import { ROWS, buildRows } from '../src/surfaces/statusline';
 import type { StatusView } from '../src/surfaces/statusline';
 
 const COLUMNS = 120;
+const WIDTHS = [80, 110, 144, 200];
+
+function rowText(cells: ReadonlyArray<{ text: string }>): string {
+    return cells.map((cell) => cell.text).join('');
+}
 
 function makeView(): StatusView {
     return {
@@ -41,6 +48,33 @@ describe('buildRows', () => {
 
     test('returns no rows where none is to spare', () => {
         expect(buildRows(makeView(), COLUMNS, 0)).toEqual([]);
+    });
+});
+
+describe('row alignment', () => {
+    test('every row starts its first group after one label column', () => {
+        for (const columns of WIDTHS) {
+            for (const row of buildRows(makeView(), columns, 5)) {
+                expect(displayWidth(row[0]?.text ?? '')).toBe(LABEL_WIDTH);
+            }
+        }
+    });
+
+    test('no row is wider than the columns or ends in a separator', () => {
+        for (const columns of WIDTHS) {
+            for (const row of buildRows(makeView(), columns, 5)) {
+                const text = rowText(row);
+                expect(displayWidth(text)).toBeLessThanOrEqual(columns);
+                expect(row.length === 1 || text === text.trimEnd()).toBe(true);
+                expect(text.endsWith('·')).toBe(false);
+            }
+        }
+    });
+
+    test('the tokens row keeps single spaces around the dot', () => {
+        const text = rowText(buildRows(makeView(), 200, 5)[1] ?? []);
+        expect(text).toContain('in 0 · cache r 0');
+        expect(text).not.toContain('  ·  ');
     });
 });
 

@@ -22,7 +22,6 @@ import type { Ui } from '../../adapter/ui';
 import type { GlyphSet } from '../../palette/glyphs';
 import { resolveTheme } from '../../palette/themes';
 import type { Theme } from '../../palette/themes';
-import { fitSegments } from '../../render/layout';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
@@ -31,8 +30,6 @@ import { buildContextRow } from './row_context';
 import { buildIdentityRow } from './row_identity';
 import { buildTokensRow } from './row_tokens';
 import { buildUsageRow } from './row_usage';
-
-const SEPARATOR = '  ';
 
 export interface StatusView {
     session: SessionState;
@@ -76,9 +73,7 @@ export function buildRows(
     maxRows: number,
 ): Cell[][] {
     const limit = Math.max(0, Math.floor(maxRows));
-    return ROWS.slice(0, limit).map((builder) =>
-        fitSegments(builder(view, columns), columns, SEPARATOR),
-    );
+    return ROWS.slice(0, limit).map((builder) => builder(view, columns));
 }
 
 async function readView(
@@ -107,10 +102,9 @@ export function registerStatusLine(on: On, config: HudConfig): void {
         const rows = buildRows(view, e.props.columns, e.props.maxRows);
         const table = ui.elements(e);
         const lines = rows.map((cells) => {
-            const spans = cells.flatMap((cell, index) => {
+            const spans = cells.map((cell) => {
                 const color = view.theme.colors[cell.role];
-                const separator = index > 0 ? SEPARATOR : '';
-                return [{ text: separator + cell.text, color }];
+                return { text: cell.text, color };
             });
             return ui.line(e, spans);
         });
