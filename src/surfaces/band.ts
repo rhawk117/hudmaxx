@@ -25,6 +25,7 @@ import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { formatDuration } from '../render/format';
 import { fitSegments } from '../render/layout';
+import { truncate } from '../render/width';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { primaryActivity } from '../signals/activity';
@@ -33,6 +34,7 @@ import { gradeHealth } from '../signals/health';
 import type { HealthInput } from '../signals/health';
 import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../signals/pace';
 import type { Pace } from '../signals/pace';
+import { agentTypeRole } from './agent_row';
 import { PANE_TABS, showTab } from './pane/index';
 
 const SEPARATOR = '  ';
@@ -41,12 +43,16 @@ const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
 
 const PRIORITY = {
-    grade: 5,
-    reason: 4,
-    turn: 3,
-    elapsed: 2,
-    activity: 1,
+    grade: 6,
+    reason: 5,
+    turn: 4,
+    elapsed: 3,
+    activity: 2,
+    agent: 1,
 } as const;
+
+const MAX_AGENT_CELLS = 3;
+const TARGET_COLUMNS = 24;
 
 const ACTIVITY_ROLES = {
     idle: 'dim',
@@ -107,6 +113,37 @@ function activityCell(view: BandView): Cell[] {
     return [{ text: activity.label, priority: PRIORITY.activity, role }];
 }
 
+function agentText(agent: AgentFacts): string {
+    if (agent.currentTool === null) {
+        return agent.name;
+    }
+    const action = [agent.currentTool];
+    if (agent.currentTarget !== null) {
+        action.push(truncate(agent.currentTarget, TARGET_COLUMNS));
+    }
+    return `${agent.name}: ${action.join(' ')}`;
+}
+
+function agentCells(view: BandView): Cell[] {
+    const running = view.agents
+        .filter((agent) => agent.endedAt === null)
+        .sort((a, b) => b.startedAt - a.startedAt);
+    const cells: Cell[] = running.slice(0, MAX_AGENT_CELLS).map((agent) => ({
+        text: agentText(agent),
+        priority: PRIORITY.agent,
+        role: agentTypeRole(agent.type),
+    }));
+    const hidden = running.length - cells.length;
+    if (hidden > 0) {
+        cells.push({
+            text: `+${String(hidden)}`,
+            priority: PRIORITY.agent,
+            role: 'dim',
+        });
+    }
+    return cells;
+}
+
 function paceFor(view: BandView, kind: string, windowMs: number): Pace | null {
     const limit = view.measure.limits.find((entry) => entry.kind === kind);
     return computePace(limit ?? null, windowMs, view.now);
@@ -154,6 +191,7 @@ const CELLS: readonly CellBuilder[] = [
     gradeCell,
     elapsedCell,
     activityCell,
+    agentCells,
 ];
 
 export function bandCells(view: BandView, columns: number): Cell[] {
