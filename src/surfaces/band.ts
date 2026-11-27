@@ -61,6 +61,7 @@ const ACTIVITY_ROLES = {
     thinking: 'accent',
     writing: 'text',
     tool: 'warn',
+    waiting: 'accent',
 } as const;
 
 export interface BandView {
@@ -110,7 +111,13 @@ function elapsedCell(view: BandView): Cell[] {
 }
 
 function activityCell(view: BandView): Cell[] {
-    const activity = primaryActivity(view.step.phase, view.tools.feed);
+    const runningAgents = view.agents.filter(
+        (agent) => agent.endedAt === null,
+    ).length;
+    const activity = primaryActivity(view.step.phase, view.tools.feed, {
+        isTurnRunning: view.turn.isRunning,
+        runningAgents,
+    });
     const role = ACTIVITY_ROLES[activity.kind];
     return [{ text: activity.label, priority: PRIORITY.activity, role }];
 }

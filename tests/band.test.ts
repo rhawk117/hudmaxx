@@ -72,6 +72,26 @@ describe('bandCells', () => {
         expect(texts(idle, 80)).toEqual(['turn 3', 'A', '2.5s', 'idle']);
     });
 
+    test('reads waiting on 1 agent when the turn is open and idle', () => {
+        const agent = {
+            id: 'a1',
+            name: 'sleeper',
+            type: 'general-purpose',
+            model: null,
+            startedAt: START,
+            endedAt: null,
+            currentTool: null,
+            currentTarget: null,
+        };
+        const waiting: BandView = {
+            ...VIEW,
+            tools: defaults.tools,
+            step: defaults.step,
+            agents: [agent],
+        };
+        expect(texts(waiting, 200)).toContain('waiting on 1 agent');
+    });
+
     test('drops the activity first, then the elapsed time, when narrow', () => {
         expect(texts(VIEW, 16)).toEqual(['turn 3', 'A', '1m05s']);
         expect(texts(VIEW, 14)).toEqual(['turn 3', 'A']);

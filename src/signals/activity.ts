@@ -1,10 +1,10 @@
 /**
  * Names what the primary agent is doing: the running tool with its target,
- * else the step phase. Pure; the phase and the feed arrive as arguments.
+ * else the step phase, else waiting on agents while the turn is open. Pure; the phase and the feed arrive as arguments.
  */
 import type { ToolCall } from '../adapter/state';
 
-export type ActivityKind = 'idle' | 'thinking' | 'writing' | 'tool';
+export type ActivityKind = 'idle' | 'thinking' | 'writing' | 'tool' | 'waiting';
 
 export interface Activity {
     kind: ActivityKind;
@@ -16,7 +16,13 @@ const PHASE_LABELS: Readonly<Record<ActivityKind, string>> = {
     thinking: 'thinking',
     writing: 'writing',
     tool: 'working',
+    waiting: 'waiting',
 };
+
+export interface ActivityContext {
+    isTurnRunning: boolean;
+    runningAgents: number;
+}
 
 function newestRunning(feed: readonly ToolCall[]): ToolCall | null {
     let newest: ToolCall | null = null;
@@ -38,13 +44,28 @@ function toolLabel(call: ToolCall): string {
     return `${call.tool} ${call.target}`;
 }
 
+function waitingLabel(agents: number): string {
+    if (agents === 1) {
+        return 'waiting on 1 agent';
+    }
+    return `waiting on ${String(agents)} agents`;
+}
+
 export function primaryActivity(
     phase: ActivityKind,
     feed: readonly ToolCall[],
+    context: ActivityContext,
 ): Activity {
     const running = newestRunning(feed);
     if (running !== null) {
         return { kind: 'tool', label: toolLabel(running) };
+    }
+    if (
+        phase === 'idle' &&
+        context.isTurnRunning &&
+        context.runningAgents > 0
+    ) {
+        return { kind: 'waiting', label: waitingLabel(context.runningAgents) };
     }
     return { kind: phase, label: PHASE_LABELS[phase] };
 }
