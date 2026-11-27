@@ -120,6 +120,41 @@ describe('explainCommand wrapper options', () => {
     });
 });
 
+describe('explainCommand raw text', () => {
+    test('a recursive delete in a shell string with any flags is high', () => {
+        const commands = [
+            'bash -lc "rm -rf build"',
+            'bash -l -c "rm -rf build"',
+            "sh -ec 'cd x && rm -rf y'",
+        ];
+        for (const command of commands) {
+            expect(explainCommand(command).risk).toBe('high');
+        }
+        expect(explainCommand('bash -lc "rm -rf build"').touches).toEqual([
+            'build',
+        ]);
+    });
+
+    test('destructive forms the parser cannot place are high', () => {
+        const commands = [
+            'env -i rm -rf x',
+            'git -C repo reset --hard',
+            'git -C repo clean -fd',
+            'git -C repo push -f',
+            '/bin/rm -rf x',
+        ];
+        for (const command of commands) {
+            expect(explainCommand(command).risk).toBe('high');
+        }
+    });
+
+    test('benign text near the high-risk words stays low', () => {
+        for (const command of ['cat notes.dd', 'docker run --rm -it img']) {
+            expect(explainCommand(command).risk).toBe('low');
+        }
+    });
+});
+
 describe('explainTool', () => {
     test('Bash goes through explainCommand', () => {
         expect(explainTool('Bash', { command: 'rm -rf x/y' }).risk).toBe(

@@ -21,11 +21,11 @@ interface Parsed {
     args: string[];
     targets: string[];
     name: string;
-    sudo: boolean;
     piped: boolean;
 }
 
 type Rule = readonly [RegExp, string];
+type Verdict = Pick<CommandFacts, 'reason' | 'risk'>;
 
 const MAX_TOUCHES = 6;
 const RISK_ORDER: readonly Risk[] = ['low', 'medium', 'high'];
@@ -41,6 +41,9 @@ const URL = /https?:\/\//;
 const ASSIGNMENT = /^\w+=/;
 const EXTENSION = /\.[A-Za-z0-9]{1,5}$/;
 const SHELL = /^(?:sh|bash|zsh)(?:\s|$)/;
+const SHELL_FLAG = /^-\w*c\w*$/;
+// NOTE:: raw suffix from each word start to the next quote or separator.
+const RAW_SUFFIX = /(?<![^\s/;|&'"`()])(?=([^\s;|&'"`()][^\n;|&'"`()]*))/g;
 const DOWNLOAD = /^(?:curl|wget)(?:\s|$)/;
 const DEVICE_ARG = /(?:^|\s)of=\/dev\//;
 const INSTALL = /^(?:npm|bun|pnpm|yarn|pip|uv|cargo)\s+(?:install|i|add)\b/;
@@ -63,13 +66,17 @@ const OTHER_KNOWN =
     /^(?:git|dd|find|sed|curl|wget|ssh|scp|nc|gh|docker|rsync|sh|bash|zsh|npm|bun|pnpm|yarn|pip|uv|cargo|mkfs\S*)$/;
 
 const HIGH_RULES: readonly Rule[] = [
+    [/^sudo(?:\s|$)/, 'runs as root'],
     [
         /^rm\s(?:.*\s)?(?:-\w*[rRf]\w*|--recursive|--force)(?:\s|$)/,
         'recursive or forced delete',
     ],
-    [/^git\s+reset\s.*--hard/, 'git reset --hard'],
-    [/^git\s+clean\s(?:.*\s)?(?:-\w*f|--force)/, 'git clean -f'],
-    [/^git\s+push\s(?:.*\s)?(?:-\w*f\w*|--force\S*)(?:\s|$)/, 'forced push'],
+    [/^git\s(?:.*\s)?reset\s.*--hard/, 'git reset --hard'],
+    [/^git\s(?:.*\s)?clean\s(?:.*\s)?(?:-\w*f|--force)/, 'git clean -f'],
+    [
+        /^git\s(?:.*\s)?push\s(?:.*\s)?(?:-\w*f\w*|--force\S*)(?:\s|$)/,
+        'forced push',
+    ],
     [/^dd(?:\s|$)/, 'raw disk write'],
     [/^shred(?:\s|$)/, 'destroys file contents'],
     [/^find\s(?:.*\s)?(?:-delete|-exec\s+rm)\b/, 'find deletes files'],
@@ -166,7 +173,6 @@ function parse(segment: Segment): Parsed {
             .filter((word) => REDIRECT.test(word))
             .map((word) => redirectTarget(word))
             .filter((target) => target !== '' && !target.startsWith('&')),
-        sudo: plain.slice(0, plain.length - core.length).includes('sudo'),
         piped: segment.piped,
     };
 }
@@ -174,25 +180,32 @@ function parse(segment: Segment): Parsed {
 function expandShell(segment: Segment): Segment[] {
     const plain = segment.words.filter((word) => !REDIRECT.test(word));
     const core = unwrap(plain);
-    const script = core[2];
-    if (!SHELL.test(baseName(core[0] ?? '')) || core[1] !== '-c') {
+    const script = SHELL_FLAG.test(core[1] ?? '') ? core[2] : undefined;
+    if (!SHELL.test(baseName(core[0] ?? '')) || script === undefined) {
         return [segment];
     }
-    if (script === undefined) {
-        return [segment];
-    }
-    const sudo = plain.slice(0, plain.length - core.length).includes('sudo');
     return splitCommand(script)
         .flatMap((inner) => expandShell(inner))
         .map((inner, index) => ({
-            words: sudo ? ['sudo', ...inner.words] : inner.words,
+            words: inner.words,
             piped: index === 0 ? segment.piped : inner.piped,
         }));
 }
 
-function firstMatch(rules: readonly Rule[], line: string): string | null {
-    const rule = rules.find(([pattern]) => pattern.test(line));
+function firstMatch(rules: readonly Rule[], ...lines: string[]): string | null {
+    const rule = rules.find(([pattern]) =>
+        lines.some((line) => pattern.test(line)),
+    );
     return rule === undefined ? null : rule[1];
+}
+
+function rawVerdict(command: string): Verdict {
+    const suffixes = [...command.matchAll(RAW_SUFFIX)].map((m) => m[1] ?? '');
+    const reason = firstMatch(HIGH_RULES, ...suffixes);
+    if (reason === null) {
+        return { risk: 'low', reason: 'read-only' };
+    }
+    return { risk: 'high', reason };
 }
 
 function isDevice(target: string): boolean {
@@ -200,9 +213,6 @@ function isDevice(target: string): boolean {
 }
 
 function highReason(parsed: Parsed, previous: Parsed | null): string | null {
-    if (parsed.sudo) {
-        return 'runs as root';
-    }
     const fromDownload = previous !== null && DOWNLOAD.test(previous.line);
     if (parsed.piped && fromDownload && SHELL.test(parsed.line)) {
         return 'download piped into a shell';
@@ -247,10 +257,7 @@ function operands(parsed: Parsed): string[] {
     return /^ch(?:mod|own)$/.test(parsed.name) ? files.slice(1) : files;
 }
 
-function riskOf(
-    parsed: Parsed,
-    previous: Parsed | null,
-): Pick<CommandFacts, 'reason' | 'risk'> {
+function riskOf(parsed: Parsed, previous: Parsed | null): Verdict {
     const high = highReason(parsed, previous);
     if (high !== null) {
         return { risk: 'high', reason: high };
@@ -265,10 +272,7 @@ function riskOf(
     return { risk: 'low', reason: 'read-only' };
 }
 
-function raiseRisk(
-    facts: CommandFacts,
-    verdict: Pick<CommandFacts, 'reason' | 'risk'>,
-): void {
+function raiseRisk(facts: CommandFacts, verdict: Verdict): void {
     if (RISK_ORDER.indexOf(verdict.risk) > RISK_ORDER.indexOf(facts.risk)) {
         facts.risk = verdict.risk;
         facts.reason = verdict.reason;
@@ -283,8 +287,7 @@ export function explainCommand(command: string): CommandFacts {
     const facts: CommandFacts = {
         touches: [],
         usesNetwork: false,
-        risk: 'low',
-        reason: 'read-only',
+        ...rawVerdict(command),
     };
     parsedList.forEach((parsed, index) => {
         const verdict = riskOf(parsed, parsedList[index - 1] ?? null);
