@@ -1,0 +1,94 @@
+/**
+ * One-line summary of a tool call: the target it acts on and the first line
+ * of what it returned. Pure; inputs arrive as unknown and are narrowed.
+ */
+import { truncate } from '../render/width';
+
+type Fields = Readonly<Record<string, unknown>>;
+
+const FILE_TOOLS: ReadonlySet<string> = new Set([
+    'Read',
+    'Edit',
+    'Write',
+    'NotebookEdit',
+]);
+const PATTERN_TOOLS: ReadonlySet<string> = new Set(['Grep', 'Glob']);
+const ADDRESS_TOOLS: ReadonlySet<string> = new Set(['WebFetch', 'WebSearch']);
+const MCP_PREFIX = 'mcp__';
+const MCP_SEPARATOR = '__';
+
+function isFields(value: unknown): value is Fields {
+    return typeof value === 'object' && value !== null;
+}
+
+function field(input: unknown, keys: readonly string[]): string {
+    if (!isFields(input)) {
+        return '';
+    }
+    for (const key of keys) {
+        const value = input[key];
+        if (typeof value === 'string') {
+            return value;
+        }
+    }
+    return '';
+}
+
+function firstLine(text: string): string {
+    const line = text.split('\n').find((candidate) => candidate.trim() !== '');
+    return line === undefined ? '' : line.trim();
+}
+
+function rawTarget(tool: string, input: unknown): string {
+    if (FILE_TOOLS.has(tool)) {
+        return field(input, ['file_path', 'notebook_path', 'path']);
+    }
+    if (tool === 'Bash') {
+        return firstLine(field(input, ['command']));
+    }
+    if (PATTERN_TOOLS.has(tool)) {
+        return field(input, ['pattern']);
+    }
+    if (ADDRESS_TOOLS.has(tool)) {
+        return field(input, ['url', 'query']);
+    }
+    if (tool === 'Agent') {
+        return field(input, ['description']);
+    }
+    if (tool.startsWith(MCP_PREFIX)) {
+        return tool.slice(
+            tool.lastIndexOf(MCP_SEPARATOR) + MCP_SEPARATOR.length,
+        );
+    }
+    return '';
+}
+
+export function toolTarget(
+    tool: string,
+    input: unknown,
+    columns: number,
+): string {
+    return truncate(rawTarget(tool, input), columns);
+}
+
+function outputText(output: unknown): string {
+    if (typeof output === 'string') {
+        return output;
+    }
+    return field(output, ['text']);
+}
+
+export function toolResult(output: unknown, columns: number): string {
+    const text = outputText(output);
+    const lines = text.split('\n').filter((line) => line.trim() !== '');
+    if (lines.length === 0) {
+        return '';
+    }
+    const first = (lines[0] ?? '').trim();
+    if (lines.length === 1) {
+        return truncate(first, columns);
+    }
+    const suffix = ` (${String(lines.length)} lines)`;
+    const room = columns - suffix.length;
+    return `${truncate(first, room)}${suffix}`;
+}
