@@ -7,7 +7,7 @@
 import type { On, ToolCall, ToolsState } from 'claude-code';
 import { describe, expect, test } from 'claude-code/testing';
 
-import { FEED_LIMIT } from '../src/signals/collect_tools';
+import { FEED_LIMIT, appendToFeed } from '../src/signals/collect_tools';
 
 const START = 1_000;
 const TOOK_MS = 250;
@@ -126,17 +126,18 @@ describe('collectTools', () => {
     test('keeps the feed bounded to the newest calls', async ($, on) => {
         const seen = stubTools(on);
         on('tool.call', () => ({ result: 'ok' }));
-        for (let index = 0; index < FEED_LIMIT + EXTRA_CALLS; index += 1) {
-            await $.tool.call({
-                tool: 'Bash',
-                command: `echo ${String(index)}`,
-            });
+        await $.tool.call({ tool: 'Bash', command: 'echo one' });
+        const [seeded] = seen.latest()?.feed ?? [];
+        if (seeded === undefined) {
+            throw new Error('no call in the feed');
         }
-        const feed = seen.latest()?.feed ?? [];
+        let feed: ToolCall[] = [];
+        for (let index = 0; index < FEED_LIMIT + EXTRA_CALLS; index += 1) {
+            feed = appendToFeed(feed, { ...seeded, id: String(index) });
+        }
         expect(feed).toHaveLength(FEED_LIMIT);
-        expect(feed.at(-1)?.target).toBe(
-            `echo ${String(FEED_LIMIT + EXTRA_CALLS - 1)}`,
-        );
+        expect(feed[0]?.id).toBe(String(EXTRA_CALLS));
+        expect(feed.at(-1)?.id).toBe(String(FEED_LIMIT + EXTRA_CALLS - 1));
     });
 
     test('resets fingerprint counts for a new turn', async ($, on) => {

@@ -18,6 +18,10 @@ import { toolResult, toolTarget } from './tool_target';
 
 export const FEED_LIMIT = 200;
 
+export function appendToFeed(feed: ToolCall[], entry: ToolCall): ToolCall[] {
+    return [...feed, entry].slice(-FEED_LIMIT);
+}
+
 const TARGET_COLUMNS = 80;
 const RESULT_COLUMNS = 80;
 const NO_ERROR_TEXT = 'tool call failed';
@@ -109,7 +113,7 @@ async function recordStart(
     await deps.state.tools.update((current) => {
         const fingerprints = countFingerprint(current.fingerprints, print);
         return {
-            feed: [...current.feed, entry].slice(-FEED_LIMIT),
+            feed: appendToFeed(current.feed, entry),
             fingerprints,
             loop: detectLoop(
                 fingerprints[print] ?? 0,
