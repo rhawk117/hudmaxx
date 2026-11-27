@@ -5,7 +5,7 @@
  * the network, so it is read at most once per interval and never awaited by
  * the hook. Outside a repository every git fact is null. Nothing here draws.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
@@ -28,16 +28,9 @@ interface PrThrottle {
 }
 
 const PR_INTERVAL_MS = 60_000;
-type StartSource = 'startup' | 'resume' | 'clear' | 'compact' | 'fork';
-
-const START_SOURCES: StartSource[] = [
-    'startup',
-    'resume',
-    'clear',
-    'compact',
-    'fork',
-];
 const GIT_ENV: Record<string, string> = { ['GIT_OPTIONAL_LOCKS']: '0' };
+
+const throttle: PrThrottle = { lastAt: null };
 
 function createDeps($: EngineInterface): GitDeps {
     return {
@@ -148,29 +141,10 @@ async function collectGit(deps: GitDeps, throttle: PrThrottle): Promise<void> {
     }
 }
 
-export function registerCollectGit(on: On): void {
-    const throttle: PrThrottle = { lastAt: null };
-
-    // NOTE:: the matchers keep these hooks distinct from the other collectors'.
-    on(
-        'classic.SessionStart',
-        { source: START_SOURCES },
-        async ($, e, next) => {
-            try {
-                await collectGit(createDeps($), throttle);
-            } catch {
-                // NOTE:: a collector that throws must never break the session.
-            }
-            return next(e);
-        },
-    );
-
-    on('turn.complete', { isAborted: [false, true] }, async ($, e, next) => {
-        try {
-            await collectGit(createDeps($), throttle);
-        } catch {
-            // NOTE:: a collector that throws must never break a turn.
-        }
-        return next(e);
-    });
+export async function refreshGit($: EngineInterface): Promise<void> {
+    try {
+        await collectGit(createDeps($), throttle);
+    } catch {
+        // NOTE:: a collector that throws must never break the hook.
+    }
 }

@@ -4,12 +4,11 @@
  * usage and appends one sample to each bounded history. Nothing here draws.
  */
 import type {
+    Args,
     EngineInterface,
-    On,
     SessionContextUsage,
     SessionCost,
     SessionRateLimit,
-    TurnCompleteReason,
 } from 'claude-code';
 
 import { createSession } from '../adapter/session';
@@ -19,12 +18,6 @@ import type { HudState as State } from '../adapter/state';
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
-const TURN_REASONS: TurnCompleteReason[] = [
-    'answer',
-    'aborted',
-    'refusal',
-    'error',
-];
 
 export interface MeasureDeps {
     state: State;
@@ -103,28 +96,26 @@ function appendSamples(current: Measure): Measure {
     };
 }
 
-export function registerCollectMeasure(on: On): void {
-    on('session.measure', async ($, e, next) => {
-        try {
-            const { state } = createDeps($);
-            await state.measure.update((current) => applyReading(current, e));
-        } catch {
-            // NOTE:: a collector that throws must never break a measurement.
-        }
-        return next(e);
-    });
+export async function recordMeasure(
+    $: EngineInterface,
+    e: Args<'session.measure'>,
+): Promise<void> {
+    try {
+        const { state } = createDeps($);
+        await state.measure.update((current) => applyReading(current, e));
+    } catch {
+        // NOTE:: a collector that throws must never break a measurement.
+    }
+}
 
-    // NOTE:: the matcher keeps this hook distinct from the turn collector's.
-    on('turn.complete', { reason: TURN_REASONS }, async ($, e, next) => {
-        try {
-            const { state, session } = createDeps($);
-            const reading = await session.usage();
-            await state.measure.update((current) =>
-                appendSamples(applyReading(current, reading)),
-            );
-        } catch {
-            // NOTE:: a collector that throws must never break a turn.
-        }
-        return next(e);
-    });
+export async function sampleUsage($: EngineInterface): Promise<void> {
+    try {
+        const { state, session } = createDeps($);
+        const reading = await session.usage();
+        await state.measure.update((current) =>
+            appendSamples(applyReading(current, reading)),
+        );
+    } catch {
+        // NOTE:: a collector that throws must never break a turn.
+    }
 }

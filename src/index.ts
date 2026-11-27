@@ -4,8 +4,8 @@
  */
 import type { On } from 'claude-code';
 
-import { registerCollectGit } from './signals/collect_git';
-import { registerCollectMeasure } from './signals/collect_measure';
+import { refreshGit } from './signals/collect_git';
+import { recordMeasure, sampleUsage } from './signals/collect_measure';
 import { recordSessionStart } from './signals/collect_session';
 import { registerCollectStep } from './signals/collect_step';
 import { registerCollectTools } from './signals/collect_tools';
@@ -17,6 +17,14 @@ import { registerStatusLine } from './surfaces/statusline';
 function registerSessionEvents(on: On): void {
     on('classic.SessionStart', async ($, e, next) => {
         await recordSessionStart($, e);
+        await refreshGit($);
+        return next(e);
+    });
+}
+
+function registerMeasureEvents(on: On): void {
+    on('session.measure', async ($, e, next) => {
+        await recordMeasure($, e);
         return next(e);
     });
 }
@@ -28,6 +36,8 @@ function registerTurnEvents(on: On): void {
     });
     on('turn.complete', async ($, e, next) => {
         await recordTurnComplete($, e);
+        await sampleUsage($);
+        await refreshGit($);
         return next(e);
     });
 }
@@ -35,11 +45,10 @@ function registerTurnEvents(on: On): void {
 export function register(on: On, options: unknown): void {
     const config = parseConfig(options);
     registerSessionEvents(on);
-    registerCollectMeasure(on);
+    registerMeasureEvents(on);
     registerCollectStep(on);
     registerTurnEvents(on);
     registerCollectTools(on, config);
-    registerCollectGit(on);
     registerPersist(on);
     registerPersist(on);
     registerStatusLine(on, config);
