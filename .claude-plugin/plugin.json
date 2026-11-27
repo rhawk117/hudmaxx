@@ -1,0 +1,101 @@
+{
+  "name": "hudmaxx",
+  "version": "0.1.0",
+  "description": "A heads-up display mod for Claude Code: status line, panes and health warnings.",
+  "author": {
+    "name": "rhawk117"
+  },
+  "license": "Apache-2.0",
+  "userConfig": {
+    "theme": {
+      "type": "string",
+      "title": "Theme",
+      "description": "Name of the color theme the HUD draws with.",
+      "default": "tokyo-night"
+    },
+    "glyphs": {
+      "type": "string",
+      "title": "Glyph set",
+      "description": "Glyph set the HUD draws with: unicode or nerd (needs a Nerd Font).",
+      "default": "unicode",
+      "options": [
+        "unicode",
+        "nerd"
+      ]
+    },
+    "contextGradeB": {
+      "type": "number",
+      "title": "Context grade B",
+      "description": "Context window percent at which the grade becomes B.",
+      "default": 50,
+      "min": 0,
+      "max": 100
+    },
+    "contextGradeC": {
+      "type": "number",
+      "title": "Context grade C",
+      "description": "Context window percent at which the grade becomes C.",
+      "default": 70,
+      "min": 0,
+      "max": 100
+    },
+    "contextGradeD": {
+      "type": "number",
+      "title": "Context grade D",
+      "description": "Context window percent at which the grade becomes D.",
+      "default": 85,
+      "min": 0,
+      "max": 100
+    },
+    "contextGradeF": {
+      "type": "number",
+      "title": "Context grade F",
+      "description": "Context window percent at which the grade becomes F.",
+      "default": 92,
+      "min": 0,
+      "max": 100
+    },
+    "cacheColdRecacheTokens": {
+      "type": "number",
+      "title": "Cold cache recache tokens",
+      "description": "Token count a cold cache must rewrite before the HUD warns.",
+      "default": 50000,
+      "min": 0
+    },
+    "cacheMissWindow": {
+      "type": "number",
+      "title": "Cache miss window",
+      "description": "Number of recent steps checked for cache misses.",
+      "default": 3,
+      "min": 1
+    },
+    "loopRepeatCount": {
+      "type": "number",
+      "title": "Loop repeat count",
+      "description": "Identical tool calls in a row that count as a loop.",
+      "default": 3,
+      "min": 2
+    },
+    "paceRatioLimit": {
+      "type": "number",
+      "title": "Pace ratio limit",
+      "description": "Burn rate over the even-pace rate above which the HUD warns.",
+      "default": 1.5,
+      "min": 0
+    },
+    "paceResetMinHours": {
+      "type": "number",
+      "title": "Pace reset minimum hours",
+      "description": "Hours to a rate limit reset below which the pace warning is skipped.",
+      "default": 1,
+      "min": 0
+    },
+    "cacheColdToastSeconds": {
+      "type": "number",
+      "title": "Cold cache toast seconds",
+      "description": "Seconds the cold cache toast stays visible.",
+      "default": 30,
+      "min": 1
+    }
+  }
+}
