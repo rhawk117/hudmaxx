@@ -7,9 +7,11 @@ import type { On } from 'claude-code';
 import { registerCollectSession } from './signals/collect_session';
 import { registerCollectStep } from './signals/collect_step';
 import { parseConfig } from './signals/config';
+import { registerStatusLine } from './surfaces/statusline';
 
 export function register(on: On, options: unknown): void {
-    parseConfig(options);
+    const config = parseConfig(options);
     registerCollectSession(on);
     registerCollectStep(on);
+    registerStatusLine(on, config);
 }
