@@ -65,6 +65,14 @@ declare module 'claude-code' {
         usesNetwork: boolean;
         risk: 'low' | 'medium' | 'high';
         agentId: string | null;
+        open: boolean;
+        summary: string;
+        reason: string | null;
+        rule: string | null;
+        askedAt: number;
+        seenCount: number;
+        seenLastAt: number | null;
+        agentName: string | null;
     }
 
     interface StoredAnswer {

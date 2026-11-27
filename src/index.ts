@@ -15,6 +15,12 @@ import { recordAppend } from './signals/collect_append';
 import { recordMermaid } from './signals/collect_mermaid';
 import { recordMeasure, sampleUsage } from './signals/collect_measure';
 import { loadAnswers, recordAnswers } from './signals/collect_questions';
+import {
+    clearPermission,
+    openPermission,
+    recordPermissionAsk,
+    settlePermission,
+} from './signals/collect_permission';
 import { recordSessionStart } from './signals/collect_session';
 import {
     beginModelStep,
@@ -86,6 +92,7 @@ function registerTurnEvents(on: On, config: HudConfig): void {
     });
     on('turn.complete', async ($, e, next) => {
         await recordTurnComplete($, e);
+        await clearPermission($).catch(ignoreFailure);
         await recordMermaid($, e);
         await sampleUsage($, e);
         await announcePace($, config);
@@ -122,15 +129,34 @@ function registerToolEvents(on: On, config: HudConfig): void {
             await finishToolCall($, open, { kind: 'failure', error }).catch(
                 ignoreFailure,
             );
+            await settlePermission($, e, { kind: 'failure', error }).catch(
+                ignoreFailure,
+            );
             await finishAgentTool($, e).catch(ignoreFailure);
             throw error;
         }
         await finishToolCall($, open, { kind: 'reply', reply }).catch(
             ignoreFailure,
         );
+        await settlePermission($, e, { kind: 'reply', reply }).catch(
+            ignoreFailure,
+        );
         await finishAgentTool($, e).catch(ignoreFailure);
         await recordAnswers($, e, reply).catch(ignoreFailure);
         return reply;
+    }).catch(($, e, next) => next(e));
+}
+
+function registerPermissionEvents(on: On): void {
+    on('tool.check', async ($, e, next) => {
+        const answer = await next(e);
+        await recordPermissionAsk($, e, answer).catch(ignoreFailure);
+        return answer;
+    }).catch(($, e, next) => next(e));
+    on('classic.PermissionRequest', async ($, e, next) => {
+        const answer = await next(e);
+        await openPermission($, e).catch(ignoreFailure);
+        return answer;
     }).catch(($, e, next) => next(e));
 }
 
@@ -154,6 +180,7 @@ export function register(on: On, options: unknown): void {
     registerAppendEvents(on);
     registerTurnEvents(on, config);
     registerToolEvents(on, config);
+    registerPermissionEvents(on);
     registerAgentEvents(on);
     registerStatusLine(on, config);
     registerBand(on, config);
