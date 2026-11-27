@@ -4,6 +4,12 @@
  */
 import type { On } from 'claude-code';
 
+import {
+    beginAgentTool,
+    finishAgentTool,
+    recordAgentReport,
+    recordAgentSpawn,
+} from './signals/collect_agents';
 import { refreshGit } from './signals/collect_git';
 import { recordMeasure, sampleUsage } from './signals/collect_measure';
 import { recordSessionStart } from './signals/collect_session';
@@ -79,15 +85,30 @@ function registerStepEvents(on: On): void {
 function registerToolEvents(on: On, config: HudConfig): void {
     on('tool.call', async ($, e, next) => {
         const open = await beginToolCall($, e, config);
+        await beginAgentTool($, e);
         let reply;
         try {
             reply = await next(e);
         } catch (error) {
             await finishToolCall($, open, { kind: 'failure', error });
+            await finishAgentTool($, e);
             throw error;
         }
         await finishToolCall($, open, { kind: 'reply', reply });
+        await finishAgentTool($, e);
         return reply;
+    });
+}
+
+function registerAgentEvents(on: On): void {
+    on('agent.spawn', async ($, e, next) => {
+        const result = await next(e);
+        await recordAgentSpawn($, e, result);
+        return result;
+    });
+    on('agent.report', async ($, e, next) => {
+        await recordAgentReport($, e);
+        return next(e);
     });
 }
 
@@ -98,6 +119,7 @@ export function register(on: On, options: unknown): void {
     registerStepEvents(on);
     registerTurnEvents(on);
     registerToolEvents(on, config);
+    registerAgentEvents(on);
     registerStatusLine(on, config);
     registerBand(on, config);
     registerToolGroup(on, config);
