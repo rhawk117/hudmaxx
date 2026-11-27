@@ -13,6 +13,19 @@ export interface ToolGlyph {
 
 export type Status = 'running' | 'ok' | 'failed' | 'idle' | 'waiting';
 
+export const ELLIPSIS = '…';
+
+export const SPARK_BLOCKS: readonly string[] = [
+    '▁',
+    '▂',
+    '▃',
+    '▄',
+    '▅',
+    '▆',
+    '▇',
+    '█',
+];
+
 const MCP_PREFIX = 'mcp__';
 
 interface ToolEntry {
@@ -48,7 +61,7 @@ const UNICODE_STATUS: Readonly<Record<Status, string>> = {
     ok: '✓',
     failed: '✗',
     idle: '○',
-    waiting: '…',
+    waiting: ELLIPSIS,
 };
 
 const NERD_STATUS: Readonly<Record<Status, string>> = {

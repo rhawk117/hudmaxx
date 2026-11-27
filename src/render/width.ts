@@ -3,9 +3,9 @@
  * Pure and dependency free: callers pass text without escape codes.
  */
 
-type Range = readonly [first: number, last: number];
+import { ELLIPSIS } from '../palette/glyphs';
 
-const ELLIPSIS = '…';
+type Range = readonly [first: number, last: number];
 
 const ZERO_WIDTH_RANGES: readonly string[] = [
     '0300-036f',
