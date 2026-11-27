@@ -1,8 +1,9 @@
 /**
- * Band surface: one row above the prompt with the turn number, the elapsed
- * time and what the primary agent is doing. The render hook only reads state
- * and builds the tree. Each cell is a small builder in CELLS, so later tasks
- * add theirs to the same row.
+ * Band surface: one row above the prompt. On the left the turn, the elapsed
+ * time, what the primary agent does now and one summary per agent; at the
+ * right edge the health grade as a badge with its reason. The render hook
+ * only reads state and builds the tree. When the row is too narrow the
+ * agent summaries drop first, then the target is shortened.
  */
 import type { EngineInterface, On } from 'claude-code';
 
@@ -16,15 +17,18 @@ import type {
     PermissionState,
     StepState,
     ToolsState,
+    ToolCall,
     TurnState,
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
+import { toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { formatDuration } from '../render/format';
-import { fitSegments } from '../render/layout';
+import { fitRow, groupCells, withTail } from '../render/groups';
+import type { Group } from '../render/groups';
 import { displayWidth, truncate } from '../render/width';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
@@ -37,16 +41,19 @@ import type { Pace } from '../signals/pace';
 import { agentTypeRole } from './agent_row';
 import { PANE_TABS, showTab } from './pane/index';
 
-const SEPARATOR = '  ';
 const COLUMN_GAP = 2;
 const HOTKEY_SEPARATOR = ': ';
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
+const GROUP_GAP_WIDTH = 3;
+const TURN_MARK = '▸';
+const RUNNING_MARK = '◐';
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1000;
 
 const PRIORITY = {
-    grade: 6,
-    reason: 5,
+    badge: 5,
     turn: 4,
     elapsed: 3,
     activity: 2,
@@ -55,14 +62,9 @@ const PRIORITY = {
 
 const MAX_AGENT_CELLS = 3;
 const TARGET_COLUMNS = 24;
-
-const ACTIVITY_ROLES = {
-    idle: 'dim',
-    thinking: 'accent',
-    writing: 'text',
-    tool: 'warn',
-    waiting: 'accent',
-} as const;
+const PAD = 2;
+const MIN_TARGET = 8;
+const TARGET_STEP = 4;
 
 export interface BandView {
     turn: TurnState;
@@ -77,78 +79,96 @@ export interface BandView {
     now: number;
 }
 
-type CellBuilder = (view: BandView) => Cell[];
-
-interface BandDeps {
+function createDeps($: EngineInterface): {
     state: State;
     ui: Ui;
     clock: Clock;
+} {
+    return { state: createState($), ui: createUi($), clock: createClock($) };
 }
 
-function createDeps($: EngineInterface): BandDeps {
+function turnCell(view: BandView): Cell {
+    const text = `${TURN_MARK} turn ${String(view.turn.number)}`;
+    return { text, priority: PRIORITY.turn, role: 'text' };
+}
+
+function elapsedCell(view: BandView): Cell {
+    const { turn, now } = view;
+    const running = turn.isRunning && turn.startedAt !== null;
+    const ms = running ? now - (turn.startedAt ?? now) : (turn.lastWallMs ?? 0);
+    const seconds = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
+    const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
+    const rest = String(seconds % SECONDS_PER_MINUTE).padStart(PAD, '0');
+    const text = `${String(minutes)}:${rest}`;
+    return { text, priority: PRIORITY.elapsed, role: 'dim' };
+}
+
+function newestRunning(feed: readonly ToolCall[]): ToolCall | null {
+    const running = feed.filter(
+        (call) => call.status === 'running' && call.agentId === null,
+    );
+    return running.sort((a, b) => b.at - a.at)[0] ?? null;
+}
+
+function activityCell(view: BandView, targetColumns: number): Cell {
+    const call = newestRunning(view.tools.feed);
+    if (call !== null) {
+        const look = toolGlyph(call.tool, view.glyphs);
+        const target = truncate(call.target, targetColumns);
+        const text = `now ${look.glyph} ${call.tool} ${target}`.trimEnd();
+        return { text, priority: PRIORITY.activity, role: look.role };
+    }
+    const running = view.agents.filter((agent) => agent.endedAt === null);
+    const activity = primaryActivity(view.step.phase, view.tools.feed, {
+        isTurnRunning: view.turn.isRunning,
+        runningAgents: running.length,
+    });
     return {
-        state: createState($),
-        ui: createUi($),
-        clock: createClock($),
+        text: `now ${activity.label}`,
+        priority: PRIORITY.activity,
+        role: activity.kind === 'idle' ? 'dim' : 'text',
     };
 }
 
-function turnCell(view: BandView): Cell[] {
-    const text = `turn ${String(view.turn.number)}`;
-    return [{ text, priority: PRIORITY.turn, role: 'text' }];
-}
-
-function elapsedMs(turn: TurnState, now: number): number {
-    if (turn.isRunning && turn.startedAt !== null) {
-        return Math.max(0, now - turn.startedAt);
+function agentCell(view: BandView, agent: AgentFacts): Cell {
+    const glyph = toolGlyph('Agent', view.glyphs).glyph;
+    let doing = 'done';
+    if (agent.endedAt === null) {
+        const tool = agent.currentTool ?? '';
+        const target = truncate(agent.currentTarget ?? tool, TARGET_COLUMNS);
+        doing =
+            tool === ''
+                ? 'working'
+                : `${toolGlyph(tool, view.glyphs).glyph} ${target}`;
     }
-    return turn.lastWallMs ?? 0;
-}
-
-function elapsedCell(view: BandView): Cell[] {
-    const text = formatDuration(elapsedMs(view.turn, view.now));
-    return [{ text, priority: PRIORITY.elapsed, role: 'dim' }];
-}
-
-function activityCell(view: BandView): Cell[] {
-    const runningAgents = view.agents.filter(
-        (agent) => agent.endedAt === null,
-    ).length;
-    const activity = primaryActivity(view.step.phase, view.tools.feed, {
-        isTurnRunning: view.turn.isRunning,
-        runningAgents,
-    });
-    const role = ACTIVITY_ROLES[activity.kind];
-    return [{ text: activity.label, priority: PRIORITY.activity, role }];
-}
-
-function agentText(agent: AgentFacts): string {
-    if (agent.currentTool === null) {
-        return agent.name;
-    }
-    const action = [agent.currentTool];
-    if (agent.currentTarget !== null) {
-        action.push(truncate(agent.currentTarget, TARGET_COLUMNS));
-    }
-    return `${agent.name}: ${action.join(' ')}`;
+    return {
+        text: `${glyph} ${agent.name} ${doing}`,
+        priority: PRIORITY.agent,
+        role: agentTypeRole(agent.type),
+    };
 }
 
 function agentCells(view: BandView): Cell[] {
-    const running = view.agents
-        .filter((agent) => agent.endedAt === null)
-        .sort((a, b) => b.startedAt - a.startedAt);
-    const cells: Cell[] = running.slice(0, MAX_AGENT_CELLS).map((agent) => ({
-        text: agentText(agent),
-        priority: PRIORITY.agent,
-        role: agentTypeRole(agent.type),
-    }));
-    const hidden = running.length - cells.length;
+    const since = view.turn.startedAt ?? Number.POSITIVE_INFINITY;
+    const running = view.agents.filter((agent) => agent.endedAt === null);
+    const done = view.agents.filter((agent) => (agent.endedAt ?? -1) >= since);
+    const shown = [
+        ...running.sort((a, b) => b.startedAt - a.startedAt),
+        ...done.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)),
+    ];
+    const cells = shown
+        .slice(0, MAX_AGENT_CELLS)
+        .map((agent) => agentCell(view, agent));
+    const hidden = shown.length - cells.length;
     if (hidden > 0) {
-        cells.push({
-            text: `+${String(hidden)}`,
-            priority: PRIORITY.agent,
-            role: 'dim',
-        });
+        const text = `+${String(hidden)}`;
+        cells.push({ text, priority: PRIORITY.agent, role: 'dim' });
+    }
+    const call = newestRunning(view.tools.feed);
+    if (call !== null) {
+        const elapsed = formatDuration(Math.max(0, view.now - call.at));
+        const text = `main ${RUNNING_MARK} ${elapsed}`;
+        cells.unshift({ text, priority: PRIORITY.agent, role: 'text' });
     }
     return cells;
 }
@@ -179,33 +199,62 @@ export function healthInput(view: BandView): HealthInput {
     };
 }
 
-function gradeCell(view: BandView): Cell[] {
+function healthTail(view: BandView): Cell[][] {
     const health = gradeHealth(healthInput(view), view.config.thresholds);
-    const letter: Cell = {
-        text: health.grade,
-        priority: PRIORITY.grade,
-        role: `grade${health.grade}`,
-    };
-    if (health.reason === '' || health.grade === 'A') {
-        return [letter];
-    }
-    return [
-        letter,
-        { text: health.reason, priority: PRIORITY.reason, role: 'dim' },
+    const priority = PRIORITY.badge;
+    const badge: Cell[] = [
+        { text: 'health [', priority, role: 'dim' },
+        { text: health.grade, priority, role: `grade${health.grade}` },
+        { text: ']', priority, role: 'dim' },
     ];
+    if (health.reason === '' || health.grade === 'A') {
+        return [badge];
+    }
+    const reason: Cell = { text: ` ${health.reason}`, priority, role: 'dim' };
+    return [[...badge, reason], badge];
 }
 
-const CELLS: readonly CellBuilder[] = [
-    turnCell,
-    gradeCell,
-    elapsedCell,
-    activityCell,
-    agentCells,
-];
+function hasActivity(cells: readonly Cell[]): boolean {
+    return cells.some((cell) => cell.priority === PRIORITY.activity);
+}
+
+function fitHead(view: BandView, room: number): Cell[] {
+    let head: Cell[] = [];
+    let target = TARGET_COLUMNS;
+    while (target >= MIN_TARGET) {
+        const lead: Group = {
+            cells: [
+                turnCell(view),
+                elapsedCell(view),
+                activityCell(view, target),
+            ],
+            priority: PRIORITY.turn,
+        };
+        const agents: Group = {
+            cells: agentCells(view),
+            priority: PRIORITY.agent,
+        };
+        head = groupCells(fitRow([lead, agents], room));
+        if (hasActivity(head)) {
+            break;
+        }
+        target -= TARGET_STEP;
+    }
+    return head;
+}
 
 export function bandCells(view: BandView, columns: number): Cell[] {
-    const cells = CELLS.flatMap((builder) => builder(view));
-    return fitSegments(cells, columns, SEPARATOR);
+    const tails = healthTail(view);
+    let row: Cell[] = [];
+    for (const tail of tails) {
+        const width = displayWidth(tail.map((cell) => cell.text).join(''));
+        const head = fitHead(view, columns - width - GROUP_GAP_WIDTH);
+        row = withTail(head, tail, columns);
+        if (hasActivity(head)) {
+            break;
+        }
+    }
+    return row;
 }
 
 export function bandWidth(bodyColumns: number): number {
@@ -247,14 +296,18 @@ export function registerBand(on: On, config: HudConfig): void {
         const { state, ui, clock } = createDeps($);
         const view = await readView(state, clock, config);
         const cells = bandCells(view, bandWidth(e.props.bodyColumns));
-        const spans = cells.map((cell, index) => {
-            const separator = index > 0 ? SEPARATOR : '';
-            return {
-                text: separator + cell.text,
-                color: view.theme.colors[cell.role],
-            };
-        });
         const table = ui.elements(e);
+        const line = table.Box({
+            flexDirection: 'row',
+            children: cells.map((cell) =>
+                table.Text({
+                    children: [cell.text],
+                    color: view.theme.colors[cell.role],
+                    wrap: 'truncate-end',
+                    inverse: cell.role.startsWith('grade'),
+                }),
+            ),
+        });
         const keys = PANE_TABS.map((info) =>
             table.Button({
                 key: info.key,
@@ -268,7 +321,7 @@ export function registerBand(on: On, config: HudConfig): void {
         return table.Box({
             flexDirection: 'row',
             columnGap: COLUMN_GAP,
-            children: [ui.oneLine(e, spans), ...keys],
+            children: [line, ...keys],
         });
     });
 }

@@ -43,10 +43,12 @@ function request(at: number, cacheRead: number): RequestSample {
 }
 
 function gradeCells(view: BandView): Array<{ text: string; role: string }> {
-    return bandCells(view, COLUMNS)
-        .slice(1, 3)
-        .filter((cell) => cell.priority >= 4)
-        .map((cell) => ({ text: cell.text, role: cell.role }));
+    const cells = bandCells(view, COLUMNS);
+    const at = cells.findIndex((cell) => cell.text === 'health [');
+    return cells
+        .slice(at + 1)
+        .filter((cell) => cell.priority >= 5 && cell.text !== ']')
+        .map((cell) => ({ text: cell.text.trim(), role: cell.role }));
 }
 
 describe('band health cell', () => {
@@ -86,9 +88,11 @@ describe('band health cell', () => {
         ]);
     });
 
-    test('the grade sits right after the turn cell', () => {
-        const cells = bandCells(BASE, COLUMNS).map((cell) => cell.text);
-        expect(cells[0]).toBe('turn 2');
-        expect(cells[1]).toBe('A');
+    test('the badge sits at the right edge after the health label', () => {
+        const row = bandCells(BASE, COLUMNS)
+            .map((cell) => cell.text)
+            .join('');
+        expect(row).toStartWith('▸ turn 2 · 0:00');
+        expect(row).toEndWith('health [A]');
     });
 });
