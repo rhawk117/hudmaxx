@@ -30,6 +30,31 @@ function median(sorted: readonly number[]): number | null {
     return middle.reduce((sum, value) => sum + value, 0) / middle.length;
 }
 
+export interface DurationSpan {
+    medianMs: number;
+    maxMs: number;
+}
+
+function finishedDurations(calls: readonly ToolCall[]): number[] {
+    const durations: number[] = [];
+    for (const call of calls) {
+        if (call.status !== 'running' && call.durationMs !== null) {
+            durations.push(call.durationMs);
+        }
+    }
+    return durations.sort((a, b) => a - b);
+}
+
+/** Median and maximum over the finished calls; null when none finished. */
+export function durationSpan(calls: readonly ToolCall[]): DurationSpan | null {
+    const sorted = finishedDurations(calls);
+    const medianMs = median(sorted);
+    if (medianMs === null) {
+        return null;
+    }
+    return { medianMs, maxMs: Math.max(...sorted) };
+}
+
 function groupByTool(calls: readonly ToolCall[]): Map<string, ToolCall[]> {
     const groups = new Map<string, ToolCall[]>();
     for (const call of calls) {

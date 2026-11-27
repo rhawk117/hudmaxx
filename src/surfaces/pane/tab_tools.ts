@@ -1,128 +1,121 @@
 /**
- * Tools tab: a header of per-tool statistics, one cell group per tool, most
- * used first. Groups wrap to more rows and are never cut in half. Pure: the
- * view comes in, rows of cells go out.
+ * Tools tab: one counts row, a cell per tool most used first with its
+ * failed and running calls, a total, and a right-hand tail of timings and
+ * errors. Pure: the view comes in, rows of cells go out.
  */
 import { toolGlyph } from '../../palette/glyphs';
-import { formatDuration, formatPercent } from '../../render/format';
-import { fitSegments } from '../../render/layout';
+import { formatDuration } from '../../render/format';
+import { fitRow, groupCells, withTail } from '../../render/groups';
+import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
-import { displayWidth, truncate } from '../../render/width';
-import { toolStats, toolTotals } from '../../signals/tool_stats';
-import type { ToolStats } from '../../signals/tool_stats';
+import { displayWidth } from '../../render/width';
+import { durationSpan, toolStats, toolTotals } from '../../signals/tool_stats';
+import type { ToolCall } from '../../adapter/state';
 
 import type { PaneView, TabBuilder } from './index';
 import { feedRows } from './tools_feed';
 
-const CELL_GAP = ' ';
-const GROUP_GAP = '  ';
-const NO_DURATION = '-';
-const TAB_LABEL = 'tools';
+const FAILED_MARK = '✕';
+const EMPTY_LABEL = 'tools';
+const TAIL_GAP = '  ';
+const TAIL_SPACE = 2;
+const TOTAL_PRIORITY = 1;
+const FIRST_TOOL_PRIORITY = 2;
 
-const NAME_PRIORITY = 5;
-const COUNT_PRIORITY = 4;
-const ERROR_PRIORITY = 3;
-const MEDIAN_PRIORITY = 2;
-const MAX_PRIORITY = 1;
-
-function duration(label: string, ms: number | null): string {
-    return `${label} ${ms === null ? NO_DURATION : formatDuration(ms)}`;
-}
-
-function groupCells(stats: ToolStats, view: PaneView, columns: number): Cell[] {
-    const glyph = toolGlyph(stats.tool, view.glyphs);
-    const name = truncate(`${glyph.glyph} ${stats.tool}`, columns);
-    const cells: Cell[] = [
-        { text: name, priority: NAME_PRIORITY, role: glyph.role },
-        { text: String(stats.count), priority: COUNT_PRIORITY, role: 'text' },
-        {
-            text: duration('med', stats.medianMs),
-            priority: MEDIAN_PRIORITY,
-            role: 'dim',
-        },
-        {
-            text: duration('max', stats.maxMs),
-            priority: MAX_PRIORITY,
-            role: 'dim',
-        },
-        {
-            text: `err ${formatPercent(stats.errorPercent)}`,
-            priority: ERROR_PRIORITY,
-            role: stats.errorPercent > 0 ? 'bad' : 'dim',
-        },
-    ];
-    return fitSegments(cells, columns, CELL_GAP);
-}
-
-function withGaps(cells: readonly Cell[]): Cell[] {
-    return cells.flatMap((cell, index) => {
-        if (index === 0) {
-            return [cell];
-        }
-        return [{ text: CELL_GAP, priority: 0, role: 'dim' as const }, cell];
-    });
-}
-
-function cellsWidth(cells: readonly Cell[]): number {
-    return displayWidth(cells.map((cell) => cell.text).join(''));
-}
-
-function packGroups(groups: readonly Cell[][], columns: number): Cell[][] {
-    const gap: Cell = { text: GROUP_GAP, priority: 0, role: 'dim' };
-    const rows: Cell[][] = [];
-    let row: Cell[] = [];
-    for (const group of groups) {
-        const cells = withGaps(group);
-        const fits =
-            cellsWidth(row) + displayWidth(GROUP_GAP) + cellsWidth(cells) <=
-            columns;
-        if (row.length === 0) {
-            row = cells;
-        } else if (fits) {
-            row = [...row, gap, ...cells];
-        } else {
-            rows.push(row);
-            row = cells;
-        }
+function plural(count: number, word: string): string {
+    if (count === 1) {
+        return `1 ${word}`;
     }
-    if (row.length > 0) {
-        rows.push(row);
-    }
-    return rows;
+    return `${String(count)} ${word}s`;
 }
 
-function totalsRow(view: PaneView): Cell[] {
-    const totals = toolTotals(view.tools.feed);
-    const parts: Cell[] = [
-        { text: TAB_LABEL, priority: NAME_PRIORITY, role: 'accent' },
-        {
-            text: `${String(totals.total)} calls`,
-            priority: COUNT_PRIORITY,
-            role: 'text',
-        },
-    ];
+function callState(calls: readonly ToolCall[]): string {
+    const totals = toolTotals(calls);
+    const parts: string[] = [];
     if (totals.failed > 0) {
-        parts.push({
-            text: `${String(totals.failed)} failed`,
-            priority: ERROR_PRIORITY,
-            role: 'bad',
-        });
+        parts.push(`${String(totals.failed)} ${FAILED_MARK}`);
     }
     if (totals.running > 0) {
-        parts.push({
-            text: `${String(totals.running)} running`,
-            priority: MEDIAN_PRIORITY,
-            role: 'info',
-        });
+        parts.push(`${String(totals.running)} running`);
     }
-    return withGaps(parts);
+    if (parts.length === 0) {
+        return '';
+    }
+    return ` (${parts.join(', ')})`;
+}
+
+function firstSeen(feed: readonly ToolCall[], tool: string): number {
+    return feed.findIndex((call) => call.tool === tool);
+}
+
+function toolGroups(view: PaneView): Group[] {
+    const feed = view.tools.feed;
+    const stats = toolStats(feed);
+    const groups = stats.map((entry, index) => {
+        const glyph = toolGlyph(entry.tool, view.glyphs);
+        const own = feed.filter((call) => call.tool === entry.tool);
+        const text = `${glyph.glyph} ${entry.tool} ${String(entry.count)}`;
+        const cell: Cell = {
+            text: text + callState(own),
+            priority: stats.length - index + FIRST_TOOL_PRIORITY,
+            role: glyph.role,
+        };
+        return {
+            tool: entry.tool,
+            group: { cells: [cell], priority: cell.priority },
+        };
+    });
+    groups.sort((a, b) => firstSeen(feed, a.tool) - firstSeen(feed, b.tool));
+    return groups.map((entry) => entry.group);
+}
+
+function tailCell(text: string, role: Cell['role']): Cell {
+    return { text, priority: 0, role };
+}
+
+function tailCells(view: PaneView): Cell[] {
+    const feed = view.tools.feed;
+    const totals = toolTotals(feed);
+    const errors = tailCell(
+        `errors ${String(totals.failed)}/${String(totals.total)}`,
+        totals.failed > 0 ? 'bad' : 'dim',
+    );
+    const span = durationSpan(feed);
+    if (span === null) {
+        return [errors];
+    }
+    return [
+        tailCell(`p50 ${formatDuration(span.medianMs)}`, 'dim'),
+        tailCell(TAIL_GAP, 'dim'),
+        tailCell(`max ${formatDuration(span.maxMs)}`, 'dim'),
+        tailCell(TAIL_GAP, 'dim'),
+        errors,
+    ];
+}
+
+function countsRow(view: PaneView, columns: number): Cell[] {
+    const total: Group = {
+        cells: [
+            {
+                text: plural(view.tools.feed.length, 'call'),
+                priority: TOTAL_PRIORITY,
+                role: 'dim',
+            },
+        ],
+        priority: TOTAL_PRIORITY,
+    };
+    const tail = tailCells(view);
+    const tailWidth = displayWidth(tail.map((cell) => cell.text).join(''));
+    const room = columns - tailWidth - TAIL_SPACE;
+    const fitted = fitRow([...toolGroups(view), total], room);
+    return withTail(groupCells(fitted), tail, columns);
 }
 
 export function toolsHeader(view: PaneView, columns: number): Cell[][] {
-    const groups = toolStats(view.tools.feed).map((stats) =>
-        groupCells(stats, view, columns),
-    );
-    return [totalsRow(view), ...packGroups(groups, columns)];
+    if (view.tools.feed.length === 0) {
+        return [[{ text: EMPTY_LABEL, priority: 0, role: 'accent' }]];
+    }
+    return [countsRow(view, columns)];
 }
 
 export const toolsTab: TabBuilder = (view, columns, rows) => {

@@ -12,8 +12,6 @@ import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { PaneView } from '../src/surfaces/pane';
 import { toolsHeader, toolsTab } from '../src/surfaces/pane/tab_tools';
 
-const WIDTHS = [71, 156];
-
 function call(
     tool: string,
     status: ToolCall['status'],
@@ -55,52 +53,50 @@ function lines(view: PaneView, columns: number): string[] {
 }
 
 const FEED = [
-    call('Bash', 'ok', 100),
-    call('Bash', 'failed', 300),
-    call('Bash', 'ok', 200),
-    call('Bash', 'ok', 400),
+    call('Grep', 'ok', 9),
+    call('Grep', 'ok', 20),
     call('Read', 'ok', 10),
-    call('Edit', 'running', null),
-    call('mcp__server__lookup', 'ok', 1500),
+    call('Read', 'ok', 12),
+    call('Read', 'ok', 14),
+    call('Bash', 'failed', 2100),
+    call('Bash', 'running', null),
 ];
 
 describe('toolsHeader', () => {
-    test('shows count, median, max and error rate, most used first', () => {
-        const text = lines(viewWith(FEED), 156).join('\n');
-        expect(text).toContain('Bash 4 med 250ms max 400ms err 25%');
-        expect(text.indexOf('Bash')).toBeLessThan(text.indexOf('Read'));
-    });
-
-    test('a tool with no finished call shows dashes', () => {
-        const text = lines(viewWith(FEED), 156).join('\n');
-        expect(text).toContain('Edit 1 med - max - err 0%');
-    });
-
-    test('no calls leaves the label row and no tool groups', () => {
-        const rows = toolsHeader(viewWith([]), 71);
+    test('one counts row with state, total and the timing tail', () => {
+        const rows = lines(viewWith(FEED), 156);
         expect(rows).toHaveLength(1);
-        expect(rows[0]?.[0]?.text).toBe('tools');
-        expect(lines(viewWith([]), 71).join('')).not.toMatch(
-            /null|NaN|undefined/u,
+        expect(rows[0]).toContain(
+            '◎ Grep 2   ▤ Read 3   ▶ Bash 2 (1 ✕, 1 running)',
         );
+        expect(rows[0]).toContain('7 calls');
+        expect(rows[0]).toMatch(/p50 \d+ms {2}max 2\.1s {2}errors 1\/7$/u);
     });
 
-    test('each row fits the width and no group is cut', () => {
-        for (const columns of WIDTHS) {
-            const rows = lines(viewWith(FEED), columns);
-            for (const row of rows) {
-                expect(displayWidth(row)).toBeLessThanOrEqual(columns);
-            }
-            const text = rows.join('\n');
-            expect(text).toContain('err 25%');
-            expect(text.match(/err /gu)).toHaveLength(4);
+    test('the tail ends at the last column', () => {
+        for (const columns of [80, 110, 144, 200]) {
+            const row = lines(viewWith(FEED), columns)[0] ?? '';
+            expect(displayWidth(row)).toBe(columns);
         }
     });
 
-    test('a narrow width wraps to more rows than a wide one', () => {
-        const narrow = toolsHeader(viewWith(FEED), 71).length;
-        const wide = toolsHeader(viewWith(FEED), 156).length;
-        expect(narrow).toBeGreaterThan(wide);
+    test('p50 and max skip running calls; none finished shows errors only', () => {
+        const row = lines(viewWith([call('Bash', 'running', null)]), 100)[0];
+        expect(row).toContain('errors 0/1');
+        expect(row).not.toContain('p50');
+        expect(row).toContain('1 call');
+        expect(row).not.toContain('1 calls');
+    });
+
+    test('a narrow width drops cells and keeps the tail', () => {
+        const row = lines(viewWith(FEED), 50)[0] ?? '';
+        expect(displayWidth(row)).toBeLessThanOrEqual(50);
+        expect(row).toContain('errors 1/7');
+        expect(row).toContain('Read');
+    });
+
+    test('no calls leaves only the label', () => {
+        expect(lines(viewWith([]), 71)).toEqual(['tools']);
     });
 });
 
