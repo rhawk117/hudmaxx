@@ -9,6 +9,7 @@ import type { PluginState, StateDollar, Usage } from 'claude-code';
 export type {
     AgentFacts,
     GitState,
+    AutoCompact,
     MeasureState,
     PaneState,
     PendingPermission,
@@ -85,6 +86,7 @@ export const defaults: HudmaxxState = {
         limits: [],
         costUsd: null,
         baselineCostUsd: null,
+        autoCompact: null,
         linesAdded: null,
         linesRemoved: null,
         samples: { context: [], cost: [], fiveHour: [], sevenDay: [] },

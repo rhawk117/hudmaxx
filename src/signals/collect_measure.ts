@@ -5,6 +5,8 @@
  */
 import type {
     Args,
+    AutoCompact,
+    SessionUsage,
     EngineInterface,
     SessionContextUsage,
     SessionCost,
@@ -74,6 +76,21 @@ function applyReading(current: Measure, reading: Reading): Measure {
     };
 }
 
+function readAutoCompact(
+    current: Measure,
+    reading: SessionUsage,
+): AutoCompact | null {
+    const held = (current as Partial<Measure>).autoCompact ?? null;
+    const breakdown = reading.context.breakdown;
+    if (breakdown === undefined) {
+        return held;
+    }
+    return {
+        isEnabled: breakdown.isAutoCompactEnabled,
+        thresholdTokens: breakdown.autoCompactThreshold ?? null,
+    };
+}
+
 function appendSample(history: number[], value: number | null): number[] {
     if (value === null) {
         return history;
@@ -128,7 +145,10 @@ export async function sampleUsage(
         const { state, session } = createDeps($);
         const reading = await session.usage();
         await state.measure.update((current) =>
-            appendSamples(applyReading(current, reading)),
+            appendSamples({
+                ...applyReading(current, reading),
+                autoCompact: readAutoCompact(current, reading),
+            }),
         );
     } catch {
         // NOTE:: a collector that throws must never break a turn.

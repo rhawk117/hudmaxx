@@ -3,7 +3,7 @@
  * completed turn appends one bounded sample per history. The kit answers
  * $.state only inside hooks, so writes are captured through a stub.
  */
-import type { MeasureState, On } from 'claude-code';
+import type { MeasureState, On, SessionContextBreakdown } from 'claude-code';
 
 import { contextTrend } from '../src/signals/context';
 import { describe, expect, mock, test } from 'claude-code/testing';
@@ -140,6 +140,46 @@ describe('collectMeasure', () => {
             fiveHour: [],
             sevenDay: [40],
         });
+    });
+
+    test('a turn complete holds the auto-compact threshold, off holds no count', async ($, on) => {
+        const seen = stubMeasure(on);
+        const breakdowns: (Partial<SessionContextBreakdown> | undefined)[] = [
+            { isAutoCompactEnabled: true, autoCompactThreshold: 160000 },
+            undefined,
+            { isAutoCompactEnabled: false },
+        ];
+        let call = 0;
+        on('session.usage', () => ({
+            value: {
+                startedAt: 0,
+                context: {
+                    tokens: 1,
+                    window: 100,
+                    percent: 1,
+                    breakdown: breakdowns[call] as
+                        SessionContextBreakdown | undefined,
+                },
+                rateLimits: [],
+            },
+        }));
+        const turn = {
+            answer: '',
+            durationMs: 1,
+            isAborted: false,
+            turnId: 't1',
+            reason: 'answer' as const,
+        };
+        const seenValues: unknown[] = [];
+        for (call = 0; call < breakdowns.length; call += 1) {
+            await $.turn.complete(turn);
+            seenValues.push(seen.written()?.autoCompact);
+        }
+        expect(seenValues).toEqual([
+            { isEnabled: true, thresholdTokens: 160000 },
+            { isEnabled: true, thresholdTokens: 160000 },
+            { isEnabled: false, thresholdTokens: null },
+        ]);
     });
 
     test('three turns growing 3000 tokens give a 3000 trend, subagents add none', async ($, on) => {

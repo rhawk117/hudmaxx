@@ -104,6 +104,11 @@ declare module 'claude-code' {
         requests: RequestSample[];
     }
 
+    interface AutoCompact {
+        isEnabled: boolean;
+        thresholdTokens: number | null;
+    }
+
     interface MeasureState {
         contextTokens: number | null;
         contextWindow: number | null;
@@ -111,6 +116,7 @@ declare module 'claude-code' {
         limits: RateLimit[];
         costUsd: number | null;
         baselineCostUsd: number | null;
+        autoCompact: AutoCompact | null;
         linesAdded: number | null;
         linesRemoved: number | null;
         samples: {

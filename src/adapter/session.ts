@@ -18,7 +18,7 @@ export interface Session {
 
 export function createSession($: Pick<EngineInterface, 'session'>): Session {
     function usage(args?: SessionUsageArgs): Promise<SessionUsage> {
-        return $.session.usage(args);
+        return $.session.usage({ breakdown: 'summary', ...args });
     }
 
     function version(): Promise<SessionVersion> {
