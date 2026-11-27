@@ -15,14 +15,13 @@ import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { renderMermaid } from '../render/mermaid';
 import type { HudConfig } from '../signals/config';
-import { fingerprint } from '../signals/fingerprint';
+import { MERMAID_LANGUAGE, mermaidKey } from '../signals/fingerprint';
 
 export const MAX_SOURCE_CHARS = 20000;
 
 const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
 const DIFF_LANGUAGES = new Set(['diff', 'patch']);
-const MERMAID_LANGUAGE = 'mermaid';
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu;
 
 interface CodeDeps {
@@ -65,10 +64,6 @@ function splitLanguage(info: string): { language: string; label: string } {
         return { language: info, label: info };
     }
     return { language: info.slice(0, at), label: info.slice(at + 1) };
-}
-
-export function mermaidKey(source: string): string {
-    return fingerprint(MERMAID_LANGUAGE, source);
 }
 
 function isMermaid(language: string): boolean {

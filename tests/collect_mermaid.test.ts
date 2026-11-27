@@ -11,7 +11,7 @@ import {
     MERMAID_CACHE_LIMIT,
     mermaidBlocks,
 } from '../src/signals/collect_mermaid';
-import { mermaidKey } from '../src/surfaces/code_block';
+import { mermaidKey } from '../src/signals/fingerprint';
 
 const BAD = 'not a diagram';
 const GOOD = 'graph TD\n  A --> B';

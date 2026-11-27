@@ -17,6 +17,8 @@ const HEX_RADIX = 16;
 const HEX_WIDTH = 8;
 const PREFIX = 'f';
 
+export const MERMAID_LANGUAGE = 'mermaid';
+
 function stableStringify(value: unknown): string {
     if (Array.isArray(value)) {
         return `[${value.map((item) => stableStringify(item)).join(',')}]`;
@@ -60,6 +62,10 @@ function withoutBashDescription(tool: string, input: unknown): unknown {
 export function fingerprint(tool: string, input: unknown): string {
     const effective = withoutBashDescription(tool, input);
     return fnv1a(`${tool}\n${stableStringify(effective)}`);
+}
+
+export function mermaidKey(source: string): string {
+    return fingerprint(MERMAID_LANGUAGE, source);
 }
 
 export function countFingerprint(

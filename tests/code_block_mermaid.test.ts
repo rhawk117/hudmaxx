@@ -6,7 +6,7 @@ import { describe, expect, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 import type { On } from 'claude-code';
 
-import { mermaidKey } from '../src/surfaces/code_block';
+import { mermaidKey } from '../src/signals/fingerprint';
 
 const GOOD = 'graph TD\nA --> B';
 const BAD = 'this is not mermaid at all';

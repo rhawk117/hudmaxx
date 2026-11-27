@@ -10,14 +10,13 @@ import type { Processes } from '../adapter/process';
 import { createState } from '../adapter/state';
 import type { HudState as State } from '../adapter/state';
 import { renderMermaid } from '../render/mermaid';
-import { mermaidKey } from '../surfaces/code_block';
+import { MERMAID_LANGUAGE, mermaidKey } from './fingerprint';
 
 export const MERMAID_CACHE_LIMIT = 20;
 
 const MMDFLUX_COMMAND = 'mmdflux';
 const MMDFLUX_TIMEOUT_MS = 5000;
 const FENCE = '```';
-const LANGUAGE = 'mermaid';
 
 export interface MermaidDeps {
     state: State;
@@ -36,7 +35,9 @@ function opensMermaid(line: string): boolean {
     if (!trimmed.startsWith(FENCE)) {
         return false;
     }
-    return trimmed.slice(FENCE.length).trim().toLowerCase() === LANGUAGE;
+    return (
+        trimmed.slice(FENCE.length).trim().toLowerCase() === MERMAID_LANGUAGE
+    );
 }
 
 export function mermaidBlocks(text: string): string[] {
