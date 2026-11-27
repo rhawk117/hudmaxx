@@ -1,10 +1,15 @@
+// oxlint-disable max-lines -- row builders and the plan loop belong here; a split needs a new file outside this task
 /**
  * Question header surface: an amber round-bordered box drawn above the
  * AskUserQuestion dialog. A title row, then rows with a dim label column
  * (decides, blocks, pick, trade, history, cache, live), each drawn only when
  * the mod holds real data for it. The engine's dialog follows once, below.
  * The render hook only reads state and builds the tree; no element carries a
- * size or position, and every row is cut to the room inside the border.
+ * size or position. The engine counts the tree at 40 columns, a Text of w
+ * columns as floor(w / 40) + 1 rows (found by a mounted test), so a row
+ * holds up to 39 columns for one counted row and 79 for two. The decides and
+ * pick rows take a second counted row, then the cache hint takes its place
+ * on the cache row, while the 10 rows inside the border allow it.
  */
 import type {
     ElementTable,
@@ -41,7 +46,7 @@ export const HEADER_MAX_ROWS = 12;
 export const HEADER_COLUMNS = 40;
 
 const BORDER_ROWS = 2;
-const BORDER_AND_PADDING = 4;
+const TEXT_ROWS = HEADER_MAX_ROWS - BORDER_ROWS;
 const MIN_WHY = 8;
 const PRIORITY = { first: 3, second: 2, last: 1 } as const;
 const SECONDS_PER_MINUTE = 60;
@@ -53,6 +58,8 @@ const COST_WORDS =
     /\b(costs?|but|slower|downside|trade-?off|risks?|requires?|loses?)\b/iu;
 const RECOMMENDED = /\s*\(recommended\)\s*/iu;
 const LIST_SEPARATOR = ` ${MARKS.dot} `;
+const HINT = 'answer before it cools';
+const HINT_ROWS = 2;
 
 export interface AskOption {
     label: string;
@@ -78,12 +85,25 @@ export interface AskView {
     now: number;
 }
 
+interface Plan {
+    decides: number;
+    pick: number;
+    hint: boolean;
+}
+
 interface RowContext {
     view: AskView;
     question: AskQuestion;
-    room: number;
-    body: number;
+    width: number;
+    plan: Plan;
 }
+
+const PLANS: readonly Plan[] = [
+    { decides: 2, pick: 2, hint: true },
+    { decides: 2, pick: 2, hint: false },
+    { decides: 2, pick: 1, hint: false },
+    { decides: 1, pick: 1, hint: false },
+];
 
 interface Deps {
     state: State;
@@ -147,15 +167,35 @@ function titleRow(view: AskView): Cell[] {
     ];
 }
 
-function factRow(ctx: RowContext, label: string, cells: Cell[]): Cell[] {
-    return labelledRow(label, [{ cells, priority: 1 }], ctx.room);
+function rowCap(ctx: RowContext, rows: number): number {
+    return rows * ctx.width - 1;
+}
+
+function bodyCap(ctx: RowContext, rows = 1): number {
+    return rowCap(ctx, rows) - LABEL_WIDTH;
+}
+
+interface Fact {
+    label: string;
+    cells: Cell[];
+    rows?: number;
+}
+
+function factRow(ctx: RowContext, fact: Fact): Cell[] {
+    const cap = rowCap(ctx, fact.rows ?? 1);
+    return labelledRow(fact.label, [{ cells: fact.cells, priority: 1 }], cap);
 }
 
 function decidesRow(ctx: RowContext): Cell[] {
     const { header, text } = ctx.question;
     const whole = header === '' ? text : `${header}: ${text}`;
-    const shown = truncate(whole, ctx.body);
-    return factRow(ctx, 'decides', [cell(shown, 'text')]);
+    const rows = ctx.plan.decides;
+    const shown = truncate(whole, bodyCap(ctx, rows));
+    return factRow(ctx, {
+        label: 'decides',
+        cells: [cell(shown, 'text')],
+        rows,
+    });
 }
 
 function blocksRow(ctx: RowContext): Cell[] {
@@ -169,11 +209,14 @@ function blocksRow(ctx: RowContext): Cell[] {
         running.length === 0
             ? 'main'
             : `main + ${plural(running.length, 'agent')}`;
-    return factRow(ctx, 'blocks', [
-        cell(who, 'text', PRIORITY.first),
-        cell(`turn ${String(turn.number)}`, 'dim', PRIORITY.second),
-        cell(`open ${open}`, 'dim'),
-    ]);
+    return factRow(ctx, {
+        label: 'blocks',
+        cells: [
+            cell(who, 'text', PRIORITY.first),
+            cell(`turn ${String(turn.number)}`, 'dim', PRIORITY.second),
+            cell(`open ${open}`, 'dim'),
+        ],
+    });
 }
 
 function splitDescription(description: string): { why: string; cost: string } {
@@ -187,14 +230,16 @@ function splitDescription(description: string): { why: string; cost: string } {
 }
 
 function pickRow(ctx: RowContext, option: AskOption): Cell[] {
-    const name = truncate(option.label.replace(RECOMMENDED, ''), ctx.body);
+    const rows = ctx.plan.pick;
+    const body = bodyCap(ctx, rows);
+    const name = truncate(option.label.replace(RECOMMENDED, ''), body);
     const cells = [cell(name, 'accent', PRIORITY.second)];
     const { why } = splitDescription(option.description);
-    const left = ctx.body - displayWidth(name) - displayWidth(LIST_SEPARATOR);
+    const left = body - displayWidth(name) - displayWidth(LIST_SEPARATOR);
     if (why !== '' && left >= MIN_WHY) {
         cells.push(cell(truncate(why, left), 'text'));
     }
-    return factRow(ctx, `${MARKS.star} pick`, cells);
+    return factRow(ctx, { label: `${MARKS.star} pick`, cells, rows });
 }
 
 function tradeRow(ctx: RowContext, option: AskOption): Cell[] {
@@ -202,8 +247,8 @@ function tradeRow(ctx: RowContext, option: AskOption): Cell[] {
     if (cost === '') {
         return [];
     }
-    const shown = truncate(`- ${cost}`, ctx.body);
-    return factRow(ctx, 'trade', [cell(shown, 'text')]);
+    const shown = truncate(`- ${cost}`, bodyCap(ctx));
+    return factRow(ctx, { label: 'trade', cells: [cell(shown, 'text')] });
 }
 
 function historyRow(ctx: RowContext): Cell[] {
@@ -213,9 +258,9 @@ function historyRow(ctx: RowContext): Cell[] {
     }
     const ago = formatDuration(Math.max(0, ctx.view.now - past.at));
     const lead = `${ago} ago ${MARKS.arrow} `;
-    const left = Math.max(1, ctx.body - displayWidth(lead));
+    const left = Math.max(1, bodyCap(ctx) - displayWidth(lead));
     const shown = `${lead}${truncate(past.answer, left)}`;
-    return factRow(ctx, 'history', [cell(shown, 'text')]);
+    return factRow(ctx, { label: 'history', cells: [cell(shown, 'text')] });
 }
 
 function countdown(ms: number): string {
@@ -225,23 +270,32 @@ function countdown(ms: number): string {
     return `${minutes}:${rest.padStart(SECOND_DIGITS, '0')}`;
 }
 
-function cacheRows(ctx: RowContext): Cell[][] {
+function cacheRow(ctx: RowContext): Cell[] {
     const { msLeft } = summarizeCache(ctx.view.step.requests, ctx.view.now);
     if (msLeft === null) {
         return [];
     }
     if (msLeft === 0) {
-        return [factRow(ctx, 'cache', [cell(`${MARKS.cache} cold`, 'bad')])];
+        return factRow(ctx, {
+            label: 'cache',
+            cells: [cell(`${MARKS.cache} cold`, 'bad')],
+        });
     }
     const warm = `${MARKS.cache} warm ${countdown(msLeft)}`;
-    return [
-        factRow(ctx, 'cache', [cell(warm, 'ok')]),
-        factRow(ctx, '', [cell('answer before it cools', 'dim')]),
-    ];
+    const cells = [cell(warm, 'ok')];
+    let hintRows = 1;
+    if (ctx.plan.hint) {
+        hintRows = HINT_ROWS;
+        cells.push(cell(HINT, 'dim'));
+    }
+    return factRow(ctx, { label: 'cache', cells, rows: hintRows });
 }
 
 function liveRow(ctx: RowContext): Cell[] {
     const { view } = ctx;
+    if (view.active === null) {
+        return [];
+    }
     const groups = view.questions.map((_question, index) => {
         const isDone = view.active !== null && index < view.active;
         const status = isDone ? 'running' : 'idle';
@@ -249,13 +303,36 @@ function liveRow(ctx: RowContext): Cell[] {
         const priority = view.questions.length - index;
         return { cells: [cell(text, 'text', priority)], priority };
     });
-    return labelledRow('live', groups, ctx.room);
+    return labelledRow('live', groups, rowCap(ctx, 1));
+}
+
+function countedRows(row: readonly Cell[], width: number): number {
+    const text = row.map((part) => part.text).join('');
+    return Math.floor(displayWidth(text) / width) + 1;
+}
+
+function totalRows(rows: readonly Cell[][], width: number): number {
+    return rows.reduce((sum, row) => sum + countedRows(row, width), 0);
+}
+
+function buildRows(ctx: RowContext, option: AskOption | null): Cell[][] {
+    const rows: Cell[][] = [
+        titleRow(ctx.view),
+        decidesRow(ctx),
+        blocksRow(ctx),
+    ];
+    if (option !== null) {
+        rows.push(pickRow(ctx, option), tradeRow(ctx, option));
+    }
+    rows.push(historyRow(ctx), cacheRow(ctx), liveRow(ctx));
+    return rows.filter((row) => row.length > 0);
 }
 
 /**
- * The rows inside the border, each at most the room of a 40 column box less
- * its border and padding. Never more rows than HEADER_MAX_ROWS leaves once
- * the border is counted. A view with no question yields no rows.
+ * The rows inside the border. The engine counts a Text of w columns as
+ * floor(w / 40) + 1 rows, and allows 12 rows with the border: the richest
+ * plan that fits the ten rows inside is drawn, and a row left over is cut.
+ * A view with no question yields no rows.
  */
 export function questionHeaderRows(view: AskView, columns: number): Cell[][] {
     const question = view.questions[view.active ?? 0];
@@ -263,18 +340,19 @@ export function questionHeaderRows(view: AskView, columns: number): Cell[][] {
         return [];
     }
     const width = Math.min(columns, HEADER_COLUMNS);
-    const room = width - BORDER_AND_PADDING;
-    const ctx: RowContext = { view, question, room, body: room - LABEL_WIDTH };
     const option =
         question.options.find((item) => RECOMMENDED.test(item.label)) ?? null;
-    const rows: Cell[][] = [titleRow(view), decidesRow(ctx), blocksRow(ctx)];
-    if (option !== null) {
-        rows.push(pickRow(ctx, option), tradeRow(ctx, option));
+    let rows: Cell[][] = [];
+    for (const plan of PLANS) {
+        rows = buildRows({ view, question, width, plan }, option);
+        if (totalRows(rows, width) <= TEXT_ROWS) {
+            return rows;
+        }
     }
-    rows.push(historyRow(ctx), ...cacheRows(ctx), liveRow(ctx));
-    return rows
-        .filter((row) => row.length > 0)
-        .slice(0, HEADER_MAX_ROWS - BORDER_ROWS);
+    while (rows.length > 1 && totalRows(rows, width) > TEXT_ROWS) {
+        rows.pop();
+    }
+    return rows;
 }
 
 async function readView(

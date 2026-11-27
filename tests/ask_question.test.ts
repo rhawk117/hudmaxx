@@ -1,7 +1,10 @@
 /**
- * Question header: rows are built by hand at 40 columns (at most 12 with the
- * border, each at most 36 wide, rows left out without data), then the
- * site is mounted through the kit and the engine node is asserted once, last.
+ * Question header: rows are built by hand against the engine's budget (12 rows
+ * with the border, counted at 40 columns as floor(width / 40) + 1 per Text,
+ * rows left out without data), then the site is mounted through the kit and
+ * the engine node is asserted once, last. A mounted probe found that count:
+ * with eight short rows in a bordered box, a Text of 79 columns passed and one
+ * of 80 was refused as "more than 12 rows around the dialog".
  */
 import { describe, expect, test } from 'claude-code/testing';
 import type { FoundElement } from 'claude-code/testing';
@@ -21,7 +24,11 @@ import type { AskView } from '../src/surfaces/ask_question';
 
 const NOW = 100_000;
 const BORDER_ROWS = 2;
-const INNER = HEADER_COLUMNS - 4;
+const TEXT_ROWS = HEADER_MAX_ROWS - BORDER_ROWS;
+const LONG_TEXT =
+    'Which of the many storage engines should the shared cache layer use for every session this project starts in the future?';
+const LONG_DESCRIPTION =
+    'Shared across sessions and very fast for reads in every region we run. But it costs an extra managed service to run and to patch every month.';
 
 const RAW = [
     {
@@ -92,13 +99,29 @@ function lines(view: AskView, columns = HEADER_COLUMNS): string[] {
     );
 }
 
+function counted(rows: string[]): number {
+    return rows.reduce(
+        (sum, row) => sum + Math.floor(displayWidth(row) / HEADER_COLUMNS) + 1,
+        0,
+    );
+}
+
+function rawQuestion(text: string, description: string): unknown {
+    return {
+        header: 'Storage',
+        question: text,
+        multiSelect: false,
+        options: [
+            { label: 'Redis (Recommended)', description },
+            { label: 'Memory', description: 'Simple.' },
+        ],
+    };
+}
+
 describe('questionHeaderRows', () => {
-    test('draws every row from real data within 12 rows and 36 columns', () => {
+    test('draws every row with data within the counted budget', () => {
         const rows = lines(VIEW);
-        expect(rows.length + BORDER_ROWS).toBeLessThanOrEqual(HEADER_MAX_ROWS);
-        for (const row of rows) {
-            expect(displayWidth(row)).toBeLessThanOrEqual(INNER);
-        }
+        expect(counted(rows)).toBeLessThanOrEqual(TEXT_ROWS);
         expect(rows[0]).toBe('◆ decision 3 · 2 questions');
         for (const label of [
             'decides',
@@ -107,14 +130,49 @@ describe('questionHeaderRows', () => {
             'trade',
             'history',
             'cache',
-            'live',
         ]) {
             expect(rows.some((row) => row.startsWith(label))).toBe(true);
         }
-        expect(rows.some((row) => row.includes('◇ warm 1:00'))).toBe(false);
-        expect(rows.some((row) => row.includes('answer before it cools'))).toBe(
-            true,
-        );
+        expect(rows.some((row) => row.startsWith('live'))).toBe(false);
+    });
+
+    test('puts the cache hint on the cache row, never on its own', () => {
+        const rows = lines(VIEW);
+        const cache = rows.find((row) => row.startsWith('cache')) ?? '';
+        expect(cache).toMatch(/◇ warm \d+:\d\d · answer before it cools$/u);
+        expect(
+            rows.filter((row) => row.includes('answer before')),
+        ).toHaveLength(1);
+    });
+
+    test('drops the hint and keeps the countdown when the rows run out', () => {
+        const crowded = lines({
+            ...VIEW,
+            active: 0,
+            asked: {
+                count: 2,
+                recent: [
+                    {
+                        key: 'k2',
+                        at: NOW - 3_600_000,
+                        question: LONG_TEXT,
+                        options: ['Redis', 'Memory'],
+                        answer: 'Redis',
+                    },
+                ],
+            },
+            questions: parseQuestions([
+                rawQuestion(LONG_TEXT, LONG_DESCRIPTION),
+                RAW[1],
+                RAW[1],
+                RAW[1],
+            ]),
+        });
+        expect(counted(crowded)).toBeLessThanOrEqual(TEXT_ROWS);
+        const cache = crowded.find((row) => row.startsWith('cache')) ?? '';
+        expect(cache).toMatch(/◇ warm \d+:\d\d$/u);
+        expect(crowded.join('')).not.toContain('answer before');
+        expect(crowded.some((row) => row.startsWith('live'))).toBe(true);
     });
 
     test('names the active question and counts a past answer', () => {
@@ -122,6 +180,39 @@ describe('questionHeaderRows', () => {
         expect(rows[0]).toBe('◆ decision 3 · question 2 of 2');
         expect(rows.find((row) => row.startsWith('live'))).toContain('Q1 ●');
         expect(rows.find((row) => row.startsWith('live'))).toContain('Q2 ○');
+    });
+
+    test('titles one question as 1 question', () => {
+        const one = lines({ ...VIEW, questions: parseQuestions([RAW[1]]) });
+        expect(one[0]).toBe('◆ decision 3 · 1 question');
+    });
+
+    test('a long question runs to two counted rows, uncut at 36', () => {
+        const long: AskView = {
+            ...VIEW,
+            questions: parseQuestions([
+                rawQuestion(LONG_TEXT.slice(0, 60), LONG_DESCRIPTION),
+            ]),
+        };
+        const rows = lines(long, 144);
+        const decides = rows.find((row) => row.startsWith('decides')) ?? '';
+        expect(decides).toContain(`Storage: ${LONG_TEXT.slice(0, 60)}`);
+        expect(displayWidth(decides)).toBeGreaterThan(HEADER_COLUMNS - 4);
+        expect(displayWidth(decides)).toBeLessThan(2 * HEADER_COLUMNS);
+        expect(counted(rows)).toBeLessThanOrEqual(TEXT_ROWS);
+    });
+
+    test('a very long question is cut to two counted rows', () => {
+        const rows = lines({
+            ...VIEW,
+            questions: parseQuestions([
+                rawQuestion(LONG_TEXT, LONG_DESCRIPTION),
+            ]),
+        });
+        const decides = rows.find((row) => row.startsWith('decides')) ?? '';
+        expect(displayWidth(decides)).toBeLessThan(2 * HEADER_COLUMNS);
+        expect(decides.endsWith('…')).toBe(true);
+        expect(counted(rows)).toBeLessThanOrEqual(TEXT_ROWS);
     });
 
     test('leaves out rows without data and shows a cold cache bare', () => {
@@ -136,7 +227,7 @@ describe('questionHeaderRows', () => {
             },
         };
         const rows = lines(bare);
-        for (const label of ['blocks', '★ pick', 'trade', 'history']) {
+        for (const label of ['blocks', '★ pick', 'trade', 'history', 'live']) {
             expect(rows.some((row) => row.startsWith(label))).toBe(false);
         }
         expect(rows.find((row) => row.startsWith('cache'))).toContain('◇ cold');
@@ -148,10 +239,7 @@ describe('questionHeaderRows', () => {
         ).toBe(false);
     });
 
-    test('a wider window never widens a row and no question gives no rows', () => {
-        for (const row of lines(VIEW, 200)) {
-            expect(displayWidth(row)).toBeLessThanOrEqual(INNER);
-        }
+    test('no question gives no rows', () => {
         expect(questionHeaderRows({ ...VIEW, questions: [] }, 40)).toEqual([]);
     });
 });
@@ -197,6 +285,28 @@ describe('registerAskQuestion', () => {
         expect(kids).toHaveLength(2);
         expect(kids[0]?.props.borderStyle).toBe('round');
         expect(kids[1]?.type).toBe('engine');
+        expect(hasSizeOrPlace(root)).toBe(false);
+        await m.unmount();
+    });
+
+    test('validates with a long question, a long description, four questions', async ($, on) => {
+        on('clock.now', () => ({ value: NOW }));
+        const questions = [
+            rawQuestion(LONG_TEXT, LONG_DESCRIPTION),
+            RAW[1],
+            RAW[1],
+            RAW[1],
+        ];
+        const m = await $.ui.mount({
+            plugin: 'hudmaxx',
+            surface: 'terminal',
+            component: 'AskUserQuestion',
+            requestId: 'q2',
+            props: { tool: 'AskUserQuestion', questions },
+            viewport: { columns: 144, rows: 40 },
+        });
+        expect(await m.keepsBeneath()).toBe(true);
+        const root = (await m.drawn()) as unknown as FoundElement;
         expect(hasSizeOrPlace(root)).toBe(false);
         await m.unmount();
     });
