@@ -12,6 +12,7 @@ import { createState } from '../adapter/state';
 import type {
     AgentFacts,
     HudState as State,
+    MeasureState,
     PermissionState,
     StepState,
     ToolsState,
@@ -27,11 +28,21 @@ import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { primaryActivity } from '../signals/activity';
+import { summarizeCache } from '../signals/cache';
+import { gradeHealth } from '../signals/health';
+import type { HealthInput } from '../signals/health';
+import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../signals/pace';
+import type { Pace } from '../signals/pace';
 import { PANE_TABS, showTab } from './pane/index';
 
 const SEPARATOR = '  ';
 
+const FIVE_HOUR = 'five_hour';
+const SEVEN_DAY = 'seven_day';
+
 const PRIORITY = {
+    grade: 5,
+    reason: 4,
     turn: 3,
     elapsed: 2,
     activity: 1,
@@ -48,6 +59,7 @@ export interface BandView {
     turn: TurnState;
     step: StepState;
     tools: ToolsState;
+    measure: MeasureState;
     agents: readonly AgentFacts[];
     permission: PermissionState;
     config: HudConfig;
@@ -95,7 +107,54 @@ function activityCell(view: BandView): Cell[] {
     return [{ text: activity.label, priority: PRIORITY.activity, role }];
 }
 
-const CELLS: readonly CellBuilder[] = [turnCell, elapsedCell, activityCell];
+function paceFor(view: BandView, kind: string, windowMs: number): Pace | null {
+    const limit = view.measure.limits.find((entry) => entry.kind === kind);
+    return computePace(limit ?? null, windowMs, view.now);
+}
+
+export function healthInput(view: BandView): HealthInput {
+    const cache = summarizeCache(view.step.requests, view.now);
+    const window = view.config.thresholds.cacheMissWindow;
+    const recent = view.step.requests
+        .filter((request) => request.agentId === null)
+        .slice(-window);
+    const since = recent[0]?.at ?? Number.POSITIVE_INFINITY;
+    const paces = [
+        paceFor(view, FIVE_HOUR, FIVE_HOUR_MS),
+        paceFor(view, SEVEN_DAY, SEVEN_DAY_MS),
+    ];
+    return {
+        contextPercent: view.measure.contextPercent,
+        isCacheCold: cache.msLeft === 0,
+        recacheTokens: cache.recacheTokens,
+        missesInWindow: cache.misses.filter((miss) => miss.at >= since).length,
+        loop: view.tools.loop,
+        paces: paces.filter((pace) => pace !== null),
+    };
+}
+
+function gradeCell(view: BandView): Cell[] {
+    const health = gradeHealth(healthInput(view), view.config.thresholds);
+    const letter: Cell = {
+        text: health.grade,
+        priority: PRIORITY.grade,
+        role: `grade${health.grade}`,
+    };
+    if (health.reason === '' || health.grade === 'A') {
+        return [letter];
+    }
+    return [
+        letter,
+        { text: health.reason, priority: PRIORITY.reason, role: 'dim' },
+    ];
+}
+
+const CELLS: readonly CellBuilder[] = [
+    turnCell,
+    gradeCell,
+    elapsedCell,
+    activityCell,
+];
 
 export function bandCells(view: BandView, columns: number): Cell[] {
     const cells = CELLS.flatMap((builder) => builder(view));
@@ -111,6 +170,7 @@ async function readView(
         turn: await state.turn.get(),
         step: await state.step.get(),
         tools: await state.tools.get(),
+        measure: await state.measure.get(),
         agents: await state.agents.get(),
         permission: await state.permission.get(),
         config,
