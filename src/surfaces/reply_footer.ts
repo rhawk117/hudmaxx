@@ -1,27 +1,30 @@
 /**
- * Reply card footer: one row of token and cost figures for a reply, built
- * as prioritized cells. Pure; the fast mode flag arrives with the view and
- * the model price comes from the cost module.
+ * Reply card footer: "● state" then one group of token and cost figures,
+ * joined by " · ". Facts drop by priority: tok/s, wrote, in, hit. Pure; the
+ * fast mode flag arrives with the view and the price from the cost module.
+ * ReplyStats carries no streaming flag, so the state reads "done".
  */
 import type { ReplyStats } from '../adapter/state';
 import { MARKS } from '../palette/glyphs';
 import { formatMoney, formatPercent, formatTokens } from '../render/format';
-import { fitSegments } from '../render/layout';
+import { labelledRow } from '../render/groups';
+import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
 import { apiCost } from '../signals/cost';
 
-const SEPARATOR = '  ';
+// NOTE:: no exported dot in src/palette/glyphs.ts (owned by another task)
+const STATE_LABEL = '● done';
 const MS_PER_SECOND = 1000;
 const PERCENT = 100;
 
 const PRIORITY = {
-    output: 7,
-    speed: 6,
-    input: 5,
-    cacheRead: 4,
-    hitRate: 3,
+    output: 9,
+    cost: 8,
+    cacheRead: 5,
+    hitRate: 4,
+    input: 3,
     cacheWrite: 2,
-    cost: 1,
+    speed: 1,
 } as const;
 
 function cell(text: string, priority: number): Cell {
@@ -57,7 +60,7 @@ function cacheWriteCell(stats: ReplyStats): Cell | null {
     if (parts.length === 0) {
         return null;
     }
-    return cell(`w ${parts.join(' ')}`, PRIORITY.cacheWrite);
+    return cell(`wrote ${parts.join(' ')}`, PRIORITY.cacheWrite);
 }
 
 function costCell(
@@ -84,10 +87,11 @@ export function replyFooterCells(
         cell(`out ${formatTokens(usage.output)}`, PRIORITY.output),
         speedCell(stats),
         cell(`in ${formatTokens(usage.input)}`, PRIORITY.input),
-        cell(`cache ${formatTokens(usage.cacheRead)}`, PRIORITY.cacheRead),
+        cell(`cache read ${formatTokens(usage.cacheRead)}`, PRIORITY.cacheRead),
         hitRateCell(stats),
         cacheWriteCell(stats),
         costCell(stats, isFastMode),
     ].filter((entry): entry is Cell => entry !== null);
-    return fitSegments(cells, columns, SEPARATOR);
+    const groups: Group[] = [{ cells, priority: 1 }];
+    return labelledRow(STATE_LABEL, groups, columns);
 }

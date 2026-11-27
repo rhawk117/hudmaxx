@@ -26,50 +26,56 @@ const STATS: ReplyStats = {
     rows: [],
 };
 
-function texts(stats: ReplyStats, columns: number): string[] {
-    return replyFooterCells(stats, false, columns).map((cell) => cell.text);
+function line(stats: ReplyStats, columns: number): string {
+    return replyFooterCells(stats, false, columns)
+        .map((cell) => cell.text)
+        .join('');
 }
 
 describe('replyFooterCells', () => {
-    test('shows every figure at 80, 110, 144 and 200 columns', () => {
+    test('reads state, out, speed, in, cache, hit, wrote and cost when wide', () => {
+        const text = line(STATS, 200);
+        expect(text).toMatch(
+            /^● done {2}out 1\.2k · 300 tok\/s · in 500 · cache read 8k · hit 75% · wrote 2\.1k@5m · ≈\$\d.* API-eq$/,
+        );
+    });
+
+    test('never exceeds the width and keeps state, out and cost at 80, 110, 144 and 200', () => {
         for (const columns of [80, 110, 144, 200]) {
-            const cells = texts(STATS, columns);
-            expect(cells.slice(0, 6)).toEqual([
-                'out 1.2k',
-                '300 tok/s',
-                'in 500',
-                'cache 8k',
-                'hit 75%',
-                'w 2.1k@5m',
-            ]);
-            expect(cells[6]).toMatch(/^≈\$\d.* API-eq$/);
-            expect(displayWidth(cells.join('  '))).toBeLessThanOrEqual(columns);
+            const text = line(STATS, columns);
+            expect(displayWidth(text)).toBeLessThanOrEqual(columns);
+            expect(text).toContain('● done');
+            expect(text).toContain('out 1.2k');
+            expect(text).toMatch(/API-eq$/);
         }
     });
 
-    test('drops the lowest priority cells when narrow', () => {
-        expect(texts(STATS, 20)).toEqual(['out 1.2k', '300 tok/s']);
-    });
-
-    test('drops the write cell when nothing was written', () => {
-        const usage = { ...STATS.usage, cacheWrite5m: 0 };
-        const cells = texts({ ...STATS, usage }, 200);
-        expect(cells.some((text) => text.startsWith('w '))).toBe(false);
+    test('drops tok/s, then wrote, then in, then hit as the row narrows', () => {
+        const lines = [94, 82, 66, 57].map((columns) => line(STATS, columns));
+        expect(lines[0]).not.toContain('tok/s');
+        expect(lines[0]).toContain('wrote');
+        expect(lines[1]).not.toContain('wrote');
+        expect(lines[1]).toContain('in 500');
+        expect(lines[2]).not.toContain('in 500');
+        expect(lines[2]).toContain('hit 75%');
+        expect(lines[3]).not.toContain('hit');
+        expect(lines[3]).toContain('cache read 8k');
     });
 
     test('names both lifetimes when both were written', () => {
         const usage = { ...STATS.usage, cacheWrite1h: 1_000 };
-        expect(texts({ ...STATS, usage }, 200)).toContain('w 2.1k@5m 1k@1h');
+        expect(line({ ...STATS, usage }, 200)).toContain('wrote 2.1k@5m 1k@1h');
     });
 
-    test('drops speed with no api time and the cost with no price', () => {
+    test('has no wrote cell when nothing was written', () => {
+        const usage = { ...STATS.usage, cacheWrite5m: 0 };
+        expect(line({ ...STATS, usage }, 200)).not.toContain('wrote');
+    });
+
+    test('has no speed with no api time and no cost with no price', () => {
         const stats = { ...STATS, apiMs: 0, model: 'unknown-model' };
-        expect(texts(stats, 200)).toEqual([
-            'out 1.2k',
-            'in 500',
-            'cache 8k',
-            'hit 75%',
-            'w 2.1k@5m',
-        ]);
+        const text = line(stats, 200);
+        expect(text).not.toContain('tok/s');
+        expect(text).not.toContain('API-eq');
     });
 });
