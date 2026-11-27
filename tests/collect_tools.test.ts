@@ -12,6 +12,7 @@ import { FEED_LIMIT } from '../src/signals/collect_tools';
 const START = 1_000;
 const TOOK_MS = 250;
 const EXTRA_CALLS = 5;
+const LOOP_CALLS = 20;
 
 interface StateWrite {
     key: string;
@@ -22,7 +23,9 @@ function stubTools(on: On): {
     latest: () => ToolsState | null;
     setTime: (ms: number) => void;
     nextWrite: () => Promise<void>;
+    breakReads: () => void;
 } {
+    let isBroken = false;
     let now = START;
     let latest: ToolsState | null = null;
     let wake: () => void = () => undefined;
@@ -30,6 +33,9 @@ function stubTools(on: On): {
     on('turn.start', (_api, e) => ({ turnId: e.turnId }));
     on('clock.now', () => ({ value: now }));
     on('state.get', (_api, e) => {
+        if (isBroken) {
+            throw new Error('state read failed');
+        }
         const key = (e as unknown as StateWrite).key;
         return { value: { value: held.get(key), version: 1 } };
     });
@@ -46,6 +52,9 @@ function stubTools(on: On): {
         latest: () => latest,
         setTime: (ms) => {
             now = ms;
+        },
+        breakReads: () => {
+            isBroken = true;
         },
         nextWrite: () =>
             new Promise<void>((resolve) => {
@@ -138,8 +147,29 @@ describe('collectTools', () => {
         const print = firstCall(seen).fingerprint;
         expect(seen.latest()?.fingerprints[print]).toBe(2);
         await $.turn.start({ text: 'hi', turnId: 't1' });
+        expect(seen.latest()?.fingerprints).toEqual({});
         await $.tool.call({ tool: 'Bash', command: 'ls' });
         expect(seen.latest()?.fingerprints[print]).toBe(1);
+    });
+
+    test('clears the loop fact when a turn starts', async ($, on) => {
+        const seen = stubTools(on);
+        on('tool.call', () => ({ result: 'ok' }));
+        for (let index = 0; index < LOOP_CALLS; index += 1) {
+            await $.tool.call({ tool: 'Bash', command: 'ls' });
+        }
+        expect(seen.latest()?.loop).not.toBeNull();
+        await $.turn.start({ text: 'hi', turnId: 't1' });
         expect(seen.latest()?.loop).toBeNull();
+        expect(seen.latest()?.fingerprints).toEqual({});
+    });
+
+    test('leaves the reply unchanged when the bookkeeping throws', async ($, on) => {
+        const seen = stubTools(on);
+        const reply = { result: 'fine' };
+        on('tool.call', () => reply);
+        seen.breakReads();
+        const got = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        expect(got).toEqual(reply);
     });
 });

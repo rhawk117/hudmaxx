@@ -105,9 +105,7 @@ async function recordStart(
         fingerprint: print,
     };
     await deps.state.tools.update((current) => {
-        const isNewTurn = current.feed.at(-1)?.turn !== number;
-        const base = isNewTurn ? {} : current.fingerprints;
-        const fingerprints = countFingerprint(base, print);
+        const fingerprints = countFingerprint(current.fingerprints, print);
         return {
             feed: [...current.feed, entry].slice(-FEED_LIMIT),
             fingerprints,
@@ -179,8 +177,26 @@ export async function beginToolCall(
     e: Args<'tool.call'>,
     config: HudConfig,
 ): Promise<Started | null> {
-    const deps = createDeps($);
-    return begin(deps, readFacts(e), config);
+    try {
+        const deps = createDeps($);
+        return await begin(deps, readFacts(e), config);
+    } catch {
+        // NOTE:: a collector that throws must never change a tool result.
+        return null;
+    }
+}
+
+export async function resetToolLoop($: EngineInterface): Promise<void> {
+    try {
+        const { state } = createDeps($);
+        await state.tools.update((current) => ({
+            ...current,
+            fingerprints: {},
+            loop: null,
+        }));
+    } catch {
+        // NOTE:: a collector that throws must never break a turn.
+    }
 }
 
 export async function finishToolCall(
@@ -188,11 +204,15 @@ export async function finishToolCall(
     open: Started | null,
     outcome: ToolOutcome,
 ): Promise<void> {
-    const deps = createDeps($);
-    await finish(deps, open, () => {
-        if (outcome.kind === 'failure') {
-            return readFailure(outcome.error);
-        }
-        return readOutcome(outcome.reply);
-    });
+    try {
+        const deps = createDeps($);
+        await finish(deps, open, () => {
+            if (outcome.kind === 'failure') {
+                return readFailure(outcome.error);
+            }
+            return readOutcome(outcome.reply);
+        });
+    } catch {
+        // NOTE:: a collector that throws must never change a tool result.
+    }
 }

@@ -12,7 +12,11 @@ import {
     finishModelStep,
     recordStepChunk,
 } from './signals/collect_step';
-import { beginToolCall, finishToolCall } from './signals/collect_tools';
+import {
+    beginToolCall,
+    finishToolCall,
+    resetToolLoop,
+} from './signals/collect_tools';
 import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
@@ -37,6 +41,7 @@ function registerMeasureEvents(on: On): void {
 function registerTurnEvents(on: On): void {
     on('turn.start', async ($, e, next) => {
         await recordTurnStart($, e);
+        await resetToolLoop($);
         return next(e);
     });
     on('turn.complete', async ($, e, next) => {
