@@ -1,0 +1,42 @@
+/**
+ * Row layout: fits prioritized segments into a terminal row of a given width.
+ * Pure; widths come from displayWidth.
+ */
+import type { ColorRole } from '../palette/themes';
+
+import { displayWidth } from './width';
+
+export interface Segment {
+    text: string;
+    priority: number;
+}
+
+export interface Cell extends Segment {
+    role: ColorRole;
+}
+
+function rowWidth(segments: readonly Segment[], separator: string): number {
+    const texts = segments.map((segment) => segment.text);
+    return displayWidth(texts.join(separator));
+}
+
+function lowestPriorityIndex(segments: readonly Segment[]): number {
+    const lowest = Math.min(...segments.map((segment) => segment.priority));
+    return segments.findLastIndex((segment) => segment.priority === lowest);
+}
+
+/**
+ * Keeps the original order and drops the lowest priority first until the
+ * joined row fits. Among equal priorities the rightmost is dropped first.
+ */
+export function fitSegments<T extends Segment>(
+    segments: readonly T[],
+    columns: number,
+    separator: string,
+): T[] {
+    const kept = [...segments];
+    while (kept.length > 0 && rowWidth(kept, separator) > columns) {
+        kept.splice(lowestPriorityIndex(kept), 1);
+    }
+    return kept;
+}
