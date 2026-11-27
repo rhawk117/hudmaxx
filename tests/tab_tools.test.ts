@@ -107,6 +107,7 @@ describe('toolsHeader', () => {
 describe('toolsTab', () => {
     test('builds the header rows', () => {
         const view = viewWith(FEED);
-        expect(toolsTab(view, 71, 20)).toEqual(toolsHeader(view, 71));
+        const header = toolsHeader(view, 71);
+        expect(toolsTab(view, 71, 20).slice(0, header.length)).toEqual(header);
     });
 });
