@@ -26,6 +26,7 @@ import { fitSegments } from '../../render/layout';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
+import { buildContextRow } from './row_context';
 import { buildIdentityRow } from './row_identity';
 import { buildTokensRow } from './row_tokens';
 import { buildUsageRow } from './row_usage';
@@ -68,7 +69,7 @@ export const ROWS: readonly RowBuilder[] = [
     buildIdentityRow,
     buildTokensRow,
     buildUsageRow,
-    placeholder('context'),
+    buildContextRow,
     placeholder('cache'),
 ];
 
