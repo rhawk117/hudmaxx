@@ -4,8 +4,6 @@
  */
 import type { ColorRole } from './themes';
 
-export type GlyphSet = 'unicode' | 'nerd';
-
 export interface ToolGlyph {
     glyph: string;
     role: ColorRole;
@@ -60,80 +58,108 @@ export const SPARK_BLOCKS: readonly string[] = [
     '█',
 ];
 
-const BRANCH_GLYPHS: Readonly<Record<GlyphSet, string>> = {
-    unicode: '⎇',
-    nerd: '\ue0a0',
-};
-
 const MCP_PREFIX = 'mcp__';
 
-interface ToolEntry {
-    name: string;
-    role: ColorRole;
-    unicode: string;
-    nerd: string;
+const TOOL_ROLES: ReadonlyMap<string, ColorRole> = new Map([
+    ['Grep', 'toolGrep'],
+    ['Read', 'toolRead'],
+    ['Edit', 'toolEdit'],
+    ['Write', 'toolWrite'],
+    ['Bash', 'toolBash'],
+    ['Glob', 'toolGlob'],
+    ['Agent', 'toolAgent'],
+    ['WebFetch', 'toolWeb'],
+]);
+
+export interface GlyphTable {
+    tools: ReadonlyMap<string, string>;
+    mcp: string;
+    other: string;
+    branch: string;
+    status: Readonly<Record<Status, string>>;
 }
 
-const TOOLS: readonly ToolEntry[] = [
-    { name: 'Grep', role: 'toolGrep', unicode: '◎', nerd: '\uf002' },
-    { name: 'Read', role: 'toolRead', unicode: '▤', nerd: '\uf02d' },
-    { name: 'Edit', role: 'toolEdit', unicode: '✎', nerd: '\uf040' },
-    { name: 'Write', role: 'toolWrite', unicode: '✚', nerd: '\uf067' },
-    { name: 'Bash', role: 'toolBash', unicode: '▶', nerd: '\uf120' },
-    { name: 'Glob', role: 'toolGlob', unicode: '✱', nerd: '\uf07b' },
-    { name: 'Agent', role: 'toolAgent', unicode: '◆', nerd: '\uf544' },
-    { name: 'WebFetch', role: 'toolWeb', unicode: '↓', nerd: '\uf0ac' },
-];
-
-const MCP_GLYPHS: Readonly<Record<GlyphSet, string>> = {
-    unicode: '◇',
-    nerd: '\uf1e6',
+const UNICODE: GlyphTable = {
+    tools: new Map([
+        ['Grep', '◎'],
+        ['Read', '▤'],
+        ['Edit', '✎'],
+        ['Write', '✚'],
+        ['Bash', '▶'],
+        ['Glob', '✱'],
+        ['Agent', '◆'],
+        ['WebFetch', '↓'],
+    ]),
+    mcp: '◇',
+    other: '▪',
+    branch: '⎇',
+    status: {
+        running: '●',
+        ok: '✓',
+        failed: '✕',
+        idle: '○',
+        waiting: ELLIPSIS,
+    },
 };
 
-const OTHER_GLYPHS: Readonly<Record<GlyphSet, string>> = {
-    unicode: '▪',
-    nerd: '\uf111',
+const NERD: GlyphTable = {
+    tools: new Map([
+        ['Grep', '\uf002'],
+        ['Read', '\uf02d'],
+        ['Edit', '\uf040'],
+        ['Write', '\uf067'],
+        ['Bash', '\uf120'],
+        ['Glob', '\uf07b'],
+        ['Agent', '\uf544'],
+        ['WebFetch', '\uf0ac'],
+    ]),
+    mcp: '\uf1e6',
+    other: '\uf111',
+    branch: '\ue0a0',
+    status: {
+        running: '\uf110',
+        ok: '\uf00c',
+        failed: '\uf00d',
+        idle: '\uf111',
+        waiting: '\uf017',
+    },
 };
 
-const UNICODE_STATUS: Readonly<Record<Status, string>> = {
-    running: '●',
-    ok: '✓',
-    failed: '✕',
-    idle: '○',
-    waiting: ELLIPSIS,
-};
+export const GLYPH_SETS = {
+    unicode: UNICODE,
+    nerd: NERD,
+} as const satisfies Record<string, GlyphTable>;
 
-const NERD_STATUS: Readonly<Record<Status, string>> = {
-    running: '\uf110',
-    ok: '\uf00c',
-    failed: '\uf00d',
-    idle: '\uf111',
-    waiting: '\uf017',
-};
+export type GlyphSet = keyof typeof GLYPH_SETS;
+
+export function isGlyphSet(value: unknown): value is GlyphSet {
+    return typeof value === 'string' && Object.hasOwn(GLYPH_SETS, value);
+}
 
 export const UNICODE_GLYPHS: readonly string[] = [
-    ...TOOLS.map((entry) => entry.unicode),
-    MCP_GLYPHS.unicode,
-    OTHER_GLYPHS.unicode,
-    ...Object.values(UNICODE_STATUS),
+    ...UNICODE.tools.values(),
+    UNICODE.mcp,
+    UNICODE.other,
+    ...Object.values(UNICODE.status),
 ];
 
 export function toolGlyph(tool: string, set: GlyphSet): ToolGlyph {
-    const known = TOOLS.find((entry) => entry.name === tool);
-    if (known !== undefined) {
-        return { glyph: known[set], role: known.role };
+    const table: GlyphTable = GLYPH_SETS[set];
+    const role = TOOL_ROLES.get(tool);
+    const glyph = table.tools.get(tool);
+    if (role !== undefined && glyph !== undefined) {
+        return { glyph, role };
     }
     if (tool.startsWith(MCP_PREFIX)) {
-        return { glyph: MCP_GLYPHS[set], role: 'toolMcp' };
+        return { glyph: table.mcp, role: 'toolMcp' };
     }
-    return { glyph: OTHER_GLYPHS[set], role: 'toolOther' };
+    return { glyph: table.other, role: 'toolOther' };
 }
 
 export function branchGlyph(set: GlyphSet): string {
-    return BRANCH_GLYPHS[set];
+    return GLYPH_SETS[set].branch;
 }
 
 export function statusGlyph(status: Status, set: GlyphSet): string {
-    const glyphs = set === 'nerd' ? NERD_STATUS : UNICODE_STATUS;
-    return glyphs[status];
+    return GLYPH_SETS[set].status[status];
 }

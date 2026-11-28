@@ -3,6 +3,7 @@
  * userConfig entries in .claude-plugin/plugin.json; a missing or malformed
  * value falls back to the documented default.
  */
+import { isGlyphSet } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { DEFAULT_THEME_ID } from '../palette/themes';
 
@@ -108,7 +109,7 @@ function readTheme(raw: unknown): string {
 }
 
 function readGlyphs(raw: unknown): GlyphSet {
-    if (raw === 'unicode' || raw === 'nerd') {
+    if (isGlyphSet(raw)) {
         return raw;
     }
     return DEFAULT_CONFIG.glyphs;
