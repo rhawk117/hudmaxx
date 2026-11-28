@@ -49,25 +49,38 @@ const RESULT = {
     },
 } as unknown as TurnStepResult;
 
+interface StubOptions {
+    initial?: Record<string, unknown>;
+    elapsedMs?: number;
+    failFirstStepWrite?: boolean;
+}
+
 function stubStep(
     on: On,
     result: TurnStepResult,
-    initial: Record<string, unknown> = {},
+    options: StubOptions = {},
 ): { writes: StateWrite[] } {
     const writes: StateWrite[] = [];
-    mock.clock(on);
+    const clock = mock.clock(on, { now: 5000 });
+    let hasFailed = options.failFirstStepWrite !== true;
     on('turn.step', async function* () {
-        await Promise.resolve();
+        await clock.advance(options.elapsedMs ?? 0);
         yield* CHUNKS;
         return result;
     });
-    const held = new Map<string, unknown>(Object.entries(initial));
+    const held = new Map<string, unknown>(
+        Object.entries(options.initial ?? {}),
+    );
     on('state.get', (_api, e) => {
         const key = (e as unknown as StateWrite).key;
         return { value: { value: held.get(key), version: 1 } };
     });
     on('state.set', (_api, e) => {
         const write = e as unknown as StateWrite;
+        if (!hasFailed && write.key === 'step') {
+            hasFailed = true;
+            throw new Error('state is down');
+        }
         held.set(write.key, write.value);
         writes.push(write);
         return { value: { isSet: true, version: 1 } };
@@ -134,7 +147,9 @@ describe('collectStep', () => {
     });
 
     test('a main step moves the pending row ids onto its reply', async ($, on) => {
-        const { writes } = stubStep(on, RESULT, { pendingRows: ['r1', 'r2'] });
+        const { writes } = stubStep(on, RESULT, {
+            initial: { pendingRows: ['r1', 'r2'] },
+        });
         await runStep($);
         const list = writes.filter((w) => w.key === 'replies').at(-1)
             ?.value as ReplyStats[];
@@ -153,12 +168,23 @@ describe('collectStep', () => {
     });
 
     test('a subagent step leaves the pending row ids alone', async ($, on) => {
-        const { writes } = stubStep(on, RESULT, { pendingRows: ['r1'] });
+        const { writes } = stubStep(on, RESULT, {
+            initial: { pendingRows: ['r1'] },
+        });
         await runStep($, 'agent-1');
         const list = writes.filter((w) => w.key === 'replies').at(-1)
             ?.value as ReplyStats[];
         expect(list[0]?.rows).toEqual([]);
         expect(writes.some((w) => w.key === 'pendingRows')).toBe(false);
+    });
+
+    test('a failed opening update still counts API time from the real start', async ($, on) => {
+        const { writes } = stubStep(on, RESULT, {
+            elapsedMs: 250,
+            failFirstStepWrite: true,
+        });
+        await runStep($);
+        expect(stepWrites(writes).at(-1)?.apiMs).toBe(250);
     });
 
     test('returns the result it received', async ($, on) => {

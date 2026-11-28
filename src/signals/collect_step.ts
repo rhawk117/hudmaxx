@@ -157,20 +157,26 @@ async function endStep(
     );
 }
 
+export async function readStepStartWith(deps: StepDeps): Promise<number> {
+    return await deps.clock.now();
+}
+
+export async function readStepStart($: EngineInterface): Promise<number> {
+    return await readStepStartWith(createDeps($));
+}
+
 export async function beginModelStepWith(
     deps: StepDeps,
     e: TurnStepInput,
-): Promise<number> {
-    const startedAt = await deps.clock.now();
+): Promise<void> {
     await beginStep(deps, e);
-    return startedAt;
 }
 
 export async function beginModelStep(
     $: EngineInterface,
     e: TurnStepInput,
-): Promise<number> {
-    return await beginModelStepWith(createDeps($), e);
+): Promise<void> {
+    await beginModelStepWith(createDeps($), e);
 }
 
 export async function recordStepChunkWith(

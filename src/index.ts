@@ -25,6 +25,7 @@ import {
 import { recordSessionStart } from './signals/collect_session';
 import {
     beginModelStep,
+    readStepStart,
     finishModelStep,
     recordStepChunk,
 } from './signals/collect_step';
@@ -103,9 +104,10 @@ function registerTurnEvents(on: On, config: HudConfig): void {
 
 function registerStepEvents(on: On): void {
     on('turn.step', async function* ($, e, next) {
-        const startedAt = await guarded($, 'beginModelStep', () =>
-            beginModelStep($, e),
+        const startedAt = await guarded($, 'readStepStart', () =>
+            readStepStart($),
         );
+        await guarded($, 'beginModelStep', () => beginModelStep($, e));
         const stream = next(e);
         for await (const chunk of stream) {
             await guarded($, 'recordStepChunk', () =>
