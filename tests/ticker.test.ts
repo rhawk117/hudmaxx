@@ -2,7 +2,7 @@
  * Ticker: a session start leaves one one-second timer that writes the tick
  * atom. The state writes are captured through a stub of the state write.
  */
-import type { On } from 'claude-code';
+import type { EngineInterface, On } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import { runHandler, TICK_MS } from '../src/signals/ticker';
@@ -55,7 +55,9 @@ describe('ticker', () => {
         await $.classic.SessionStart({ source: 'startup' });
         await seen.clock.advance(TICK_MS);
         await expect(
-            runHandler(() => Promise.reject(new Error('handler failed'))),
+            runHandler($ as unknown as EngineInterface, () =>
+                Promise.reject(new Error('handler failed')),
+            ),
         ).resolves.toBeUndefined();
         await seen.clock.advance(TICK_MS);
         expect(seen.writes).toHaveLength(2);

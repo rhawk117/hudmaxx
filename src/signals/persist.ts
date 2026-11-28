@@ -8,11 +8,11 @@
  */
 import type { Args, EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createState, defaults } from '../adapter/state';
-import type { HudState as State, Slot } from '../adapter/state';
-import { createStore } from '../adapter/store';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import { guarded } from '../adapter/guard';
+import { defaults } from '../adapter/state';
+import type { Slot } from '../adapter/state';
 import type { Store } from '../adapter/store';
 
 export const PERSISTED_KEYS = [
@@ -32,19 +32,7 @@ export const KEEP_SCOPES = 20;
 const SNAP_PREFIX = 'snap/';
 const RADIX = 36;
 
-export interface PersistDeps {
-    state: State;
-    store: Store;
-    clock: Clock;
-}
-
-function createDeps($: EngineInterface): PersistDeps {
-    return {
-        state: createState($),
-        store: createStore($),
-        clock: createClock($),
-    };
-}
+export type PersistDeps = Pick<Deps, 'state' | 'store' | 'clock'>;
 
 export function snapshotKey(scope: string, key: string): string {
     return `${SNAP_PREFIX}${scope}/${key}`;
@@ -84,45 +72,45 @@ export function scopesToPrune(keys: readonly string[], keep: number): string[] {
     return oldestFirst.slice(0, Math.max(0, oldestFirst.length - keep));
 }
 
-async function writeKey(
+async function writeKeys(
     deps: PersistDeps,
+    $: EngineInterface,
     scope: string,
-    key: (typeof PERSISTED_KEYS)[number],
 ): Promise<void> {
-    try {
-        const value = await deps.state[key].get();
-        await deps.store.put(snapshotKey(scope, key), value);
-    } catch {
-        // NOTE:: one failed write must not stop the others.
+    for (const key of PERSISTED_KEYS) {
+        await guarded($, `writeKey ${key}`, async () => {
+            const value = await deps.state[key].get();
+            await deps.store.put(snapshotKey(scope, key), value);
+        });
     }
 }
 
-async function prune(store: Store): Promise<void> {
+async function prune(store: Store, $: EngineInterface): Promise<void> {
     const keys = await store.list(SNAP_PREFIX);
     const doomed = new Set(scopesToPrune(keys, KEEP_SCOPES));
     for (const key of keys) {
         const scope = scopeOf(key);
         if (scope !== null && doomed.has(scope)) {
-            await store.remove(key).catch(() => undefined);
+            await guarded($, `prune ${key}`, () => store.remove(key));
         }
     }
 }
 
 let scope: string | null = null;
 
+export async function writeSnapshotWith(
+    deps: PersistDeps,
+    $: EngineInterface,
+): Promise<void> {
+    const at = await deps.clock.now();
+    scope ??= at.toString(RADIX);
+    await writeKeys(deps, $, scope);
+    await deps.store.put(LATEST_KEY, { scope, at });
+    await prune(deps.store, $);
+}
+
 export async function writeSnapshot($: EngineInterface): Promise<void> {
-    try {
-        const deps = createDeps($);
-        const at = await deps.clock.now();
-        scope ??= at.toString(RADIX);
-        for (const key of PERSISTED_KEYS) {
-            await writeKey(deps, scope, key);
-        }
-        await deps.store.put(LATEST_KEY, { scope, at });
-        await prune(deps.store);
-    } catch {
-        // NOTE:: persistence must never break a turn.
-    }
+    await writeSnapshotWith(createDeps($), $);
 }
 
 const RELOAD_SOURCES: readonly string[] = ['clear', 'resume', 'fork'];
@@ -168,20 +156,22 @@ async function findScope(deps: PersistDeps): Promise<string | null> {
     return pickScope(own, hasOwn, latest);
 }
 
-async function readKey(
+async function readKeys(
     deps: PersistDeps,
+    $: EngineInterface,
     picked: string,
-    key: (typeof PERSISTED_KEYS)[number],
 ): Promise<void> {
-    try {
-        const stored = await deps.store.get<unknown>(snapshotKey(picked, key));
-        if (!hasExpectedKind(stored, defaults[key])) {
-            return;
-        }
-        const slot = deps.state[key] as unknown as Slot<unknown>;
-        await slot.update(() => stored);
-    } catch {
-        // NOTE:: one unreadable key must not stop the others.
+    for (const key of PERSISTED_KEYS) {
+        await guarded($, `readKey ${key}`, async () => {
+            const stored = await deps.store.get<unknown>(
+                snapshotKey(picked, key),
+            );
+            if (!hasExpectedKind(stored, defaults[key])) {
+                return;
+            }
+            const slot = deps.state[key] as unknown as Slot<unknown>;
+            await slot.update(() => stored);
+        });
     }
 }
 
@@ -193,26 +183,27 @@ async function clearPaneFlags(deps: PersistDeps): Promise<void> {
     }));
 }
 
+export async function reloadSnapshotWith(
+    deps: PersistDeps,
+    $: EngineInterface,
+    e: Args<'classic.SessionStart'>,
+): Promise<void> {
+    if (!RELOAD_SOURCES.includes(e.source)) {
+        return;
+    }
+    const picked = await findScope(deps);
+    if (picked === null) {
+        return;
+    }
+    await readKeys(deps, $, picked);
+    if (e.source === 'resume') {
+        await clearPaneFlags(deps);
+    }
+}
+
 export async function reloadSnapshot(
     $: EngineInterface,
     e: Args<'classic.SessionStart'>,
 ): Promise<void> {
-    try {
-        if (!RELOAD_SOURCES.includes(e.source)) {
-            return;
-        }
-        const deps = createDeps($);
-        const picked = await findScope(deps);
-        if (picked === null) {
-            return;
-        }
-        for (const key of PERSISTED_KEYS) {
-            await readKey(deps, picked, key);
-        }
-        if (e.source === 'resume') {
-            await clearPaneFlags(deps);
-        }
-    } catch {
-        // NOTE:: a reload that fails must never break the session.
-    }
+    await reloadSnapshotWith(createDeps($), $, e);
 }

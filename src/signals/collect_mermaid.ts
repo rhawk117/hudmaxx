@@ -5,10 +5,10 @@
  */
 import type { Args, EngineInterface } from 'claude-code';
 
-import { createProcesses } from '../adapter/process';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import type { Processes } from '../adapter/process';
-import { MAX_DIAGRAMS, createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
+import { MAX_DIAGRAMS } from '../adapter/state';
 import { renderMermaid } from '../render/mermaid';
 import { MERMAID_LANGUAGE, mermaidKey } from './fingerprint';
 
@@ -16,17 +16,7 @@ const MMDFLUX_COMMAND = 'mmdflux';
 const MMDFLUX_TIMEOUT_MS = 5000;
 const FENCE = '```';
 
-export interface MermaidDeps {
-    state: State;
-    processes: Processes;
-}
-
-function createDeps($: EngineInterface): MermaidDeps {
-    return {
-        state: createState($),
-        processes: createProcesses($),
-    };
-}
+export type MermaidDeps = Pick<Deps, 'state' | 'process'>;
 
 function opensMermaid(line: string): boolean {
     const trimmed = line.trim();
@@ -79,29 +69,32 @@ function capCache(cache: Record<string, string>): Record<string, string> {
     return Object.fromEntries(kept.map((key) => [key, cache[key] ?? '']));
 }
 
-export async function recordMermaid(
-    $: EngineInterface,
+export async function recordMermaidWith(
+    deps: MermaidDeps,
     e: Args<'turn.complete'>,
 ): Promise<void> {
     if (e.agentId !== undefined) {
         return;
     }
-    try {
-        const { state, processes } = createDeps($);
-        const cache = await state.mermaid.get();
-        for (const source of mermaidBlocks(e.answer)) {
-            const key = mermaidKey(source);
-            if (cache[key] !== undefined || renderMermaid(source) !== null) {
-                continue;
-            }
-            const diagram = await runMmdflux(processes, source);
-            if (diagram !== null) {
-                await state.mermaid.update((current) =>
-                    capCache({ ...current, [key]: diagram }),
-                );
-            }
+    const { state, process } = deps;
+    const cache = await state.mermaid.get();
+    for (const source of mermaidBlocks(e.answer)) {
+        const key = mermaidKey(source);
+        if (cache[key] !== undefined || renderMermaid(source) !== null) {
+            continue;
         }
-    } catch {
-        // NOTE:: a collector that throws must never break a turn.
+        const diagram = await runMmdflux(process, source);
+        if (diagram !== null) {
+            await state.mermaid.update((current) =>
+                capCache({ ...current, [key]: diagram }),
+            );
+        }
     }
+}
+
+export async function recordMermaid(
+    $: EngineInterface,
+    e: Args<'turn.complete'>,
+): Promise<void> {
+    await recordMermaidWith(createDeps($), e);
 }

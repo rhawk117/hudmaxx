@@ -5,61 +5,57 @@
  */
 import type { EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import { guarded } from '../adapter/guard';
 
 export const TICK_MS = 1000;
 
 export type TickHandler = () => Promise<void>;
 
-export interface TickerDeps {
-    state: State;
-    clock: Clock;
-}
+export type TickerDeps = Pick<Deps, 'state' | 'clock'>;
 
 // NOTE:: a second session start must cancel the first timer.
 let cancelTimer: (() => void) | null = null;
 
-function createDeps($: EngineInterface): TickerDeps {
-    return {
-        state: createState($),
-        clock: createClock($),
-    };
+export async function runHandler(
+    $: EngineInterface,
+    onTick: TickHandler | null,
+): Promise<void> {
+    await guarded($, 'tickHandler', async () => {
+        await onTick?.();
+    });
 }
 
-export async function runHandler(onTick: TickHandler | null): Promise<void> {
-    try {
-        await onTick?.();
-    } catch {
-        // NOTE:: a handler failure must never cancel the timer.
-    }
+export function startTickerWith(
+    deps: TickerDeps,
+    $: EngineInterface,
+    onTick: TickHandler | null,
+): void {
+    cancelTimer?.();
+    cancelTimer = null;
+    const { state, clock } = deps;
+    // oxlint-disable-next-line unicorn/no-array-callback-reference -- Clock.every is a timer, not an array method
+    const cancel = clock.every(TICK_MS, () => {
+        void (async () => {
+            const wrote = await guarded($, 'tickWrite', async () => {
+                const at = await clock.now();
+                await state.tick.update(() => ({ at }));
+                return true;
+            });
+            if (wrote === null) {
+                cancel();
+                return;
+            }
+            await runHandler($, onTick);
+        })();
+    });
+    cancelTimer = cancel;
 }
 
 export function startTicker(
     $: EngineInterface,
     onTick: TickHandler | null,
 ): void {
-    cancelTimer?.();
-    cancelTimer = null;
-    try {
-        const { state, clock } = createDeps($);
-        // oxlint-disable-next-line unicorn/no-array-callback-reference -- Clock.every is a timer, not an array method
-        const cancel = clock.every(TICK_MS, () => {
-            void (async () => {
-                try {
-                    const at = await clock.now();
-                    await state.tick.update(() => ({ at }));
-                } catch {
-                    cancel();
-                    return;
-                }
-                await runHandler(onTick);
-            })();
-        });
-        cancelTimer = cancel;
-    } catch {
-        // NOTE:: a ticker that fails to start must never break the session.
-    }
+    startTickerWith(createDeps($), $, onTick);
 }
