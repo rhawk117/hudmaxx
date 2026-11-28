@@ -32,6 +32,7 @@ import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
 
 import { replyFooterCells } from './reply_footer';
+import { drawSummary } from './thinking';
 
 const SEPARATOR = ` ${MARKS.dot} `;
 const MAIN_AGENT = 'main';
@@ -294,7 +295,7 @@ function footerRows(
 export function registerReplyCard(on: On, config: HudConfig): void {
     on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
         if (e.props.isSummary === true) {
-            return next(e);
+            return drawSummary($, e, config) ?? next(e);
         }
         const state = createState($);
         const ui = createUi($);

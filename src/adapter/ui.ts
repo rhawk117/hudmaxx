@@ -19,6 +19,7 @@ type TextWrap = 'truncate-end';
 export interface ColoredSpan {
     text: string;
     color: string | null;
+    italic?: boolean;
 }
 
 export interface Ui {
@@ -64,6 +65,9 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
             };
             if (span.color !== null) {
                 props.color = span.color;
+            }
+            if (span.italic === true) {
+                props.italic = true;
             }
             if (wrap !== null) {
                 props.wrap = wrap;
