@@ -4,6 +4,7 @@
  */
 import type { On } from 'claude-code';
 
+import { guarded } from './adapter/guard';
 import {
     beginAgentTool,
     finishAgentTool,
@@ -53,96 +54,104 @@ import {
 import { registerToolGroup } from './surfaces/tool_group';
 import { registerToolUse } from './surfaces/tool_use';
 
-function ignoreFailure(): null {
-    // NOTE:: a failing collector must never block the engine's event
-    return null;
-}
-
 function registerSessionEvents(on: On, config: HudConfig): void {
     on('classic.SessionStart', async ($, e, next) => {
-        await recordSessionStart($, e).catch(ignoreFailure);
-        await reloadSnapshot($, e).catch(ignoreFailure);
-        await loadAnswers($).catch(ignoreFailure);
-        startTicker($, () => announceCacheCold($, config));
-        await refreshGit($).catch(ignoreFailure);
+        await guarded($, 'recordSessionStart', () => recordSessionStart($, e));
+        await guarded($, 'reloadSnapshot', () => reloadSnapshot($, e));
+        await guarded($, 'loadAnswers', () => loadAnswers($));
+        await guarded($, 'startTicker', () => {
+            startTicker($, () => announceCacheCold($, config));
+            return Promise.resolve();
+        });
+        await guarded($, 'refreshGit', () => refreshGit($));
         return next(e);
     }).catch(($, e, next) => next(e));
 }
 
 function registerMeasureEvents(on: On): void {
     on('session.measure', async ($, e, next) => {
-        await recordMeasure($, e);
+        await guarded($, 'recordMeasure', () => recordMeasure($, e));
         return next(e);
     });
 }
 
 function registerAppendEvents(on: On): void {
     on('session.append', async ($, e, next) => {
-        await recordAppend($, e).catch(ignoreFailure);
+        await guarded($, 'recordAppend', () => recordAppend($, e));
         return next(e);
     }).catch(($, e, next) => next(e));
 }
 
 function registerTurnEvents(on: On, config: HudConfig): void {
     on('turn.start', async ($, e, next) => {
-        await recordTurnStart($, e);
-        await resetToolLoop($);
-        await openPaneOnTurnStart($);
+        await guarded($, 'recordTurnStart', () => recordTurnStart($, e));
+        await guarded($, 'resetToolLoop', () => resetToolLoop($));
+        await guarded($, 'openPaneOnTurnStart', () => openPaneOnTurnStart($));
         return next(e);
     });
     on('turn.complete', async ($, e, next) => {
-        await recordTurnComplete($, e);
-        await clearPermission($).catch(ignoreFailure);
-        await recordMermaid($, e);
-        await sampleUsage($, e);
-        await announcePace($, config);
-        await refreshGit($);
-        await writeSnapshot($);
+        await guarded($, 'recordTurnComplete', () => recordTurnComplete($, e));
+        await guarded($, 'clearPermission', () => clearPermission($));
+        await guarded($, 'recordMermaid', () => recordMermaid($, e));
+        await guarded($, 'sampleUsage', () => sampleUsage($, e));
+        await guarded($, 'announcePace', () => announcePace($, config));
+        await guarded($, 'refreshGit', () => refreshGit($));
+        await guarded($, 'writeSnapshot', () => writeSnapshot($));
         return next(e);
     });
 }
 
 function registerStepEvents(on: On): void {
     on('turn.step', async function* ($, e, next) {
-        const startedAt = await beginModelStep($, e);
+        const startedAt = await guarded($, 'beginModelStep', () =>
+            beginModelStep($, e),
+        );
         const stream = next(e);
         for await (const chunk of stream) {
-            await recordStepChunk($, e, chunk);
+            await guarded($, 'recordStepChunk', () =>
+                recordStepChunk($, e, chunk),
+            );
             yield chunk;
         }
         const result = await stream.result;
-        await finishModelStep($, e, { startedAt, result });
-        await announceCacheMiss($);
+        await guarded($, 'finishModelStep', () =>
+            finishModelStep($, e, { startedAt: startedAt ?? 0, result }),
+        );
+        await guarded($, 'announceCacheMiss', () => announceCacheMiss($));
         return result;
     });
 }
 
 function registerToolEvents(on: On, config: HudConfig): void {
     on('tool.call', async ($, e, next) => {
-        const open = await beginToolCall($, e, config).catch(ignoreFailure);
-        await announceLoop($).catch(ignoreFailure);
-        await beginAgentTool($, e).catch(ignoreFailure);
+        const open = await guarded($, 'beginToolCall', () =>
+            beginToolCall($, e, config),
+        );
+        await guarded($, 'announceLoop', () => announceLoop($));
+        await guarded($, 'beginAgentTool', () => beginAgentTool($, e));
         let reply;
         try {
             reply = await next(e);
         } catch (error) {
-            await finishToolCall($, open, { kind: 'failure', error }).catch(
-                ignoreFailure,
+            const outcome = { kind: 'failure', error } as const;
+            await guarded($, 'finishToolCall', () =>
+                finishToolCall($, open, outcome),
             );
-            await settlePermission($, e, { kind: 'failure', error }).catch(
-                ignoreFailure,
+            await guarded($, 'settlePermission', () =>
+                settlePermission($, e, outcome),
             );
-            await finishAgentTool($, e).catch(ignoreFailure);
+            await guarded($, 'finishAgentTool', () => finishAgentTool($, e));
             throw error;
         }
-        await finishToolCall($, open, { kind: 'reply', reply }).catch(
-            ignoreFailure,
+        const outcome = { kind: 'reply', reply } as const;
+        await guarded($, 'finishToolCall', () =>
+            finishToolCall($, open, outcome),
         );
-        await settlePermission($, e, { kind: 'reply', reply }).catch(
-            ignoreFailure,
+        await guarded($, 'settlePermission', () =>
+            settlePermission($, e, outcome),
         );
-        await finishAgentTool($, e).catch(ignoreFailure);
-        await recordAnswers($, e, reply).catch(ignoreFailure);
+        await guarded($, 'finishAgentTool', () => finishAgentTool($, e));
+        await guarded($, 'recordAnswers', () => recordAnswers($, e, reply));
         return reply;
     }).catch(($, e, next) => next(e));
 }
@@ -150,12 +159,14 @@ function registerToolEvents(on: On, config: HudConfig): void {
 function registerPermissionEvents(on: On): void {
     on('tool.check', async ($, e, next) => {
         const answer = await next(e);
-        await recordPermissionAsk($, e, answer).catch(ignoreFailure);
+        await guarded($, 'recordPermissionAsk', () =>
+            recordPermissionAsk($, e, answer),
+        );
         return answer;
     }).catch(($, e, next) => next(e));
     on('classic.PermissionRequest', async ($, e, next) => {
         const answer = await next(e);
-        await openPermission($, e).catch(ignoreFailure);
+        await guarded($, 'openPermission', () => openPermission($, e));
         return answer;
     }).catch(($, e, next) => next(e));
 }
@@ -163,11 +174,13 @@ function registerPermissionEvents(on: On): void {
 function registerAgentEvents(on: On): void {
     on('agent.spawn', async ($, e, next) => {
         const result = await next(e);
-        await recordAgentSpawn($, e, result).catch(ignoreFailure);
+        await guarded($, 'recordAgentSpawn', () =>
+            recordAgentSpawn($, e, result),
+        );
         return result;
     }).catch(($, e, next) => next(e));
     on('agent.report', async ($, e, next) => {
-        await recordAgentReport($, e).catch(ignoreFailure);
+        await guarded($, 'recordAgentReport', () => recordAgentReport($, e));
         return next(e);
     }).catch(($, e, next) => next(e));
 }

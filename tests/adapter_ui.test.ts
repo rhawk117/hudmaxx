@@ -29,6 +29,9 @@ function createHost(calls: string[]): UiHost {
         toast: (text: string) => {
             calls.push(`toast:${text}`);
         },
+        log: (text: string, options: { to: string }) => {
+            calls.push(`log:${options.to}:${text}`);
+        },
     };
     // NOTE:: the stand-in implements only the three ui members the adapter calls.
     return { ui } as unknown as UiHost;
@@ -42,6 +45,12 @@ describe('createUi', () => {
         ui.toast('hello');
         expect(result.isPlaced).toBe(true);
         expect(calls).toEqual(['open:hud', 'toast:hello']);
+    });
+
+    test('logs one control-free line to the debug log only', () => {
+        const calls: string[] = [];
+        createUi(createHost(calls)).log('a\x1b[31mb');
+        expect(calls).toEqual(['log:debug:ab']);
     });
 
     test('hands out element constructors', () => {

@@ -31,7 +31,32 @@ function breakState(on: On): void {
     });
 }
 
+const CHECK = {
+    tool: 'Bash',
+    input: { command: 'ls' },
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- tool_use_id is the engine's field name
+    tool_use_id: 'check-1',
+    approver: 'person' as const,
+    isReadOnly: true as const,
+};
+
 describe('hub catch', () => {
+    test('a guarded collector in tool.call leaves the reply unchanged', async ($, on) => {
+        breakState(on);
+        const reply = { result: 'ok' };
+        on('tool.call', () => reply);
+        const got = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        expect(got).toEqual(reply);
+    });
+
+    test('a guarded collector in tool.check leaves the verdict unchanged', async ($, on) => {
+        breakState(on);
+        const verdict = { decision: 'allow' as const };
+        on('tool.check', () => verdict);
+        const got = await $.tool.check(CHECK);
+        expect(got).toEqual(verdict);
+    });
+
     test('a failing collector leaves the tool reply unchanged', async ($, on) => {
         breakState(on);
         const reply = { result: 'ok' };

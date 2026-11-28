@@ -29,6 +29,7 @@ export interface Ui {
     oneLine: (e: ResolveInput, spans: readonly ColoredSpan[]) => RenderElement;
     openPane: (args: PaneOpenArgs) => Promise<UiOpenResult>;
     toast: (text: string, options?: ToastOptions) => void;
+    log: (text: string) => void;
 }
 
 function cleanChildren(children: RenderChildren): RenderChildren {
@@ -97,5 +98,9 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
         $.ui.toast(stripControl(text), options);
     }
 
-    return { elements, line, oneLine, openPane, toast };
+    function log(text: string): void {
+        $.ui.log(stripControl(text), { to: 'debug' });
+    }
+
+    return { elements, line, oneLine, openPane, toast, log };
 }
