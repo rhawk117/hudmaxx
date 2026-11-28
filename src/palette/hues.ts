@@ -64,7 +64,7 @@ const TOKYO_SEED: Seed = {
     slate: '#737aa2',
 };
 
-const SEEDS: Readonly<Record<string, Seed>> = {
+const SEEDS: Readonly<Partial<Record<string, Seed>>> = {
     'tokyo-night': TOKYO_SEED,
     'catppuccin-mocha': {
         blue: '#89b4fa',
@@ -177,6 +177,8 @@ function channel(color: string, start: number): number {
 }
 
 /** Even mix of two #rrggbb colours. */
+export const SEEDED_THEME_IDS: readonly string[] = Object.keys(SEEDS);
+
 export function mixColors(first: string, second: string): string {
     const parts = CHANNELS.map((start) => {
         const mixed = Math.round(
@@ -187,13 +189,16 @@ export function mixColors(first: string, second: string): string {
     return `#${parts.join('')}`;
 }
 
-/** Every named hue for one theme; an unknown theme id gets the first seed. */
+/** Every named hue for one theme; a theme id with no seed entry throws. */
 export function huesFor(
     themeId: string,
     text: string,
     dim: string,
 ): Readonly<Record<HueName, string>> {
-    const seed = SEEDS[themeId] ?? TOKYO_SEED;
+    const seed = SEEDS[themeId];
+    if (seed === undefined) {
+        throw new Error(`theme ${themeId} has no hue seeds in SEEDS`);
+    }
     return {
         blue: seed.blue,
         amber: seed.amber,

@@ -1,6 +1,7 @@
 /**
- * Theme registry: the only place colors live. A theme is one object in
- * THEMES; surfaces ask for a role and never hold a hex value.
+ * Theme registry. Colour values live here (base roles) and in hues.ts (the
+ * per-theme hue seeds); surfaces ask for a role and never hold a hex value.
+ * A theme is one object in THEMES and needs a seed entry in hues.ts.
  */
 
 import { HUE_NAMES, huesFor, type SyntaxRole } from './hues';

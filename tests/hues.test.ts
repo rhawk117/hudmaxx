@@ -3,7 +3,13 @@
  * and mixing is an even per-channel average.
  */
 import { describe, expect, test } from 'claude-code/testing';
-import { HUE_NAMES, THEME_BACKGROUNDS, mixColors } from '../src/palette/hues';
+import {
+    HUE_NAMES,
+    SEEDED_THEME_IDS,
+    THEME_BACKGROUNDS,
+    huesFor,
+    mixColors,
+} from '../src/palette/hues';
 import { COLOR_ROLES, THEME_IDS, resolveTheme } from '../src/palette/themes';
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
@@ -40,6 +46,13 @@ describe('named hues', () => {
                 expect(theme.colors[hue]).not.toBe(THEME_BACKGROUNDS[id]);
             }
         }
+    });
+
+    test('every theme has hue seeds and an unseeded id throws', () => {
+        for (const id of THEME_IDS) {
+            expect(SEEDED_THEME_IDS).toContain(id);
+        }
+        expect(() => huesFor('no-such-theme', '#ffffff', '#888888')).toThrow();
     });
 
     test('hues are part of the colour roles', () => {
