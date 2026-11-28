@@ -1,0 +1,284 @@
+/**
+ * Tools box: the pane's tab content inside a bordered box. The top border
+ * carries the tab's title at the left and the four tabs at the right, the
+ * selected one as a badge; the rows between come from the tab builders, and
+ * the Tools tab draws its own aligned table of the turn's last calls. Pure:
+ * a view and a width in, rows of cells out, every row exactly `width` wide.
+ */
+import type { ToolCall } from '../adapter/state';
+import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import type { ColorRole } from '../palette/themes';
+import { formatDuration } from '../render/format';
+import { plainBottom, tableRows, titledTop } from '../render/frame';
+import type { TableColumn } from '../render/frame';
+import type { Cell } from '../render/layout';
+import { displayWidth, truncate } from '../render/width';
+
+import { agentTypeRole } from './agent_row';
+import { PANE_TABS, TABS } from './pane';
+import type { PaneTab, PaneView } from './pane';
+
+const RUNNING_MARK = '✦';
+const MAIN_AGENT = 'main';
+const EMPTY_LABEL = 'no tool calls this turn';
+const NO_DURATION = '-';
+const LAST_CALLS = 6;
+const BODY_ROWS = 14;
+const GAP_WIDTH = 2;
+const SIDE_WIDTH = 4;
+const MIN_TARGET = 16;
+const MS_PER_SECOND = 1000;
+const SECONDS_PER_MINUTE = 60;
+const SECOND_DIGITS = 2;
+const GLYPH_WIDTH = 2;
+const PRIORITY = 1;
+
+const AGENT = 1;
+const GLYPH = 2;
+const TOOL = 3;
+const TARGET = 4;
+const RESULT = 5;
+const DUR = 6;
+const DROP_ORDER: readonly number[] = [DUR, RESULT, AGENT];
+
+const COLUMNS: TableColumn[] = [
+    { header: 'time', priority: 4, align: 'left' },
+    { header: 'agent', priority: 3, align: 'left' },
+    { header: '', priority: 6, align: 'left' },
+    { header: 'tool', priority: 6, align: 'left' },
+    { header: 'target', priority: 6, align: 'left' },
+    { header: 'result', priority: 2, align: 'left' },
+    { header: 'dur', priority: 1, align: 'right' },
+    { header: '', priority: 6, align: 'left' },
+];
+
+function cell(text: string, role: ColorRole): Cell {
+    return { text, priority: PRIORITY, role };
+}
+
+function textOf(cells: readonly Cell[]): string {
+    return cells.map((entry) => entry.text).join('');
+}
+
+function cellsWidth(cells: readonly Cell[]): number {
+    return displayWidth(textOf(cells));
+}
+
+function formatElapsed(ms: number): string {
+    const totalSeconds = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
+    const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
+    const seconds = String(totalSeconds % SECONDS_PER_MINUTE);
+    return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
+}
+
+function turnCalls(feed: readonly ToolCall[]): ToolCall[] {
+    const turn = Math.max(...feed.map((call) => call.turn));
+    return feed.filter((call) => call.turn === turn);
+}
+
+function agentOf(
+    view: PaneView,
+    call: ToolCall,
+): { name: string; role: ColorRole } {
+    const agent = view.agents.find((entry) => entry.id === call.agentId);
+    if (agent === undefined) {
+        return { name: MAIN_AGENT, role: agentTypeRole('general') };
+    }
+    return { name: agent.name, role: agentTypeRole(agent.type) };
+}
+
+function durationText(call: ToolCall, now: number): string {
+    if (call.status === 'running') {
+        return formatDuration(Math.max(0, now - call.at));
+    }
+    if (call.durationMs === null) {
+        return NO_DURATION;
+    }
+    return formatDuration(call.durationMs);
+}
+
+function glyphCell(view: PaneView, call: ToolCall): Cell {
+    if (call.status === 'running') {
+        return cell(`${RUNNING_MARK} `, 'warn');
+    }
+    const glyph = toolGlyph(call.tool, view.glyphs);
+    return cell(`${glyph.glyph} `, glyph.role);
+}
+
+function markCell(view: PaneView, call: ToolCall): Cell {
+    if (call.status === 'running') {
+        return cell('', 'dim');
+    }
+    const role: ColorRole = call.status === 'failed' ? 'bad' : 'ok';
+    return cell(statusGlyph(call.status, view.glyphs), role);
+}
+
+function rawRow(view: PaneView, call: ToolCall, start: number): Cell[] {
+    const agent = agentOf(view, call);
+    const elapsed = call.sinceTurnMs ?? call.at - start;
+    const glyph = toolGlyph(call.tool, view.glyphs);
+    const result = call.status === 'running' ? 'running' : call.result;
+    return [
+        cell(formatElapsed(elapsed), 'dim'),
+        cell(agent.name, agent.role),
+        glyphCell(view, call),
+        cell(call.tool, glyph.role),
+        cell(call.target, 'text'),
+        cell(result, 'dim'),
+        cell(durationText(call, view.now), 'dim'),
+        markCell(view, call),
+    ];
+}
+
+function columnWidth(index: number, rows: readonly Cell[][]): number {
+    let size = displayWidth(COLUMNS[index]?.header ?? '');
+    for (const row of rows) {
+        size = Math.max(size, displayWidth(row[index]?.text ?? ''));
+    }
+    return Math.max(size, index === GLYPH ? GLYPH_WIDTH : 0);
+}
+
+function targetRoom(
+    rows: readonly Cell[][],
+    inner: number,
+    dropped: number,
+): number {
+    const gone = DROP_ORDER.slice(0, dropped);
+    const kept = COLUMNS.map((_column, index) => index).filter(
+        (index) => !gone.includes(index),
+    );
+    let used = GAP_WIDTH * (kept.length - 1);
+    for (const index of kept) {
+        if (index !== TARGET) {
+            used += columnWidth(index, rows);
+        }
+    }
+    return inner - used;
+}
+
+function targetWidth(rows: readonly Cell[][], inner: number): number {
+    let room = 0;
+    for (let dropped = 0; dropped <= DROP_ORDER.length; dropped += 1) {
+        room = targetRoom(rows, inner, dropped);
+        if (room >= MIN_TARGET) {
+            return room;
+        }
+    }
+    return Math.max(0, room);
+}
+
+function fitTarget(row: Cell[], room: number): Cell[] {
+    return row.map((entry, index) => {
+        if (index !== TARGET) {
+            return entry;
+        }
+        return { ...entry, text: truncate(entry.text, room) };
+    });
+}
+
+function toolIndent(header: readonly Cell[], first: readonly Cell[]): number {
+    const at = header.findIndex(
+        (entry) => entry.text.trim() === COLUMNS[TOOL]?.header,
+    );
+    if (at < 0) {
+        return 0;
+    }
+    return cellsWidth(first.slice(0, at));
+}
+
+function errorRow(
+    call: ToolCall,
+    indent: number,
+    inner: number,
+): Cell[] | null {
+    if (call.status !== 'failed' || call.error === null || call.error === '') {
+        return null;
+    }
+    const text = truncate(
+        `${MARKS.elbow} ${call.error}`,
+        Math.max(0, inner - indent),
+    );
+    return [cell(' '.repeat(indent), 'dim'), cell(text, 'bad')];
+}
+
+function toolsRows(view: PaneView, inner: number): Cell[][] {
+    if (view.tools.feed.length === 0) {
+        return [[cell(EMPTY_LABEL, 'dim')]];
+    }
+    const turn = turnCalls(view.tools.feed);
+    const start = Math.min(...turn.map((call) => call.at));
+    const calls = turn.slice(-LAST_CALLS);
+    const raw = calls.map((call) => rawRow(view, call, start));
+    const room = targetWidth(raw, inner);
+    const table = tableRows(
+        COLUMNS,
+        raw.map((row) => fitTarget(row, room)),
+        inner,
+    );
+    const [header = [], ...body] = table;
+    const indent = toolIndent(header, body[0] ?? []);
+    const lines = body.flatMap((row, index) => {
+        const call = calls[index];
+        const error = call === undefined ? null : errorRow(call, indent, inner);
+        return error === null ? [row] : [row, error];
+    });
+    return [header, ...lines];
+}
+
+function bodyRows(view: PaneView, inner: number): Cell[][] {
+    const tab = view.pane.tab;
+    if (tab === 'tools') {
+        return toolsRows(view, inner);
+    }
+    return TABS[tab](view, inner, BODY_ROWS);
+}
+
+function clipRow(cells: readonly Cell[], inner: number): Cell[] {
+    const kept: Cell[] = [];
+    let used = 0;
+    for (const entry of cells) {
+        const text = truncate(entry.text, inner - used);
+        kept.push({ ...entry, text });
+        used += displayWidth(text);
+    }
+    kept.push(cell(' '.repeat(Math.max(0, inner - used)), 'dim'));
+    return kept;
+}
+
+function boxRow(cells: readonly Cell[], inner: number): Cell[] {
+    const edge = (text: string): Cell => cell(text, 'border');
+    return [
+        edge(`${MARKS.bar} `),
+        ...clipRow(cells, inner),
+        edge(` ${MARKS.bar}`),
+    ];
+}
+
+function titleOf(tab: PaneTab): string {
+    const label = PANE_TABS.find((info) => info.tab === tab)?.label ?? tab;
+    if (tab === 'tools') {
+        return `tools ${MARKS.dot} live ${MARKS.dot} all agents`;
+    }
+    return label.toLowerCase();
+}
+
+function tabCells(selected: PaneTab): Cell[] {
+    const cells: Cell[] = [];
+    for (const info of PANE_TABS) {
+        const text = `${info.key} ${info.label}`;
+        if (info.tab === selected) {
+            cells.push(cell(`[${text}]`, 'accent'));
+        } else {
+            cells.push(cell(` ${text} `, 'dim'));
+        }
+    }
+    return cells;
+}
+
+export function toolsBox(view: PaneView, width: number): Cell[][] {
+    const tab = view.pane.tab;
+    const inner = Math.max(0, width - SIDE_WIDTH);
+    const top = titledTop([cell(titleOf(tab), 'text')], tabCells(tab), width);
+    const body = bodyRows(view, inner).map((cells) => boxRow(cells, inner));
+    return [top, ...body, plainBottom(width)];
+}
