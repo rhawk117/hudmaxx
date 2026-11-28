@@ -143,8 +143,9 @@ export function bashCells(command: string): Cell[] {
 
 /**
  * Cuts the cells to the budget the way truncate cuts their joined text: the
- * kept prefix keeps each cell's colour and the ellipsis joins the last kept
- * cell. No cell is split inside a character.
+ * kept prefix keeps each cell's colour and the ellipsis is a cell of its own,
+ * so the engine cannot wrap it away from the text it ends. No cell is split
+ * inside a character.
  */
 function clipCells(cells: readonly Cell[], budget: number): Cell[] {
     const room = Math.max(0, budget);
@@ -168,8 +169,8 @@ function clipCells(cells: readonly Cell[], budget: number): Cell[] {
     if (first === undefined) {
         return [];
     }
-    const last = kept.pop() ?? { ...first, text: '' };
-    return [...kept, { ...last, text: `${last.text}${ELLIPSIS}` }];
+    const last = kept.at(-1) ?? first;
+    return [...kept, { ...last, text: ELLIPSIS }];
 }
 
 function fillCells(cells: readonly Cell[], size: number): Cell[] {

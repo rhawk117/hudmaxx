@@ -179,6 +179,18 @@ describe('statusGlyph', () => {
     });
 });
 
+describe('the status marks the tree and footer draw', () => {
+    test('ok, failed and running are one cell wide in both sets', () => {
+        for (const set of ['nerd', 'unicode'] as const) {
+            for (const status of ['ok', 'failed', 'running'] as const) {
+                const glyph = statusGlyph(status, set);
+                expect(glyph).not.toBe('');
+                expect(displayWidth(glyph)).toBe(1);
+            }
+        }
+    });
+});
+
 describe('failed and nesting marks', () => {
     test('failed status is the cross mark of the target look', () => {
         expect(statusGlyph('failed', 'unicode')).toBe('✕');

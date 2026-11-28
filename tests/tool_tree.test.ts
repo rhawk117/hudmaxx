@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'claude-code/testing';
 
 import type { Cell } from '../src/render/layout';
+import { statusGlyph } from '../src/palette/glyphs';
 import { displayWidth } from '../src/render/width';
 import { SYNTAX_COLOR, toolTreeRows } from '../src/surfaces/tool_tree';
 import type { ToolTreeInput, TreeCall } from '../src/surfaces/tool_tree';
@@ -205,6 +206,30 @@ describe('toolTreeRows', () => {
         expect(narrow[1]).toContain('…');
         for (const text of narrow) {
             expect(displayWidth(text)).toBe(40);
+        }
+    });
+
+    test('a hyphenated path cut by an ellipsis stays one full-width line', () => {
+        const dir =
+            '/tmp/claude-1000/-home-rhawk-projects-personal-cc-marketplace-hudmaxx/11f47914-0d13-4ba0-92c4-70222e744142/scratchpad';
+        const target = `${dir}${dir}/live/notes.txt`;
+        const read = call({
+            tool: 'Read',
+            target,
+            result: '1 hello (2 lines)',
+        });
+        for (const glyphs of ['unicode', 'nerd'] as const) {
+            for (const width of WIDTHS) {
+                const rows = toolTreeRows(input([read], { glyphs }), width);
+                expect(rows).toHaveLength(3);
+                const row = rows[1] ?? [];
+                const text = lines(rows)[1] ?? '';
+                expect(displayWidth(text)).toBe(width);
+                expect(text).toContain('…');
+                expect(row.some((entry) => entry.text === '…')).toBe(true);
+                expect(statusGlyph('ok', glyphs)).not.toBe('');
+                expect(text).toContain(statusGlyph('ok', glyphs));
+            }
         }
     });
 

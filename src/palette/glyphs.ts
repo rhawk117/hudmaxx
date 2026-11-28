@@ -216,11 +216,11 @@ const NERD: GlyphTable = {
     branch: '\u{F418}',
     thought: '\u{F09D1}',
     status: {
-        running: '\u{f110}',
-        ok: '\u{f00c}',
-        failed: '\u{f00d}',
-        idle: '\u{f111}',
-        waiting: '\u{f017}',
+        running: '\u{F0765}',
+        ok: '\u{F012C}',
+        failed: '\u{F0156}',
+        idle: '\u{F0766}',
+        waiting: '\u{F0150}',
     },
 };
 
