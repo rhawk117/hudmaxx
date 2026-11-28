@@ -13,10 +13,11 @@ import { renderMermaid } from '../render/mermaid';
 import { MERMAID_LANGUAGE, mermaidKey } from './fingerprint';
 
 const MMDFLUX_COMMAND = 'mmdflux';
-const MMDFLUX_TIMEOUT_MS = 5000;
+const MMDFLUX_TIMEOUT_MS = 4000;
+const TURN_BUDGET_MS = 4000;
 const FENCE = '```';
 
-export type MermaidDeps = Pick<Deps, 'state' | 'process'>;
+export type MermaidDeps = Pick<Deps, 'state' | 'process' | 'clock'>;
 
 function opensMermaid(line: string): boolean {
     const trimmed = line.trim();
@@ -49,10 +50,11 @@ export function mermaidBlocks(text: string): string[] {
 async function runMmdflux(
     processes: Processes,
     source: string,
+    timeoutMs: number,
 ): Promise<string | null> {
     const result = await processes.run(MMDFLUX_COMMAND, [], {
         stdin: source,
-        timeoutMs: MMDFLUX_TIMEOUT_MS,
+        timeoutMs,
     });
     if (result?.code !== 0) {
         return null;
@@ -76,14 +78,20 @@ export async function recordMermaidWith(
     if (e.agentId !== undefined) {
         return;
     }
-    const { state, process } = deps;
+    const { state, process, clock } = deps;
+    const startedAt = await clock.now();
     const cache = await state.mermaid.get();
     for (const source of mermaidBlocks(e.answer)) {
         const key = mermaidKey(source);
         if (cache[key] !== undefined || renderMermaid(source) !== null) {
             continue;
         }
-        const diagram = await runMmdflux(process, source);
+        const remaining = TURN_BUDGET_MS - ((await clock.now()) - startedAt);
+        if (remaining <= 0) {
+            return;
+        }
+        const timeoutMs = Math.min(MMDFLUX_TIMEOUT_MS, remaining);
+        const diagram = await runMmdflux(process, source, timeoutMs);
         if (diagram !== null) {
             await state.mermaid.update((current) =>
                 capCache({ ...current, [key]: diagram }),

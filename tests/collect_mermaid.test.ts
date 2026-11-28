@@ -3,7 +3,7 @@
  * binary and cached; a missing binary caches nothing and fails nothing. The
  * real binary is not installed, so the process run is stubbed.
  */
-import type { On } from 'claude-code';
+import type { On, ProcessRunResult } from 'claude-code';
 import type { Engine } from 'claude-code/testing';
 import { describe, expect, test } from 'claude-code/testing';
 
@@ -14,6 +14,7 @@ import { mermaidKey } from '../src/signals/fingerprint';
 const BAD = 'not a diagram';
 const GOOD = 'graph TD\n  A --> B';
 const FENCE = '```';
+const TURN_BUDGET_MS = 4000;
 // NOTE:: its hash, without the letter prefix, is all digits (89779880)
 const DIGIT_SOURCE = `${BAD} 12`;
 
@@ -22,10 +23,21 @@ interface Write {
     value: unknown;
 }
 
-type Run = 'diagram' | 'fail' | 'throw';
+type Run = 'diagram' | 'fail' | 'slow' | 'throw';
 
 function reply(...sources: string[]): string {
     return sources.map((s) => `${FENCE}mermaid\n${s}\n${FENCE}`).join('\n\n');
+}
+
+function answer(run: Run): ProcessRunResult {
+    const isFailure = run === 'fail' || run === 'slow';
+    return {
+        exitCode: isFailure ? 127 : 0,
+        stdout: isFailure ? '' : 'DIAGRAM',
+        stderr: '',
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+    };
 }
 
 function stub(
@@ -35,28 +47,25 @@ function stub(
     cache: () => Record<string, string>;
     runs: () => number;
     stdins: () => string[];
+    elapsed: () => number;
 } {
     let cache: Record<string, string> = {};
     let runs = 0;
+    let now = 0;
+    // NOTE:: a slow run spends its whole timeout on the stubbed clock
+    on('clock.now', () => ({ value: now }));
     const stdins: string[] = [];
     on('turn.complete', () => ({ text: '' }));
     on('process.run', (_api, e) => {
         runs += 1;
         stdins.push(e.init?.stdin ?? '');
+        if (run === 'slow') {
+            now += e.init?.timeoutMs ?? Infinity;
+        }
         if (run === 'throw') {
             throw new Error('spawn mmdflux ENOENT');
         }
-        const exitCode = run === 'fail' ? 127 : 0;
-        const stdout = run === 'fail' ? '' : 'DIAGRAM';
-        return {
-            value: {
-                exitCode,
-                stdout,
-                stderr: '',
-                isStdoutTruncated: false,
-                isStderrTruncated: false,
-            },
-        };
+        return { value: answer(run) };
     });
     on('state.get', (_api, e) => {
         const held =
@@ -70,7 +79,12 @@ function stub(
         }
         return { value: { isSet: true, version: 1 } };
     });
-    return { cache: () => cache, runs: () => runs, stdins: () => stdins };
+    return {
+        cache: () => cache,
+        runs: () => runs,
+        stdins: () => stdins,
+        elapsed: () => now,
+    };
 }
 
 async function complete($: Engine, answer: string): Promise<void> {
@@ -137,6 +151,13 @@ describe('collectMermaid', () => {
         expect(keys).not.toContain(mermaidKey(sources[0] ?? ''));
         expect(keys).toContain(mermaidKey(sources[MAX_DIAGRAMS] ?? ''));
         expect(keys).toContain(mermaidKey(DIGIT_SOURCE));
+    });
+
+    test('spends at most four seconds on the binary in one turn', async ($, on) => {
+        const seen = stub(on, 'slow');
+        await complete($, reply(BAD, `${BAD} two`));
+        expect(seen.runs()).toBe(1);
+        expect(seen.elapsed()).toBeLessThanOrEqual(TURN_BUDGET_MS);
     });
 
     test('never builds a key from digits alone', () => {

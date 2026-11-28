@@ -42,6 +42,7 @@ const TAIL = {
 const SETTLE_TURNS = 50;
 const NOW = 1_000;
 const INTERVAL_MS = 60_000;
+const MAX_TIMEOUT_MS = 2000;
 
 const REPO: Repo = {
     isInside: true,
@@ -65,17 +66,21 @@ interface Fixture {
     deps: GitDeps;
     throttle: PrThrottle;
     ghCalls: () => number;
+    timeouts: () => Array<number | undefined>;
     logs: () => string[];
 }
 
 function createFixture(repo: Repo, clockAt: () => number = () => NOW): Fixture {
     let ghCalls = 0;
+    const timeouts: Array<number | undefined> = [];
     const logs: string[] = [];
     async function run(
         command: string,
         args: readonly string[],
+        init?: { timeoutMs?: number },
     ): Promise<ProcessResult | null> {
         await Promise.resolve();
+        timeouts.push(init?.timeoutMs);
         if (command === 'gh') {
             ghCalls += 1;
             return { code: repo.gh.exitCode, stdout: repo.gh.stdout };
@@ -104,6 +109,7 @@ function createFixture(repo: Repo, clockAt: () => number = () => NOW): Fixture {
         deps,
         throttle: { lastAt: null },
         ghCalls: () => ghCalls,
+        timeouts: () => timeouts,
         logs: () => logs,
     };
 }
@@ -151,6 +157,15 @@ function stubGit(on: On, repo: Repo): () => GitState | null {
 }
 
 describe('refreshGitWith', () => {
+    test('gives every git and gh call a timeout of at most two seconds', async () => {
+        const fixture = createFixture(REPO);
+        await refresh(fixture);
+        expect(fixture.timeouts()).toHaveLength(3);
+        for (const timeoutMs of fixture.timeouts()) {
+            expect(timeoutMs).toBeLessThanOrEqual(MAX_TIMEOUT_MS);
+        }
+    });
+
     test('records branch, ahead, dirty and review state', async () => {
         const fixture = createFixture(REPO);
         await refresh(fixture);

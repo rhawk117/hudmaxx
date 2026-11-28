@@ -94,11 +94,11 @@ function registerTurnEvents(on: On, config: HudConfig): void {
     on('turn.complete', async ($, e, next) => {
         await guarded($, 'recordTurnComplete', () => recordTurnComplete($, e));
         await guarded($, 'clearPermission', () => clearPermission($));
-        await guarded($, 'recordMermaid', () => recordMermaid($, e));
         await guarded($, 'sampleUsage', () => sampleUsage($, e));
-        await guarded($, 'announcePace', () => announcePace($, config));
-        await guarded($, 'refreshGit', () => refreshGit($));
         await guarded($, 'writeSnapshot', () => writeSnapshot($));
+        await guarded($, 'announcePace', () => announcePace($, config));
+        await guarded($, 'recordMermaid', () => recordMermaid($, e));
+        await guarded($, 'refreshGit', () => refreshGit($));
         return next(e);
     });
 }

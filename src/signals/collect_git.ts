@@ -18,6 +18,7 @@ export interface PrThrottle {
 }
 
 const PR_INTERVAL_MS = 60_000;
+const GIT_TIMEOUT_MS = 2000;
 const GIT_ENV: Record<string, string> = { ['GIT_OPTIONAL_LOCKS']: '0' };
 
 const throttle: PrThrottle = { lastAt: null };
@@ -33,7 +34,7 @@ async function readAhead(processes: Processes): Promise<number | null> {
     const result = await processes.run(
         'git',
         ['rev-list', '--count', '@{upstream}..HEAD'],
-        { env: GIT_ENV },
+        { env: GIT_ENV, timeoutMs: GIT_TIMEOUT_MS },
     );
     if (result?.code !== 0) {
         return null;
@@ -68,6 +69,7 @@ interface StatusFacts {
 async function readStatus(processes: Processes): Promise<StatusFacts> {
     const result = await processes.run('git', ['status', '--porcelain'], {
         env: GIT_ENV,
+        timeoutMs: GIT_TIMEOUT_MS,
     });
     if (result?.code !== 0) {
         return { changed: null, untracked: null, isDirty: null };
@@ -84,12 +86,11 @@ interface PrFacts {
 const NO_PR: PrFacts = { prState: null, prNumber: null };
 
 async function readReviewState(processes: Processes): Promise<PrFacts> {
-    const result = await processes.run('gh', [
-        'pr',
-        'view',
-        '--json',
-        'reviewDecision,number',
-    ]);
+    const result = await processes.run(
+        'gh',
+        ['pr', 'view', '--json', 'reviewDecision,number'],
+        { timeoutMs: GIT_TIMEOUT_MS },
+    );
     if (result?.code !== 0) {
         return NO_PR;
     }
