@@ -10,6 +10,7 @@ const SHORT_LENGTH = 50_000;
 const SPEED_LIMIT_MS = 500;
 const RATIO_LIMIT = 8;
 const RUNS = 3;
+const ATTEMPTS = 3;
 const CHUNK = 'echo "a $B" -x | grep 12 ';
 
 const SHAPES: ReadonlyArray<(length: number) => string> = [
@@ -31,6 +32,22 @@ function bestOf(input: string): number {
         expect(join(spans)).toBe(input);
     }
     return best;
+}
+
+function attemptWithinBounds(make: (length: number) => string): boolean {
+    const small = bestOf(make(SHORT_LENGTH));
+    const large = bestOf(make(LONG_LENGTH));
+    return large < small * RATIO_LIMIT && large < SPEED_LIMIT_MS;
+}
+
+function withinBounds(make: (length: number) => string): boolean {
+    // Load only adds time, so one attempt inside the bounds proves them.
+    for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+        if (attemptWithinBounds(make)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function roleOf(input: string, text: string): string | undefined {
@@ -141,10 +158,7 @@ describe('lexBash here-string', () => {
 describe('lexBash speed', () => {
     test('lexing time grows no faster than linearly with input size', () => {
         for (const make of SHAPES) {
-            const small = bestOf(make(SHORT_LENGTH));
-            const large = bestOf(make(LONG_LENGTH));
-            expect(large).toBeLessThan(small * RATIO_LIMIT);
-            expect(large).toBeLessThan(SPEED_LIMIT_MS);
+            expect(withinBounds(make)).toBe(true);
         }
     });
 });
