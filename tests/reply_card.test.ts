@@ -33,6 +33,7 @@ const VIEW: ReplyView = {
     stats: STATS,
     agentName: 'main',
     turn: 2,
+    contextPercent: 30,
     glyphs: 'unicode',
 };
 
@@ -53,7 +54,7 @@ describe('replyHeaderCells', () => {
         for (const columns of [80, 110, 144, 200]) {
             const line = topLine(VIEW, columns);
             expect(line).toMatch(
-                /^─ ◆ main · claude-opus-4 · high · thinking on · turn 2 ─+ 0:04 ─$/,
+                /^─ ☺ main · claude-opus-4 · high · thinking on · turn 2 ─+ 0:04 ─$/,
             );
             expect(displayWidth(line)).toBe(columns - 2);
         }
@@ -61,13 +62,13 @@ describe('replyHeaderCells', () => {
 
     test('drops thinking, then effort, then model when narrow', () => {
         expect(texts(VIEW, 60)).toEqual([
-            '◆ main',
+            '☺ main',
             'claude-opus-4',
             'high',
             'turn 2',
         ]);
-        expect(texts(VIEW, 46)).toEqual(['◆ main', 'claude-opus-4', 'turn 2']);
-        expect(texts(VIEW, 32)).toEqual(['◆ main', 'turn 2']);
+        expect(texts(VIEW, 46)).toEqual(['☺ main', 'claude-opus-4', 'turn 2']);
+        expect(texts(VIEW, 32)).toEqual(['☺ main', 'turn 2']);
         for (const columns of [60, 46, 32]) {
             const line = topLine(VIEW, columns);
             expect(displayWidth(line)).toBe(columns - 2);
@@ -75,9 +76,18 @@ describe('replyHeaderCells', () => {
         }
     });
 
+    test('the face follows the context use and the glyph set', () => {
+        const calm = texts(VIEW, 80)[0];
+        const full = texts({ ...VIEW, contextPercent: 90 }, 80)[0];
+        expect(calm).toBe('☺ main');
+        expect(full).toBe('☹ main');
+        const nerd = texts({ ...VIEW, glyphs: 'nerd' }, 80)[0];
+        expect(nerd).toMatch(/^\u{F0C71} main$/u);
+    });
+
     test('shows the agent only without stats', () => {
         const view = { ...VIEW, stats: null, turn: null };
-        expect(texts(view, 80)).toEqual(['◆ main']);
+        expect(texts(view, 80)).toEqual(['☺ main']);
         expect(displayWidth(topLine(view, 80))).toBe(78);
     });
 });
@@ -237,7 +247,7 @@ describe('registerReplyCard', () => {
         stubState(on, [{ ...STATS, rows: ['other'] }]);
         const m = await mountReply($, { isFirstOfReply: true });
         expect(
-            await m.find({ type: 'Text', text: '\u{F1A1A} main' }),
+            await m.find({ type: 'Text', text: '\u{F01F5} main' }),
         ).toBeDefined();
         expect(await m.find({ type: 'Text', text: 'turn' })).toBeUndefined();
         expect(

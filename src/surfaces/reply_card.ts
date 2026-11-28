@@ -18,7 +18,8 @@ import type {
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { ColoredSpan, Ui } from '../adapter/ui';
-import { BOX, MARKS, toolGlyph } from '../palette/glyphs';
+import { faceFor } from '../palette/faces';
+import { BOX, MARKS } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
@@ -58,6 +59,7 @@ export interface ReplyView {
     stats: ReplyStats | null;
     agentName: string;
     turn: number | null;
+    contextPercent: number | null;
     glyphs: GlyphSet;
 }
 
@@ -114,14 +116,8 @@ function optionalCell(
 }
 
 function withSeparators(cells: readonly Cell[]): Cell[] {
-    const joined: Cell[] = [];
-    for (const [index, cell] of cells.entries()) {
-        if (index > 0) {
-            joined.push({ text: SEPARATOR, priority: 1, role: 'dim' });
-        }
-        joined.push(cell);
-    }
-    return joined;
+    const gap: Cell = { text: SEPARATOR, priority: 1, role: 'dim' };
+    return cells.flatMap((cell, index) => (index === 0 ? [cell] : [gap, cell]));
 }
 
 function titleCells(agent: Cell, stats: ReplyStats, turn: number): Cell[] {
@@ -150,23 +146,22 @@ export function replyHeaderCells(
     view: ReplyView,
     columns: number,
 ): ReplyHeader {
-    const mark = toolGlyph('Agent', view.glyphs).glyph;
+    const face = faceFor(
+        view.stats?.model ?? '',
+        view.contextPercent,
+        view.glyphs,
+    );
     const agent: Cell = {
-        text: `${mark} ${view.agentName}`,
+        text: `${face.icon} ${view.agentName}`,
         priority: PRIORITY.agent,
-        role: 'accent',
+        role: face.hue,
     };
     if (view.stats === null || view.turn === null) {
         return { title: [agent], tail: [] };
     }
-    const tail: Cell[] = [
-        {
-            text: elapsedText(view.stats.apiMs),
-            priority: 1,
-            role: 'dim',
-        },
-    ];
-    const room = columns - TAIL_FRAME - displayWidth(tail[0]?.text ?? '');
+    const elapsed = elapsedText(view.stats.apiMs);
+    const tail: Cell[] = [{ text: elapsed, priority: 1, role: 'dim' }];
+    const room = columns - TAIL_FRAME - displayWidth(elapsed);
     const fitted = fitSegments(
         titleCells(agent, view.stats, view.turn),
         room,
@@ -231,10 +226,12 @@ async function readView(
     const replies = await state.replies.get();
     const stats = findReplyStats(replies, messageId);
     const agents = await state.agents.get();
+    const measure = await state.measure.get();
     return {
         stats,
         agentName: agentNameOf(stats, agents),
         turn: stats?.turn ?? null,
+        contextPercent: measure.contextPercent,
         glyphs,
     };
 }
