@@ -10,7 +10,10 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import { MAX_ANSWERS } from '../src/adapter/state';
 import type { QuestionsState, StoredAnswer } from '../src/adapter/state';
-import { answerKey } from '../src/signals/collect_questions';
+import {
+    MAX_STORED_ANSWERS,
+    answerKey,
+} from '../src/signals/collect_questions';
 
 const NOW = 1_700_000_000_000;
 const QUESTION = 'Which library should we use?';
@@ -28,7 +31,12 @@ const REPLY = {
 function stubQuestions(
     on: On,
     seed: Record<string, unknown> = {},
-): { written: () => QuestionsState | null; held: Map<string, unknown> } {
+): {
+    written: () => QuestionsState | null;
+    held: Map<string, unknown>;
+    reads: { count: number };
+} {
+    const reads = { count: 0 };
     const held = new Map<string, unknown>();
     let last: QuestionsState | null = null;
     for (const [key, value] of Object.entries(seed)) {
@@ -39,10 +47,15 @@ function stubQuestions(
         held.set(write.key, write.value);
         return { value: undefined };
     });
+    on('store.delete', (_api, e) => {
+        held.delete((e as unknown as StateEvent).key);
+        return { value: undefined };
+    });
     on('store.keys', () => ({ value: [...held.keys()] }));
-    on('store.get', (_api, e) => ({
-        value: held.get((e as unknown as StateEvent).key),
-    }));
+    on('store.get', (_api, e) => {
+        reads.count += 1;
+        return { value: held.get((e as unknown as StateEvent).key) };
+    });
     on('clock.now', () => ({ value: NOW }));
     on('classic.SessionStart', () => ({}));
     on('state.get', () => ({ value: { value: undefined, version: 1 } }));
@@ -54,7 +67,7 @@ function stubQuestions(
         return { value: { isSet: true, version: 1 } };
     });
     on('tool.call', () => REPLY);
-    return { written: () => last, held };
+    return { written: () => last, held, reads };
 }
 
 function stored(at: number): StoredAnswer {
@@ -133,5 +146,31 @@ describe('collectQuestions', () => {
         expect(recent).toHaveLength(MAX_ANSWERS);
         expect(recent.at(-1)?.at).toBe(total);
         expect(recent[0]?.at).toBe(total - MAX_ANSWERS + 1);
+    });
+
+    test('keeps at most the retention limit after 300 answers and reads only the newest', async ($, on) => {
+        const seed: Record<string, unknown> = {};
+        for (let at = 1; at <= 300; at += 1) {
+            seed[answerKey(at, `question ${String(at)}`)] = stored(at);
+        }
+        const seen = stubQuestions(on, seed);
+        await $.tool.call({
+            tool: 'AskUserQuestion',
+            questions: [
+                {
+                    question: QUESTION,
+                    header: 'Library',
+                    options: [],
+                    multiSelect: false,
+                },
+            ],
+        });
+        expect(seen.held.size).toBe(MAX_STORED_ANSWERS);
+        expect(seen.held.has(answerKey(NOW, QUESTION))).toBe(true);
+        expect(seen.held.has(answerKey(1, 'question 1'))).toBe(false);
+        seen.reads.count = 0;
+        await $.classic.SessionStart({ source: 'startup' });
+        expect(seen.reads.count).toBeLessThanOrEqual(MAX_STORED_ANSWERS);
+        expect(seen.written()?.recent).toHaveLength(MAX_ANSWERS);
     });
 });

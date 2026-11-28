@@ -15,6 +15,7 @@ import { fingerprint } from './fingerprint';
 
 const ANSWER_PREFIX = 'answer/';
 const ASK_TOOL = 'AskUserQuestion';
+export const MAX_STORED_ANSWERS = 200;
 
 export type QuestionsDeps = Pick<Deps, 'state' | 'store' | 'clock'>;
 
@@ -72,6 +73,24 @@ function readAnswers(reply: unknown): Record<string, unknown> | null {
     return answers;
 }
 
+function keyTime(key: string): number {
+    const stamp = key.slice(ANSWER_PREFIX.length).split('-')[0] ?? '';
+    const at = Number(stamp);
+    return Number.isNaN(at) ? 0 : at;
+}
+
+function oldestFirst(keys: readonly string[]): string[] {
+    return [...keys].sort((left, right) => keyTime(left) - keyTime(right));
+}
+
+async function pruneAnswers(deps: QuestionsDeps): Promise<void> {
+    const keys = oldestFirst(await deps.store.list(ANSWER_PREFIX));
+    const surplus = keys.length - MAX_STORED_ANSWERS;
+    for (const key of keys.slice(0, Math.max(surplus, 0))) {
+        await deps.store.remove(key);
+    }
+}
+
 function newestOf(answers: readonly StoredAnswer[]): StoredAnswer[] {
     return answers.slice(-MAX_ANSWERS);
 }
@@ -91,6 +110,7 @@ async function storeAnswer(
         answer,
     };
     await deps.store.put(key, stored);
+    await pruneAnswers(deps);
     await deps.state.questions.update((current) => ({
         count: current.count + 1,
         recent: newestOf([...current.recent, stored]),
@@ -137,7 +157,9 @@ function isStoredAnswer(value: unknown): value is StoredAnswer {
 }
 
 export async function loadAnswersWith(deps: QuestionsDeps): Promise<void> {
-    const keys = await deps.store.list(ANSWER_PREFIX);
+    const keys = oldestFirst(await deps.store.list(ANSWER_PREFIX)).slice(
+        -MAX_ANSWERS,
+    );
     const loaded: StoredAnswer[] = [];
     for (const key of keys) {
         const value = await deps.store.get<unknown>(key);
