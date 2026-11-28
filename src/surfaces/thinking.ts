@@ -16,6 +16,7 @@ import { stripControl } from '../render/clean';
 import type { Cell } from '../render/layout';
 import { resolveTheme } from '../palette/themes';
 import { displayWidth } from '../render/width';
+import { wrapText } from './agent_message';
 import type { HudConfig } from '../signals/config';
 
 const RAIL = '▏ ';
@@ -25,9 +26,8 @@ const FOLD_RULE = '┄';
 const FOLD_AT = 3;
 const PRIORITY = 0;
 const FALLBACK_COLUMNS = 80;
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const SEPARATOR = ` ${MARKS.dot} `;
-const TRAILING = /[.,;!?)]+$/u;
+const TRAILING = /(?:\(\))?[.,;!?)]*$/u;
 const CODE_PATTERNS = [
     /^`[^`]+`$/u,
     /^[\w./-]+:\d+$/u,
@@ -63,57 +63,14 @@ export function isCode(word: string): boolean {
     return CODE_PATTERNS.some((pattern) => pattern.test(bare));
 }
 
-function sliceWidth(text: string, width: number): string {
-    let out = '';
-    for (const { segment } of GRAPHEMES.segment(text)) {
-        if (out !== '' && displayWidth(out + segment) > width) {
-            break;
-        }
-        out += segment;
-    }
-    return out;
-}
-
-function splitLong(word: string, width: number): string[] {
-    const parts: string[] = [];
-    let rest = word;
-    while (displayWidth(rest) > width) {
-        const head = sliceWidth(rest, width);
-        parts.push(head);
-        rest = rest.slice(head.length);
-    }
-    parts.push(rest);
-    return parts;
-}
-
-function wrapLine(line: string, width: number): string[] {
-    const rows: string[] = [];
-    let current = '';
-    const words = line
-        .split(' ')
-        .filter((word) => word !== '')
-        .flatMap((word) => splitLong(word, width));
-    for (const word of words) {
-        const next = current === '' ? word : `${current} ${word}`;
-        if (displayWidth(next) <= width) {
-            current = next;
-            continue;
-        }
-        rows.push(current);
-        current = word;
-    }
-    if (current !== '') {
-        rows.push(current);
-    }
-    return rows;
-}
-
 /** The thought as wrapped lines, each control character a space. */
 export function wrapThought(text: string, width: number): string[] {
     return text
         .split('\n')
         .map((line) => stripControl(line).trim())
-        .flatMap((line) => wrapLine(line, width));
+        .filter((line) => line !== '')
+        .flatMap((line) => wrapText(line, width))
+        .filter((row) => row !== '');
 }
 
 function bodyRow(line: string): Cell[] {
