@@ -12,7 +12,6 @@ import { createClock } from '../adapter/clock';
 import { createState } from '../adapter/state';
 import type { AgentFacts } from '../adapter/state';
 import { createUi } from '../adapter/ui';
-import type { ColoredSpan } from '../adapter/ui';
 import { faceFor } from '../palette/faces';
 import { MARKS } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
@@ -21,6 +20,7 @@ import type { Theme } from '../palette/themes';
 import { formatDuration } from '../render/format';
 import { titledTop } from '../render/frame';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
 
@@ -159,13 +159,6 @@ export function messageView(
     return { sender, model: agent?.model ?? null, elapsedMs, glyphs };
 }
 
-function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
-    return cells.map((cell) => ({
-        text: cell.text,
-        color: theme.colors[cell.role],
-    }));
-}
-
 export function registerAgentMessage(on: On, config: HudConfig): void {
     on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
         const sender = e.props.from?.name ?? '';
@@ -216,7 +209,9 @@ function drawCard(
         top: 0,
         left: 1,
         width: inner,
-        children: [ui.line(e, paint(messageHeaderRow(view, columns), theme))],
+        children: [
+            ui.line(e, paintCells(messageHeaderRow(view, columns), theme)),
+        ],
     });
     return elements.Box({ flexDirection: 'column', children: [card, title] });
 }

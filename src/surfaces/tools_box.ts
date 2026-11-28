@@ -16,6 +16,7 @@ import { formatDuration } from '../render/format';
 import { plainBottom, tableRows } from '../render/frame';
 import type { TableColumn } from '../render/frame';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { displayWidth, truncate } from '../render/width';
 
 import { agentTypeRole } from './agent_row';
@@ -282,13 +283,7 @@ function coloredLine(
     e: ResolveInput,
     view: BoxSource,
 ): (cells: readonly Cell[]) => RenderElement {
-    return (cells) => {
-        const parts = cells.map((entry) => ({
-            text: entry.text,
-            color: view.theme.colors[entry.role],
-        }));
-        return ui.line(e, parts);
-    };
+    return (cells) => ui.line(e, paintCells(cells, view.theme));
 }
 
 /**

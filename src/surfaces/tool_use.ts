@@ -29,6 +29,7 @@ import { BURST_FRAMES } from '../palette/sparkle';
 import { burst, shimmer, twinkle } from '../render/animate';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { displayWidth, truncate } from '../render/width';
 import { FRAME_MS } from '../signals/animate';
 import type { HudConfig } from '../signals/config';
@@ -439,18 +440,15 @@ function standaloneRow(
     cells: readonly Cell[],
     theme: Theme,
 ): RenderElement {
-    const children = cells.map((cell, index) => {
-        const glued = (cell as RowCell).glued === true;
+    const children = paintCells(cells, theme).map((span, index) => {
+        const glued = (cells[index] as RowCell).glued === true;
         const lead = index === 0 || glued ? '' : CELL_GAP;
-        const props: Parameters<typeof table.Text>[0] = {
-            children: [`${lead}${cell.text}`],
-            color: theme.colors[cell.role],
+        const { text, ...style } = span;
+        return table.Text({
+            children: [`${lead}${text}`],
+            ...style,
             wrap: 'truncate-end',
-        };
-        if (cell.bold === true) {
-            props.weight = 'bold';
-        }
-        return table.Text(props);
+        });
     });
     return table.Box({ flexDirection: 'row', children });
 }

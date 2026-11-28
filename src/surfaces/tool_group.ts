@@ -13,8 +13,7 @@ import type { AgentCall, AgentFacts, ToolCall } from '../adapter/state';
 import type { ColoredSpan, Ui } from '../adapter/ui';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
-import type { Theme } from '../palette/themes';
-import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import type { HudConfig } from '../signals/config';
 import { pendingBox } from './tool_use';
 import { toolTreeRows } from './tool_tree';
@@ -168,13 +167,6 @@ export function buildTreeInput(view: GroupView): ToolTreeInput {
     };
 }
 
-function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
-    return cells.map((cell) => ({
-        text: cell.text,
-        color: theme.colors[cell.role],
-    }));
-}
-
 function treeElement(ui: Ui, e: ResolveInput, lines: readonly ColoredSpan[][]) {
     const children = lines.map((spans) => ui.line(e, spans));
     return ui.elements(e).Box({ flexDirection: 'column', children });
@@ -204,7 +196,7 @@ export function registerToolGroup(on: On, config: HudConfig): void {
         const tree = treeElement(
             ui,
             e,
-            rows.map((cells) => paint(cells, theme)),
+            rows.map((cells) => paintCells(cells, theme)),
         );
         const box = await pendingBox({
             ui,

@@ -15,6 +15,7 @@ import { resolveTheme } from '../palette/themes';
 import type { ColorRole } from '../palette/themes';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { formatDuration, formatMoney, formatPercent } from '../render/format';
 import { sparkline } from '../render/spark';
 import { truncate } from '../render/width';
@@ -244,9 +245,9 @@ export function registerAgentRow(on: On, config: HudConfig): void {
         const cells = agentRowCells(view, columns);
         return ui.line(
             e,
-            cells.map((cell, index) => ({
-                text: (index > 0 ? SEPARATOR : '') + cell.text,
-                color: theme.colors[cell.role],
+            paintCells(cells, theme).map((span, index) => ({
+                ...span,
+                text: (index > 0 ? SEPARATOR : '') + span.text,
             })),
         );
     });

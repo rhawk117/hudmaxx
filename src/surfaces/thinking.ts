@@ -8,12 +8,13 @@
 import type { EngineInterface, RenderElement, ResolveInput } from 'claude-code';
 
 import { createUi } from '../adapter/ui';
-import type { ColoredSpan, Ui } from '../adapter/ui';
+import type { Ui } from '../adapter/ui';
 import { MARKS, thoughtGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import type { ColorRole, Theme } from '../palette/themes';
 import { stripControl } from '../render/clean';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { resolveTheme } from '../palette/themes';
 import { displayWidth } from '../render/width';
 import { wrapText } from './agent_message';
@@ -122,14 +123,6 @@ export function thinkingRows(input: ThinkingInput): Cell[][] {
     ];
 }
 
-function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
-    return cells.map((entry) => ({
-        text: entry.text,
-        color: theme.colors[entry.role],
-        italic: entry.italic === true,
-    }));
-}
-
 /** The drawn block, or null when the thought is empty. */
 export function drawThinking(
     ui: Ui,
@@ -142,7 +135,7 @@ export function drawThinking(
     }
     return ui.elements(e).Box({
         flexDirection: 'column',
-        children: rows.map((row) => ui.oneLine(e, paint(row, view.theme))),
+        children: rows.map((row) => ui.oneLine(e, paintCells(row, view.theme))),
     });
 }
 

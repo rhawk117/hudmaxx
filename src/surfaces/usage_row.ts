@@ -13,6 +13,7 @@ import type { ColorRole, Theme } from '../palette/themes';
 import { formatPercent, formatResetTime, formatTokens } from '../render/format';
 import { zoneRole } from '../render/gauge';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
 import { COMPACT_AT_PERCENT } from '../signals/context';
@@ -270,16 +271,13 @@ export function aboveRow(table: Table, at: Placement, below: Tree): Tree {
     const cells = buildUsageRow(view, columns);
     const usage = table.Box({
         flexDirection: 'row',
-        children: cells.map((entry) => {
-            const props: Parameters<Table['Text']>[0] = {
-                children: [entry.text],
-                color: view.theme.colors[entry.role],
+        children: paintCells(cells, view.theme).map((span) => {
+            const { text, ...style } = span;
+            return table.Text({
+                children: [text],
+                ...style,
                 wrap: 'truncate-end',
-            };
-            if (entry.bold === true) {
-                props.weight = 'bold';
-            }
-            return table.Text(props);
+            });
         }),
     });
     return table.Box({ flexDirection: 'column', children: [usage, below] });

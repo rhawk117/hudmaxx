@@ -29,6 +29,7 @@ import type { Group } from '../render/groups';
 import { displayWidth, truncate } from '../render/width';
 import { aboveRow } from './usage_row';
 import type { Cell } from '../render/layout';
+import { paintCell } from '../render/paint';
 import type { HudConfig } from '../signals/config';
 import { primaryActivity } from '../signals/activity';
 import { summarizeCache } from '../signals/cache';
@@ -281,14 +282,15 @@ export function registerBand(on: On, config: HudConfig): void {
         const table = ui.elements(e);
         const line = table.Box({
             flexDirection: 'row',
-            children: cells.map((cell) =>
-                table.Text({
-                    children: [cell.text],
-                    color: view.theme.colors[cell.role],
+            children: cells.map((cell) => {
+                const { text, ...style } = paintCell(cell, view.theme);
+                return table.Text({
+                    children: [text],
+                    ...style,
                     wrap: 'truncate-end',
                     inverse: cell.role.startsWith('grade'),
-                }),
-            ),
+                });
+            }),
         });
         const band = table.Box({
             flexDirection: 'row',

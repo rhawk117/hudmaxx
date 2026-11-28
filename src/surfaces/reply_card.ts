@@ -17,7 +17,7 @@ import type {
     ReplyStats,
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
-import type { ColoredSpan, Ui } from '../adapter/ui';
+import type { Ui } from '../adapter/ui';
 import { faceFor } from '../palette/faces';
 import { BOX, MARKS } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
@@ -28,6 +28,7 @@ import type { ReplyPart } from '../render/callouts';
 import { ruleLine, titledTop } from '../render/frame';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
+import { paintCells } from '../render/paint';
 import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
 
@@ -237,13 +238,6 @@ async function readView(
     };
 }
 
-function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
-    return cells.map((cell) => ({
-        text: cell.text,
-        color: theme.colors[cell.role],
-    }));
-}
-
 /**
  * The top border without its two corners: the header row laid over the
  * border is exactly as wide as the space between them.
@@ -284,10 +278,10 @@ function footerRows(
         glyphs,
     });
     return [
-        ui.line(e, paint(ruleLine(columns), theme)),
+        ui.line(e, paintCells(ruleLine(columns), theme)),
         ui.elements(e).Box({
             paddingX: BODY_PAD,
-            children: [ui.line(e, paint(cells, theme))],
+            children: [ui.line(e, paintCells(cells, theme))],
         }),
     ];
 }
@@ -333,7 +327,7 @@ export function registerReplyCard(on: On, config: HudConfig): void {
             top: 0,
             left: 1,
             width: columns - BORDER_SIDES,
-            children: [ui.line(e, paint(header, theme))],
+            children: [ui.line(e, paintCells(header, theme))],
         });
         return elements.Box({
             flexDirection: 'column',

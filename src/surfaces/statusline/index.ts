@@ -12,6 +12,7 @@ import { createDeps } from '../../adapter/deps';
 import type { HudState as State } from '../../adapter/state';
 import { resolveTheme } from '../../palette/themes';
 import type { Cell } from '../../render/layout';
+import { paintCell } from '../../render/paint';
 import type { HudConfig } from '../../signals/config';
 
 import { buildGrid } from './grid';
@@ -64,22 +65,13 @@ async function readView(
     };
 }
 
-function paintCell(
+function cellText(
     table: ElementTable,
     view: StatusView,
     cell: Cell,
 ): RenderElement {
-    const props: Parameters<typeof table.Text>[0] = {
-        children: [cell.text],
-        color: view.theme.colors[cell.role],
-    };
-    if (cell.bold === true) {
-        props.weight = 'bold';
-    }
-    if (cell.italic === true) {
-        props.italic = true;
-    }
-    return table.Text(props);
+    const { text, ...style } = paintCell(cell, view.theme);
+    return table.Text({ children: [text], ...style });
 }
 
 export function registerStatusLine(on: On, config: HudConfig): void {
@@ -89,7 +81,7 @@ export function registerStatusLine(on: On, config: HudConfig): void {
         const rows = buildRows(view, e.props.columns, e.props.maxRows);
         const table = ui.elements(e);
         const lines = rows.map((cells) => {
-            const children = cells.map((cell) => paintCell(table, view, cell));
+            const children = cells.map((cell) => cellText(table, view, cell));
             return table.Box({ flexDirection: 'row', children });
         });
         return table.Box({ flexDirection: 'column', children: lines });
