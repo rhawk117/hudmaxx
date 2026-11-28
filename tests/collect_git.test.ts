@@ -1,11 +1,19 @@
 /**
  * Git collector: a session start and a turn complete leave the branch, the
  * ahead count, the dirty flag and the pull request review state in state.
- * Outside a repository the git facts stay null. The kit answers $.state only
- * inside hooks, so writes are captured through a stub of the state write.
+ * Outside a repository the git facts stay null. The cores run against the
+ * in-memory state and small fakes of the other adapters; one wiring test per
+ * event goes through the kit, which answers $.state only inside hooks, so
+ * those writes are captured through a stub of the state write.
  */
 import type { GitState, On, TurnCompleteInput } from 'claude-code';
 import { describe, expect, test } from 'claude-code/testing';
+
+import type { ProcessResult } from '../src/adapter/process';
+import type { Vcs } from '../src/adapter/vcs';
+import { refreshGitWith } from '../src/signals/collect_git';
+import type { GitDeps, PrThrottle } from '../src/signals/collect_git';
+import { createFakeState } from './support/fake_state';
 
 const COMPLETE: TurnCompleteInput = {
     answer: '',
@@ -20,11 +28,6 @@ interface StateWrite {
     value: unknown;
 }
 
-interface Stubs {
-    git: () => GitState | null;
-    ghCalls: () => number;
-}
-
 interface Repo {
     isInside: boolean;
     status: string;
@@ -37,6 +40,8 @@ const TAIL = {
     isStderrTruncated: false,
 };
 const SETTLE_TURNS = 50;
+const NOW = 1_000;
+const INTERVAL_MS = 60_000;
 
 const REPO: Repo = {
     isInside: true,
@@ -44,28 +49,86 @@ const REPO: Repo = {
     gh: { exitCode: 0, stdout: '{"reviewDecision":"APPROVED"}' },
 };
 
-function stubGit(on: On, repo: Repo): Stubs {
-    let latest: GitState | null = null;
+type VcsWorkingCopy = NonNullable<Awaited<ReturnType<Vcs['detect']>>>;
+
+const COPY: VcsWorkingCopy = {
+    vcs: 'git',
+    root: '/',
+    mainRoot: null,
+    revision: null,
+    branch: 'main',
+    defaultBranch: 'main',
+    remote: null,
+};
+
+interface Fixture {
+    deps: GitDeps;
+    throttle: PrThrottle;
+    ghCalls: () => number;
+    logs: () => string[];
+}
+
+function createFixture(repo: Repo, clockAt: () => number = () => NOW): Fixture {
     let ghCalls = 0;
+    const logs: string[] = [];
+    async function run(
+        command: string,
+        args: readonly string[],
+    ): Promise<ProcessResult | null> {
+        await Promise.resolve();
+        if (command === 'gh') {
+            ghCalls += 1;
+            return { code: repo.gh.exitCode, stdout: repo.gh.stdout };
+        }
+        const isAhead = args[0] === 'rev-list';
+        return { code: 0, stdout: isAhead ? '2\n' : repo.status };
+    }
+    const deps = {
+        state: createFakeState(),
+        vcs: {
+            detect: () => Promise.resolve(repo.isInside ? COPY : null),
+        },
+        process: { run },
+        clock: {
+            now: () => Promise.resolve(clockAt()),
+            every: () => () => undefined,
+            after: () => () => undefined,
+        },
+        ui: {
+            log: (text: string) => {
+                logs.push(text);
+            },
+        },
+    } as unknown as GitDeps;
+    return {
+        deps,
+        throttle: { lastAt: null },
+        ghCalls: () => ghCalls,
+        logs: () => logs,
+    };
+}
+
+async function settle(): Promise<void> {
+    for (let turn = 0; turn < SETTLE_TURNS; turn += 1) {
+        await Promise.resolve();
+    }
+}
+
+async function refresh(fixture: Fixture): Promise<void> {
+    await refreshGitWith(fixture.deps, fixture.throttle);
+    await settle();
+}
+
+function stubGit(on: On, repo: Repo): () => GitState | null {
+    let latest: GitState | null = null;
     const held = new Map<string, unknown>();
     on('turn.complete', () => ({ text: '' }));
     on('classic.SessionStart', () => ({}));
-    on('clock.now', () => ({ value: 1_000 }));
-    if (repo.isInside) {
-        on('vcs.detect', () => ({
-            vcs: 'git',
-            root: '/',
-            mainRoot: null,
-            revision: null,
-            branch: 'main',
-            defaultBranch: 'main',
-            remote: null,
-        }));
-    }
+    on('clock.now', () => ({ value: NOW }));
+    on('vcs.detect', () => ({ ...COPY }));
     on('process.run', (_api, e) => {
         const argv = (e as unknown as { argv: string[] }).argv;
         if (argv[0] === 'gh') {
-            ghCalls += 1;
             return { value: { ...TAIL, ...repo.gh } };
         }
         const isAhead = argv[1] === 'rev-list';
@@ -84,21 +147,14 @@ function stubGit(on: On, repo: Repo): Stubs {
         }
         return { value: { isSet: true, version: 1 } };
     });
-    return { git: () => latest, ghCalls: () => ghCalls };
+    return () => latest;
 }
 
-async function settle(): Promise<void> {
-    for (let turn = 0; turn < SETTLE_TURNS; turn += 1) {
-        await Promise.resolve();
-    }
-}
-
-describe('collectGit', () => {
-    test('records branch, ahead, dirty and review state after a turn', async ($, on) => {
-        const seen = stubGit(on, REPO);
-        await $.turn.complete(COMPLETE);
-        await settle();
-        expect(seen.git()).toEqual({
+describe('refreshGitWith', () => {
+    test('records branch, ahead, dirty and review state', async () => {
+        const fixture = createFixture(REPO);
+        await refresh(fixture);
+        expect(await fixture.deps.state.git.get()).toEqual({
             branch: 'main',
             ahead: 2,
             isDirty: true,
@@ -108,41 +164,96 @@ describe('collectGit', () => {
         });
     });
 
-    test('holds zero counts and a clean flag for a clean tree', async ($, on) => {
-        const seen = stubGit(on, { ...REPO, status: '' });
-        await $.turn.complete(COMPLETE);
-        await settle();
-        expect(seen.git()?.changed).toBe(0);
-        expect(seen.git()?.untracked).toBe(0);
-        expect(seen.git()?.isDirty).toBe(false);
+    test('holds zero counts and a clean flag for a clean tree', async () => {
+        const fixture = createFixture({ ...REPO, status: '' });
+        await refresh(fixture);
+        const git = await fixture.deps.state.git.get();
+        expect(git.changed).toBe(0);
+        expect(git.untracked).toBe(0);
+        expect(git.isDirty).toBe(false);
     });
 
-    test('asks gh at most once per interval', async ($, on) => {
-        const seen = stubGit(on, REPO);
-        await $.turn.complete(COMPLETE);
-        await $.turn.complete(COMPLETE);
-        await settle();
-        expect(seen.ghCalls()).toBe(1);
+    test('asks gh at most once per interval', async () => {
+        const fixture = createFixture(REPO);
+        await refresh(fixture);
+        await refresh(fixture);
+        expect(fixture.ghCalls()).toBe(1);
     });
 
-    test('leaves the review state null when gh fails', async ($, on) => {
-        const seen = stubGit(on, {
+    test('asks gh again once the interval has passed', async () => {
+        let at = NOW;
+        const fixture = createFixture(REPO, () => at);
+        await refresh(fixture);
+        at += INTERVAL_MS;
+        await refresh(fixture);
+        expect(fixture.ghCalls()).toBe(2);
+    });
+
+    test('leaves the review state null when gh fails', async () => {
+        const fixture = createFixture({
             ...REPO,
             gh: { exitCode: 1, stdout: '' },
         });
-        await $.classic.SessionStart({ source: 'startup' });
-        await settle();
-        expect(seen.git()?.branch).toBe('main');
-        expect(seen.git()?.prState).toBeNull();
+        await refresh(fixture);
+        const git = await fixture.deps.state.git.get();
+        expect(git.branch).toBe('main');
+        expect(git.prState).toBeNull();
     });
 
-    test('leaves every fact null outside a repository', async ($, on) => {
-        const seen = stubGit(on, { ...REPO, isInside: false });
+    test('logs a gh answer that cannot be read and keeps the other facts', async () => {
+        const fixture = createFixture({
+            ...REPO,
+            gh: { exitCode: 0, stdout: 'not json' },
+        });
+        await refresh(fixture);
+        const git = await fixture.deps.state.git.get();
+        expect(git.prState).toBeNull();
+        expect(git.branch).toBe('main');
+        expect(fixture.logs()).toHaveLength(1);
+    });
+
+    test('leaves every fact null outside a repository', async () => {
+        const fixture = createFixture({ ...REPO, isInside: false });
+        await refresh(fixture);
+        const git = await fixture.deps.state.git.get();
+        expect(git.branch).toBeNull();
+        expect(git.changed).toBeNull();
+        expect(git.untracked).toBeNull();
+        expect(fixture.ghCalls()).toBe(0);
+    });
+
+    test('clears facts recorded earlier when the tree is no longer a repository', async () => {
+        const fixture = createFixture(REPO);
+        await refresh(fixture);
+        const outside = createFixture({ ...REPO, isInside: false });
+        await outside.deps.state.git.update(() => ({
+            branch: 'main',
+            ahead: 2,
+            isDirty: true,
+            changed: 3,
+            untracked: 1,
+            prState: 'APPROVED',
+        }));
+        await refresh(outside);
+        expect((await outside.deps.state.git.get()).branch).toBeNull();
+    });
+});
+
+describe('collectGit wiring', () => {
+    test('a turn complete records the git facts', async ($, on) => {
+        const latest = stubGit(on, REPO);
         await $.turn.complete(COMPLETE);
         await settle();
-        expect(seen.git()?.branch ?? null).toBeNull();
-        expect(seen.git()?.changed ?? null).toBeNull();
-        expect(seen.git()?.untracked ?? null).toBeNull();
-        expect(seen.ghCalls()).toBe(0);
+        expect(latest()?.branch).toBe('main');
+        expect(latest()?.ahead).toBe(2);
+        expect(latest()?.changed).toBe(3);
+    });
+
+    test('a session start records the git facts', async ($, on) => {
+        const latest = stubGit(on, REPO);
+        await $.classic.SessionStart({ source: 'startup' });
+        await settle();
+        expect(latest()?.branch).toBe('main');
+        expect(latest()?.isDirty).toBe(true);
     });
 });

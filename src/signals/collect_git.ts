@@ -7,23 +7,13 @@
  */
 import type { EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createProcesses } from '../adapter/process';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import type { Processes } from '../adapter/process';
-import { createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
-import { createVcs } from '../adapter/vcs';
-import type { Vcs } from '../adapter/vcs';
 
-export interface GitDeps {
-    state: State;
-    vcs: Vcs;
-    processes: Processes;
-    clock: Clock;
-}
+export type GitDeps = Pick<Deps, 'state' | 'vcs' | 'process' | 'clock' | 'ui'>;
 
-interface PrThrottle {
+export interface PrThrottle {
     lastAt: number | null;
 }
 
@@ -32,13 +22,11 @@ const GIT_ENV: Record<string, string> = { ['GIT_OPTIONAL_LOCKS']: '0' };
 
 const throttle: PrThrottle = { lastAt: null };
 
-function createDeps($: EngineInterface): GitDeps {
-    return {
-        state: createState($),
-        vcs: createVcs($),
-        processes: createProcesses($),
-        clock: createClock($),
-    };
+function describeFailure(error: unknown): string {
+    if (error instanceof Error) {
+        return error.message;
+    }
+    return String(error);
 }
 
 async function readAhead(processes: Processes): Promise<number | null> {
@@ -109,9 +97,9 @@ async function readReviewState(processes: Processes): Promise<string | null> {
 async function refreshReviewState(deps: GitDeps): Promise<void> {
     let prState: string | null = null;
     try {
-        prState = await readReviewState(deps.processes);
-    } catch {
-        // NOTE:: a gh answer that cannot be read counts as no pull request.
+        prState = await readReviewState(deps.process);
+    } catch (error) {
+        deps.ui.log(`hudmaxx readReviewState: ${describeFailure(error)}`);
     }
     await deps.state.git.update((current) => ({ ...current, prState }));
 }
@@ -144,14 +132,17 @@ async function clearGit(deps: GitDeps): Promise<void> {
     }));
 }
 
-async function collectGit(deps: GitDeps, throttle: PrThrottle): Promise<void> {
+export async function refreshGitWith(
+    deps: GitDeps,
+    throttle: PrThrottle,
+): Promise<void> {
     const copy = await deps.vcs.detect('.');
     if (copy === null) {
         await clearGit(deps);
         return;
     }
-    const ahead = await readAhead(deps.processes);
-    const status = await readStatus(deps.processes);
+    const ahead = await readAhead(deps.process);
+    const status = await readStatus(deps.process);
     const { changed, untracked, isDirty } = status;
     await deps.state.git.update((current) => ({
         ...current,
@@ -162,14 +153,14 @@ async function collectGit(deps: GitDeps, throttle: PrThrottle): Promise<void> {
         untracked,
     }));
     if (await isReviewDue(deps, throttle)) {
-        refreshReviewState(deps).catch(() => undefined);
+        refreshReviewState(deps).catch((error: unknown) => {
+            deps.ui.log(
+                `hudmaxx refreshReviewState: ${describeFailure(error)}`,
+            );
+        });
     }
 }
 
 export async function refreshGit($: EngineInterface): Promise<void> {
-    try {
-        await collectGit(createDeps($), throttle);
-    } catch {
-        // NOTE:: a collector that throws must never break the hook.
-    }
+    await refreshGitWith(createDeps($), throttle);
 }
