@@ -1,56 +1,27 @@
 /**
- * Tool group surface: draws each folded tool group as one colored summary
- * line, with a glyph and count per tool, the total, the failed and running
- * counts and a pointer to the tools pane. Calls in the group are matched to
- * the feed in state by tool_use_id; a call the feed does not hold is
- * summarized from the group's own props.
+ * Tool group surface: draws each folded tool group as the boxed tree from
+ * tool_tree. The group's own calls are matched to the feed in state by
+ * tool_use_id for targets, durations and result summaries; a subagent's calls
+ * hang under the call that spawned it, matched by the agent's spawn id. The
+ * expanded view stays the engine's, and the pending permission box still
+ * draws under the run.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { On, ResolveInput } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
-import type { HudState as State, ToolCall } from '../adapter/state';
-import { createUi } from '../adapter/ui';
-import type { Ui } from '../adapter/ui';
-import { MARKS, toolGlyph } from '../palette/glyphs';
+import { createDeps } from '../adapter/deps';
+import type { AgentCall, AgentFacts, ToolCall } from '../adapter/state';
+import type { ColoredSpan, Ui } from '../adapter/ui';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
-import { fitRow } from '../render/groups';
-import type { Group } from '../render/groups';
+import type { Theme } from '../palette/themes';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
-import { toolTotals } from '../signals/tool_stats';
 import { pendingBox } from './tool_use';
+import { toolTreeRows } from './tool_tree';
+import type { ToolTreeInput, TreeAgent, TreeCall } from './tool_tree';
 
-const CELL_GAP = ' ';
-const GROUP_SEPARATOR = `  ${MARKS.dot}  `;
-const COUNT_SEPARATOR = ` ${MARKS.dot} `;
-const POINTER = `full feed in the tools pane ${MARKS.behind}`;
 const FALLBACK_COLUMNS = 80;
-// The fit measures groups three columns apart; the row draws them five apart.
-const GROUP_SLACK = 4;
-
-const PRIORITY = {
-    total: 6,
-    pointer: 1,
-    failed: 5,
-    running: 4,
-    tool: 3,
-} as const;
-
-export interface GroupSummary {
-    tools: Array<{ tool: string; count: number }>;
-    total: number;
-    failed: number;
-    running: number;
-}
-
-interface GroupDeps {
-    state: State;
-    ui: Ui;
-    clock: Clock;
-}
+const AGENT_TOOL = 'Agent';
 
 interface GroupProps {
     calls: ReadonlyArray<{
@@ -63,122 +34,14 @@ interface GroupProps {
     isExpanded: boolean;
 }
 
-function createDeps($: EngineInterface): GroupDeps {
-    return {
-        state: createState($),
-        ui: createUi($),
-        clock: createClock($),
-    };
-}
-
-export function summarizeGroup(calls: readonly ToolCall[]): GroupSummary {
-    const counts = new Map<string, number>();
-    for (const call of calls) {
-        counts.set(call.tool, (counts.get(call.tool) ?? 0) + 1);
-    }
-    const tools = [...counts].map(([tool, count]) => ({ tool, count }));
-    return { tools, ...toolTotals(calls) };
-}
-
-function toolCells(summary: GroupSummary, glyphs: GlyphSet): Cell[] {
-    const byGlyph = new Map<string, Cell & { count: number }>();
-    for (const { tool, count } of summary.tools) {
-        const look = toolGlyph(tool, glyphs);
-        const seen = byGlyph.get(look.glyph);
-        if (seen === undefined) {
-            byGlyph.set(look.glyph, {
-                text: '',
-                priority: PRIORITY.tool,
-                role: look.role,
-                count,
-            });
-        } else {
-            seen.count += count;
-        }
-    }
-    return [...byGlyph].map(([glyph, entry]) => ({
-        text: `${glyph}${String(entry.count)}`,
-        priority: entry.priority,
-        role: entry.role,
-    }));
-}
-
-function countCells(summary: GroupSummary): Cell[] {
-    const noun = summary.total === 1 ? 'call' : 'calls';
-    const cells: Cell[] = [
-        {
-            text: `${String(summary.total)} ${noun}`,
-            priority: PRIORITY.total,
-            role: 'text',
-        },
-    ];
-    if (summary.failed > 0) {
-        cells.push({
-            text: `${String(summary.failed)} failed`,
-            priority: PRIORITY.failed,
-            role: 'bad',
-        });
-    }
-    if (summary.running > 0) {
-        cells.push({
-            text: `${String(summary.running)} running`,
-            priority: PRIORITY.running,
-            role: 'warn',
-        });
-    }
-    return cells;
-}
-
-function summaryGroups(summary: GroupSummary, glyphs: GlyphSet): Group[] {
-    if (summary.total === 0) {
-        return [];
-    }
-    return [
-        { cells: toolCells(summary, glyphs), priority: PRIORITY.tool },
-        { cells: countCells(summary), priority: PRIORITY.total },
-        {
-            cells: [{ text: POINTER, priority: PRIORITY.pointer, role: 'dim' }],
-            priority: PRIORITY.pointer,
-        },
-    ];
-}
-
-export function groupCells(summary: GroupSummary, glyphs: GlyphSet): Cell[] {
-    return summaryGroups(summary, glyphs).flatMap((group) => group.cells);
-}
-
-interface RowSpan {
-    text: string;
-    role: Cell['role'];
-}
-
-function dim(text: string): RowSpan {
-    return { text, role: 'dim' };
-}
-
-function groupSpans(group: Group, separator: string): RowSpan[] {
-    const spans: RowSpan[] = [];
-    for (const cell of group.cells) {
-        if (spans.length > 0) {
-            spans.push(dim(separator));
-        }
-        spans.push({ text: cell.text, role: cell.role });
-    }
-    return spans;
-}
-
-function rowSpans(groups: readonly Group[], columns: number): RowSpan[] {
-    const fitted = fitRow(groups, columns - GROUP_SLACK);
-    const spans: RowSpan[] = [];
-    for (const group of fitted) {
-        if (spans.length > 0) {
-            spans.push(dim(GROUP_SEPARATOR));
-        }
-        const isTools = group.priority === PRIORITY.tool;
-        const separator = isTools ? CELL_GAP : COUNT_SEPARATOR;
-        spans.push(...groupSpans(group, separator));
-    }
-    return spans;
+/** What the tree is built from: the group's calls and what state knows. */
+export interface GroupView {
+    calls: readonly ToolCall[];
+    feed: readonly ToolCall[];
+    agents: readonly AgentFacts[];
+    glyphs: GlyphSet;
+    frame: number;
+    now: number;
 }
 
 function statusOf(call: GroupProps['calls'][number]): ToolCall['status'] {
@@ -188,7 +51,8 @@ function statusOf(call: GroupProps['calls'][number]): ToolCall['status'] {
     return call.isErrored ? 'failed' : 'ok';
 }
 
-function resolveCalls(
+/** Each group call as the feed holds it, or as the group's props describe it. */
+export function resolveCalls(
     props: GroupProps,
     feed: readonly ToolCall[],
 ): ToolCall[] {
@@ -214,6 +78,108 @@ function resolveCalls(
     });
 }
 
+function elapsedSince(startedAt: number, now: number): number {
+    if (startedAt === 0) {
+        return 0;
+    }
+    return Math.max(0, now - startedAt);
+}
+
+function recentCall(call: AgentCall, now: number): TreeCall {
+    return {
+        tool: call.tool,
+        target: call.target,
+        state: call.state === 'done' ? 'ok' : call.state,
+        result: '',
+        durationMs: call.durationMs,
+        elapsedMs: elapsedSince(call.startedAt, now),
+        error: null,
+        agent: null,
+    };
+}
+
+function agentCalls(agent: AgentFacts, view: GroupView): TreeCall[] {
+    const own = view.feed.filter((entry) => entry.agentId === agent.id);
+    if (own.length > 0) {
+        return own.map((entry) => treeCall(entry, view));
+    }
+    return (agent.recent ?? []).map((entry) => recentCall(entry, view.now));
+}
+
+function treeAgent(call: ToolCall, view: GroupView): TreeAgent | null {
+    if (call.tool !== AGENT_TOOL) {
+        return null;
+    }
+    const agent = view.agents.find((entry) => entry.spawnId === call.id);
+    if (agent === undefined) {
+        return null;
+    }
+    return {
+        name: agent.name,
+        type: agent.type,
+        model: agent.model ?? '',
+        contextPercent: null,
+        description: '',
+        calls: agentCalls(agent, view),
+    };
+}
+
+function treeCall(call: ToolCall, view: GroupView): TreeCall {
+    return {
+        tool: call.tool,
+        target: call.target,
+        state: call.status,
+        result: call.result,
+        durationMs: call.durationMs,
+        elapsedMs: elapsedSince(call.at, view.now),
+        error: call.error,
+        agent: treeAgent(call, view),
+    };
+}
+
+function spanEnds(calls: readonly ToolCall[]): [number, number] | null {
+    const ends: Array<[number, number]> = [];
+    for (const call of calls) {
+        if (call.sinceTurnMs !== null) {
+            ends.push([
+                call.sinceTurnMs,
+                call.sinceTurnMs + (call.durationMs ?? 0),
+            ]);
+        }
+    }
+    if (ends.length === 0) {
+        return null;
+    }
+    return [
+        Math.min(...ends.map(([from]) => from)),
+        Math.max(...ends.map(([, to]) => to)),
+    ];
+}
+
+/** Pure: the group's calls and state's facts in, the tree's input out. */
+export function buildTreeInput(view: GroupView): ToolTreeInput {
+    const ends = spanEnds(view.calls);
+    return {
+        calls: view.calls.map((call) => treeCall(call, view)),
+        glyphs: view.glyphs,
+        frame: view.frame,
+        fromMs: ends === null ? null : ends[0],
+        toMs: ends === null ? null : ends[1],
+    };
+}
+
+function paint(cells: readonly Cell[], theme: Theme): ColoredSpan[] {
+    return cells.map((cell) => ({
+        text: cell.text,
+        color: theme.colors[cell.role],
+    }));
+}
+
+function treeElement(ui: Ui, e: ResolveInput, lines: readonly ColoredSpan[][]) {
+    const children = lines.map((spans) => ui.line(e, spans));
+    return ui.elements(e).Box({ flexDirection: 'column', children });
+}
+
 export function registerToolGroup(on: On, config: HudConfig): void {
     on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
         if (e.props.isExpanded) {
@@ -221,16 +187,25 @@ export function registerToolGroup(on: On, config: HudConfig): void {
         }
         const { state, ui, clock } = createDeps($);
         const { feed } = await state.tools.get();
-        const summary = summarizeGroup(resolveCalls(e.props, feed));
+        const view: GroupView = {
+            calls: resolveCalls(e.props, feed),
+            feed,
+            agents: await state.agents.get(),
+            glyphs: config.glyphs,
+            frame: (await state.frame.get()).n,
+            now: await clock.now(),
+        };
         const theme = resolveTheme(config.theme);
         const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
-        const groups = summaryGroups(summary, config.glyphs);
-        const spans = rowSpans(groups, columns).map((span) => ({
-            text: span.text,
-            color: theme.colors[span.role],
-        }));
-        const row = ui.line(e, spans);
-        const calls = e.props.calls;
+        const rows = toolTreeRows(buildTreeInput(view), columns);
+        if (rows.length === 0) {
+            return next(e);
+        }
+        const tree = treeElement(
+            ui,
+            e,
+            rows.map((cells) => paint(cells, theme)),
+        );
         const box = await pendingBox({
             ui,
             state,
@@ -238,15 +213,15 @@ export function registerToolGroup(on: On, config: HudConfig): void {
             e,
             theme,
             columns,
-            calls,
+            calls: e.props.calls,
             glyphs: config.glyphs,
         });
         if (box === null) {
-            return row;
+            return tree;
         }
         return ui.elements(e).Box({
             flexDirection: 'column',
-            children: [row, box],
+            children: [tree, box],
         });
     });
 }
