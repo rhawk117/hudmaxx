@@ -90,6 +90,7 @@ function view(over: Partial<StandaloneView>): StandaloneView {
         props: { ...BASE, tool: 'Bash', input: { command: LONG } },
         glyphs: 'unicode',
         frame: 0,
+        loadFrame: null,
         agent: null,
         ...over,
     };
@@ -199,6 +200,61 @@ const MOUNT_PROPS = {
     isErrored: false,
     isInterrupted: false,
 };
+
+const SKILL = {
+    ...BASE,
+    tool: 'Skill',
+    input: { skill: 'mightymodels:one-shot' },
+};
+
+function skillRow(loadFrame: number | null, columns = 120) {
+    const props = { ...SKILL };
+    return standaloneCells(view({ props, loadFrame }), columns);
+}
+
+describe('a Skill row plays once per load', () => {
+    test('the icon place bursts then settles on the icon', () => {
+        const seen = [0, 1, 2, 3].map((n) => skillRow(n)[0]?.text);
+        const icon = toolGlyph('Skill', 'unicode').glyph;
+        expect(seen).toEqual(['·', '✧', '✦', icon]);
+    });
+
+    test('the skill name is the target in fuchsia', () => {
+        const cells = skillRow(null);
+        expect(texts(cells)).toEqual([
+            toolGlyph('Skill', 'unicode').glyph,
+            'Skill',
+            'mightymodels:one-shot',
+            '✓',
+        ]);
+        expect(cells[2]?.role).toBe('fuchsia');
+    });
+
+    test('a highlight sweeps the name once, then it is still', () => {
+        const first = skillRow(3);
+        expect(texts(first).slice(2, 4)).toEqual(['mig', 'htymodels:one-shot']);
+        expect(first[2]?.role).toBe('text');
+        const last = skillRow(3 + 'mightymodels:one-shot'.length - 3);
+        expect(last.at(-2)?.role).toBe('text');
+        const after = skillRow(3 + 'mightymodels:one-shot'.length);
+        expect(texts(after).slice(2, 3)).toEqual(['mightymodels:one-shot']);
+        expect(after[2]?.role).toBe('fuchsia');
+    });
+
+    test('the same frame draws the same row every time', () => {
+        expect(skillRow(5)).toEqual(skillRow(5));
+    });
+
+    for (const width of WIDTHS) {
+        test(`every frame fits ${String(width)} columns`, () => {
+            for (const n of [0, 1, 2, 3, 9, 30]) {
+                const cells = skillRow(n, width);
+                const total = texts(cells).join(' ');
+                expect(displayWidth(total)).toBeLessThanOrEqual(width);
+            }
+        });
+    }
+});
 
 describe('toolUseCells fitted to the window', () => {
     for (const width of WIDTHS) {

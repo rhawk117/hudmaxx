@@ -28,10 +28,12 @@ import { AGENT_BAR, MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
-import { twinkle } from '../render/animate';
+import { BURST_FRAMES } from '../palette/sparkle';
+import { burst, shimmer, twinkle } from '../render/animate';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
+import { FRAME_MS } from '../signals/animate';
 import type { HudConfig } from '../signals/config';
 import { toolTarget } from '../signals/tool_target';
 import { agentTypeRole } from './agent_row';
@@ -53,6 +55,8 @@ const PRIORITY = {
 const AGENT_TOOL = 'Agent';
 const DEFAULT_AGENT_TYPE = 'general-purpose';
 const PLUGIN_SEPARATOR = ':';
+const SKILL_TOOL = 'Skill';
+const LIT_WIDTH = 3;
 
 export interface ToolUseProps {
     tool: string;
@@ -127,6 +131,8 @@ export interface StandaloneView {
     props: ToolUseProps;
     glyphs: GlyphSet;
     frame: number;
+    /** Frames since a Skill call started; null when unknown or not a Skill. */
+    loadFrame: number | null;
     agent: AgentLook | null;
 }
 
@@ -201,19 +207,87 @@ function agentCells(view: StandaloneView, agent: AgentLook): RowCell[] {
     return cells;
 }
 
+function groupRuns(pieces: readonly Cell[]): RowCell[] {
+    const runs: RowCell[] = [];
+    for (const piece of pieces) {
+        const last = runs.at(-1);
+        if (last?.role === piece.role) {
+            last.text += piece.text;
+        } else {
+            runs.push({
+                text: piece.text,
+                priority: PRIORITY.target,
+                role: piece.role,
+                glued: runs.length > 0,
+            });
+        }
+    }
+    return runs;
+}
+
+/**
+ * The skill name in fuchsia. After the burst frames a three-cell highlight
+ * sweeps it once, from the first letter to the last; before and after, the
+ * name is one still cell.
+ */
+function skillCells(name: string, loadFrame: number | null): RowCell[] {
+    if (name === '') {
+        return [];
+    }
+    const text = truncate(name, TARGET_COLUMNS);
+    const step = loadFrame === null ? -1 : loadFrame - BURST_FRAMES.length;
+    const pieces = shimmer(text, Math.max(step, 0), 'fuchsia');
+    if (step < 0 || step > pieces.length - LIT_WIDTH) {
+        return [
+            {
+                text,
+                priority: PRIORITY.target,
+                role: 'fuchsia',
+                flexible: true,
+            },
+        ];
+    }
+    return groupRuns(pieces);
+}
+
+function isBursting(view: StandaloneView): boolean {
+    const { loadFrame } = view;
+    return (
+        view.props.tool === SKILL_TOOL &&
+        loadFrame !== null &&
+        loadFrame < BURST_FRAMES.length
+    );
+}
+
+function iconText(view: StandaloneView, glyph: string): string {
+    if (isBursting(view)) {
+        return burst(view.loadFrame ?? 0, glyph);
+    }
+    return isRunningRow(view) ? twinkle(view.frame) : glyph;
+}
+
+function isRunningRow(view: StandaloneView): boolean {
+    return view.props.isRunning && !view.props.isErrored;
+}
+
 function plainCells(view: StandaloneView): RowCell[] {
     const { props } = view;
     const look = toolGlyph(props.tool, view.glyphs);
-    const running = props.isRunning && !props.isErrored;
+    const warm = isRunningRow(view) && !isBursting(view);
     const cells: RowCell[] = [
         {
-            text: running ? twinkle(view.frame) : look.glyph,
+            text: iconText(view, look.glyph),
             priority: PRIORITY.glyph,
-            role: running ? 'warn' : look.role,
+            role: warm ? 'warn' : look.role,
             bold: props.tool === 'Bash',
         },
         { text: props.tool, priority: PRIORITY.name, role: look.role },
     ];
+    if (props.tool === SKILL_TOOL) {
+        const name = inputText(props.input, 'skill');
+        cells.push(...skillCells(name, view.loadFrame));
+        return cells;
+    }
     const target = toolTarget(props.tool, props.input, TARGET_COLUMNS);
     if (target !== '') {
         cells.push({
@@ -310,16 +384,37 @@ function createDeps($: EngineInterface): {
 
 interface ViewArgs {
     state: State;
+    clock: Clock;
     props: ToolUseProps;
     spawnId: string;
     glyphs: GlyphSet;
 }
 
+/**
+ * Frames since the call began, from the recorded start and the clock; the
+ * frame atom is read so the row redraws while the animation plays.
+ */
+async function loadFrameOf(args: ViewArgs): Promise<number | null> {
+    const { state, clock, props, spawnId } = args;
+    if (props.tool !== SKILL_TOOL) {
+        return null;
+    }
+    await state.frame.get();
+    const { feed } = await state.tools.get();
+    const call = feed.find((entry) => entry.id === spawnId);
+    if (call === undefined) {
+        return null;
+    }
+    const elapsed = (await clock.now()) - call.at;
+    return Math.max(0, Math.floor(elapsed / FRAME_MS));
+}
+
 async function standaloneView(args: ViewArgs): Promise<StandaloneView> {
     const { state, props, spawnId, glyphs } = args;
     const frame = props.isRunning ? (await state.frame.get()).n : 0;
+    const loadFrame = await loadFrameOf(args);
     if (props.tool !== AGENT_TOOL) {
-        return { props, glyphs, frame, agent: null };
+        return { props, glyphs, frame, loadFrame, agent: null };
     }
     const agents = await state.agents.get();
     const facts = agents.find((agent) => agent.spawnId === spawnId);
@@ -327,7 +422,7 @@ async function standaloneView(args: ViewArgs): Promise<StandaloneView> {
         model: facts?.model ?? '',
         type: agentTypeOf(props.input, facts?.type ?? null),
     };
-    return { props, glyphs, frame, agent };
+    return { props, glyphs, frame, loadFrame, agent };
 }
 
 function standaloneRow(
@@ -370,6 +465,7 @@ export function registerToolUse(on: On, config: HudConfig): void {
             });
             const view = await standaloneView({
                 state,
+                clock,
                 props: e.props,
                 spawnId: e.props.tool_use_id,
                 glyphs: config.glyphs,
