@@ -2,16 +2,21 @@
  * Hub turn: the turn.complete hook saves the turn's snapshot before the slow
  * steps, so a slow git status and two Mermaid blocks the built-in renderer
  * cannot draw never keep that turn out of the store. Every git call carries
- * a timeout of at most two seconds. The slow command is stubbed to fail at
- * its timeout, the way the engine ends it, instead of waiting out eight
- * seconds.
+ * a timeout of at most two seconds and the git calls of one turn share a
+ * four second deadline. Each stubbed command advances the fake clock by the
+ * smaller of its set duration and the timeout it was given, the way the
+ * engine ends a command at its timeout.
  */
 import type { On, TurnCompleteInput } from 'claude-code';
+import type { MockClock } from 'claude-code/testing';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import { LATEST_KEY } from '../src/signals/persist';
 
 const MAX_GIT_TIMEOUT_MS = 2000;
+const SLOW_MS = 8000;
+const TURN_LIMIT_MS = 8000;
+const MMDFLUX = 'mmdflux';
 const BAD = 'not a diagram';
 const FENCE = '```';
 const ANSWER = [BAD, `${BAD} two`]
@@ -38,11 +43,17 @@ interface RunEvent {
 interface Trace {
     steps: string[];
     gitTimeouts: Array<number | undefined>;
+    clock: MockClock;
+}
+
+function durationOf(argv: readonly string[]): number {
+    const isSlowGit = argv[0] === 'git' && argv[1] === 'status';
+    return isSlowGit || argv[0] === MMDFLUX ? SLOW_MS : 0;
 }
 
 function stubTurn(on: On): Trace {
-    const trace: Trace = { steps: [], gitTimeouts: [] };
-    mock.clock(on);
+    const clock = mock.clock(on);
+    const trace: Trace = { steps: [], gitTimeouts: [], clock };
     on('store.set', (_api, e) => {
         trace.steps.push(`store:${(e as unknown as StoreWrite).key}`);
         return { value: undefined };
@@ -61,13 +72,15 @@ function stubTurn(on: On): Trace {
         defaultBranch: 'main',
         remote: null,
     }));
-    on('process.run', (_api, e) => {
+    on('process.run', async (_api, e) => {
         const { argv, init } = e as unknown as RunEvent;
         const name = argv[0] ?? 'argv';
         trace.steps.push(`run:${name}`);
         if (name === 'git') {
             trace.gitTimeouts.push(init?.timeoutMs);
         }
+        const limit = init?.timeoutMs ?? SLOW_MS;
+        await clock.advance(Math.min(durationOf(argv), limit));
         return {
             value: {
                 exitCode: 124,
@@ -105,5 +118,17 @@ describe('hub turn', () => {
                 MAX_GIT_TIMEOUT_MS,
             );
         }
+    });
+
+    test('ends a turn with an 8 s git status and two unrenderable diagrams within 8 s', async ($, on) => {
+        const trace = stubTurn(on);
+        await $.turn.start({ text: 'hi', turnId: 't1' });
+        const startedAt = trace.clock.now();
+        await $.turn.complete(COMPLETE);
+        await trace.clock.settle();
+        expect(trace.clock.now() - startedAt).toBeLessThanOrEqual(
+            TURN_LIMIT_MS,
+        );
+        expect(trace.steps).toContain(`store:${LATEST_KEY}`);
     });
 });

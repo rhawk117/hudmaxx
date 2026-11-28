@@ -157,6 +157,21 @@ function stubGit(on: On, repo: Repo): () => GitState | null {
 }
 
 describe('refreshGitWith', () => {
+    test('shares one four second deadline and skips a call with no time left', async () => {
+        let at = NOW;
+        const fixture = createFixture(REPO, () => {
+            const value = at;
+            at += 3000;
+            return value;
+        });
+        await refresh(fixture);
+        const [first, second] = fixture.timeouts();
+        expect(first).toBe(1000);
+        expect(second).toBeUndefined();
+        expect(fixture.timeouts()).toHaveLength(1);
+        expect(fixture.ghCalls()).toBe(0);
+    });
+
     test('gives every git and gh call a timeout of at most two seconds', async () => {
         const fixture = createFixture(REPO);
         await refresh(fixture);
