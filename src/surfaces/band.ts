@@ -40,11 +40,11 @@ import type { HealthInput } from '../signals/health';
 import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../signals/pace';
 import type { Pace } from '../signals/pace';
 import { agentTypeRole } from './agent_row';
-import { PANE_TABS, tabKeys } from './pane';
+import { bandWidth } from './box_top';
+import { tabKeys } from './pane';
 import { toolsBoxTree } from './tools_box';
 
 const COLUMN_GAP = 2;
-const HOTKEY_SEPARATOR = ': ';
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
@@ -257,17 +257,6 @@ export function bandCells(view: BandView, columns: number): Cell[] {
     return row;
 }
 
-export function bandWidth(bodyColumns: number): number {
-    const separator = displayWidth(HOTKEY_SEPARATOR);
-    const labels = PANE_TABS.reduce(
-        (sum, info) =>
-            sum + displayWidth(info.key) + separator + displayWidth(info.label),
-        0,
-    );
-    const gaps = PANE_TABS.length * COLUMN_GAP;
-    return Math.max(0, bodyColumns - labels - gaps);
-}
-
 async function readView(
     state: State,
     clock: Clock,
@@ -296,7 +285,10 @@ export function registerBand(on: On, config: HudConfig): void {
         const { state, ui, clock } = createDeps($);
         const view = await readView(state, clock, config);
         const pane = await state.pane.get();
-        const cells = bandCells(view, bandWidth(e.props.bodyColumns));
+        const cells = bandCells(
+            view,
+            pane.isOpen ? e.props.bodyColumns : bandWidth(e.props.bodyColumns),
+        );
         const table = ui.elements(e);
         const line = table.Box({
             flexDirection: 'row',
@@ -312,11 +304,12 @@ export function registerBand(on: On, config: HudConfig): void {
         const band = table.Box({
             flexDirection: 'row',
             columnGap: COLUMN_GAP,
-            children: [line, ...tabKeys(table, state)],
+            children: pane.isOpen ? [line] : [line, ...tabKeys(table, state)],
         });
         const box = toolsBoxTree(ui, e, {
             ...view,
             pane,
+            state,
             columns: e.props.bodyColumns,
         });
         const below = table.Box({

@@ -7,19 +7,21 @@
  */
 import type { AgentFacts, ToolCall, TurnState } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
+import type { HudState } from '../adapter/state';
 import type { ResolveInput, RenderElement } from 'claude-code';
 import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
 import { TWINKLE_FRAMES } from '../palette/sparkle';
 import type { ColorRole } from '../palette/themes';
 import { formatDuration } from '../render/format';
-import { plainBottom, tableRows, titledTop } from '../render/frame';
+import { plainBottom, tableRows } from '../render/frame';
 import type { TableColumn } from '../render/frame';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
 
 import { agentTypeRole } from './agent_row';
-import { PANE_TABS, TABS } from './pane';
-import type { PaneTab, PaneView } from './pane';
+import { boxTop, hiddenTabKeys } from './box_top';
+import { TABS } from './pane';
+import type { PaneView } from './pane';
 
 const RUNNING_MARK = TWINKLE_FRAMES[0] ?? '';
 const MAIN_AGENT = 'main';
@@ -60,6 +62,7 @@ export interface ToolsBoxView extends PaneView {
 }
 
 export interface BoxSource extends Omit<ToolsBoxView, 'turn' | 'agents'> {
+    state: Pick<HudState, 'pane'>;
     turn: TurnState;
     agents: readonly AgentFacts[];
     columns: number;
@@ -266,38 +269,47 @@ function boxRow(cells: readonly Cell[], inner: number): Cell[] {
     ];
 }
 
-function titleOf(tab: PaneTab): string {
-    const label = PANE_TABS.find((info) => info.tab === tab)?.label ?? tab;
-    if (tab === 'tools') {
-        return `tools ${MARKS.dot} live ${MARKS.dot} all agents`;
-    }
-    return label.toLowerCase();
-}
-
-function tabCells(selected: PaneTab): Cell[] {
-    const cells: Cell[] = [];
-    for (const info of PANE_TABS) {
-        const text = `${info.key} ${info.label}`;
-        if (info.tab === selected) {
-            cells.push(cell(`[${text}]`, 'accent'));
-        } else {
-            cells.push(cell(` ${text} `, 'dim'));
-        }
-    }
-    return cells;
-}
-
 export function toolsBox(view: ToolsBoxView, width: number): Cell[][] {
     const tab = view.pane.tab;
     const inner = Math.max(0, width - SIDE_WIDTH);
-    const top = titledTop([cell(titleOf(tab), 'text')], tabCells(tab), width);
+    const top = boxTop(tab, width).cells;
     const body = bodyRows(view, inner).map((cells) => boxRow(cells, inner));
     return [top, ...body, plainBottom(width)];
 }
 
+function coloredLine(
+    ui: Ui,
+    e: ResolveInput,
+    view: BoxSource,
+): (cells: readonly Cell[]) => RenderElement {
+    return (cells) => {
+        const parts = cells.map((entry) => ({
+            text: entry.text,
+            color: view.theme.colors[entry.role],
+        }));
+        return ui.line(e, parts);
+    };
+}
+
 /**
- * The box as a tree: one row Box per line of cells, or null while the box is
- * closed. `view` is a band view plus the pane state.
+ * The top border as a tree: the border as one coloured line with the tab
+ * hotkey Buttons beside it, drawn zero wide so the tabs show once.
+ */
+function topElement(ui: Ui, e: ResolveInput, view: BoxSource): RenderElement {
+    const top = boxTop(view.pane.tab, view.columns);
+    return ui.elements(e).Box({
+        flexDirection: 'row',
+        children: [
+            coloredLine(ui, e, view)(top.cells),
+            hiddenTabKeys(ui.elements(e), view.state),
+        ],
+    });
+}
+
+/**
+ * The box as a tree: the top border with the tab Buttons, then one row Box
+ * per line of cells, or null while the box is closed. `view` is a band view
+ * plus the pane state.
  */
 export function toolsBoxTree(
     ui: Ui,
@@ -312,14 +324,8 @@ export function toolsBoxTree(
         agents: [...view.agents],
         turn: view.turn.number,
     };
-    const rows = toolsBox(boxView, view.columns).map((cells) =>
-        ui.line(
-            e,
-            cells.map((entry) => ({
-                text: entry.text,
-                color: view.theme.colors[entry.role],
-            })),
-        ),
-    );
-    return ui.elements(e).Box({ flexDirection: 'column', children: rows });
+    const [, ...rest] = toolsBox(boxView, view.columns);
+    const rows = rest.map(coloredLine(ui, e, view));
+    const children = [topElement(ui, e, view), ...rows];
+    return ui.elements(e).Box({ flexDirection: 'column', children });
 }

@@ -10,7 +10,8 @@ import type { AgentFacts, ToolCall } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import { bandCells, bandWidth } from '../src/surfaces/band';
+import { bandCells } from '../src/surfaces/band';
+import { bandWidth } from '../src/surfaces/box_top';
 import type { BandView } from '../src/surfaces/band';
 
 const START = 1_000;
