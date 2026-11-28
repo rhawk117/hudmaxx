@@ -1,8 +1,20 @@
 /**
  * Explains what a shell command or tool call touches, whether it reaches the
  * network and how risky it is. Heuristics only: nothing is executed.
+ *
+ * Every rule reads the words of one simple command, or one raw run of quoted
+ * text, so a command of any length is rated by the same rules as a short one
+ * at a cost linear in its length. Over MAX_COMMAND_LENGTH it is rated high.
  */
-import { scanLong } from './explain_long';
+import {
+    baseName,
+    FILE_COMMANDS,
+    firstIndex,
+    type Parsed,
+    SHELLS,
+    SHORT_FLAGS,
+    simpleCommands,
+} from './explain_long';
 
 export type Risk = 'low' | 'medium' | 'high';
 
@@ -13,262 +25,217 @@ export interface CommandFacts {
     reason: string;
 }
 
-interface Segment {
-    words: string[];
-    piped: boolean;
-}
-
-interface Parsed {
-    line: string;
-    args: string[];
-    targets: string[];
-    name: string;
-    piped: boolean;
-}
-
+type WordTest = (word: string) => boolean;
 type Rule = readonly [RegExp, string];
 type Verdict = Pick<CommandFacts, 'reason' | 'risk'>;
+type Rating = Verdict & { network: boolean };
+
+type Step = readonly [needle: string, test: WordTest];
+
+interface WordRule {
+    starters: readonly string[];
+    steps: readonly Step[];
+    reason: string;
+}
 
 const MAX_TOUCHES = 6;
-const MAX_RAW_SCAN = 4096;
+const MAX_COMMAND_LENGTH = 1_000_000;
 const RISK_ORDER: readonly Risk[] = ['low', 'medium', 'high'];
-
-// One match per separator or word; quotes and escapes stay inside the word.
-const TOKEN =
-    /[ \t]*(?:(&&|\|\||;|\||\n)|((?:[^\s'"&;|]|\\.|'[^']*'|"(?:[^"\\]|\\.)*"|&(?!&))+))/g;
-const QUOTED = /'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)/g;
-const SPACED_REDIRECT = /(\d*>>?)[ \t]+(?=[^\s&])/g;
-const REDIRECT = /^(?:\d*|&)>>?(.*)$/;
-const DURATION = /^\d+(?:\.\d+)?[smhd]?$/;
-const URL = /https?:\/\//;
-const ASSIGNMENT = /^\w+=/;
+const BLANKS = /\s+/;
 const EXTENSION = /\.[A-Za-z0-9]{1,5}$/;
-const SHELL = /^(?:sh|bash|zsh)(?:\s|$)/;
-const SHELL_FLAG = /^-\w*c\w*$/;
-// NOTE:: raw suffix from each word start to the next quote or separator.
-const RAW_SUFFIX = /(?<![^\s/;|&'"`()])(?=([^\s;|&'"`()][^\n;|&'"`()]*))/g;
-const DOWNLOAD = /^(?:curl|wget)(?:\s|$)/;
-const DEVICE_ARG = /(?:^|\s)of=\/dev\//;
+const URL = /https?:\/\//;
+const OTHER_BLANKS = /[^\S ]/;
+const RAW_BREAK = /[\n;|&'"`()]/g;
 const INSTALL = /^(?:npm|bun|pnpm|yarn|pip|uv|cargo)\s+(?:install|i|add)\b/;
-
-const NETWORK =
-    /^(?:curl|wget|ssh|scp|nc|gh)(?:\s|$)|^git\s+(?:push|pull|fetch|clone)\b|^docker\s+(?:pull|push)\b|^uv\s+pip\b|^rsync\s(?:.*\s)?[^\s/-][^\s/]*:/;
-
-const PREFIXES: ReadonlySet<string> = new Set(
-    'sudo env nohup time command exec'.split(' '),
+const NETWORK = new RegExp(
+    `${INSTALL.source}|^(?:curl|wget|ssh|scp|nc|gh)(?:\\s|$)|^git\\s+(?:push|pull|fetch|clone)\\b|^docker\\s+(?:pull|push)\\b|^uv\\s+pip\\b|^rsync\\s(?:.*\\s)?[^\\s/-][^\\s/]*:`,
 );
 
-const WRAPPERS: ReadonlySet<string> = new Set(['xargs', 'timeout', 'nice']);
-const SINKS: ReadonlySet<string> = new Set(
-    '/dev/null /dev/stdout /dev/stderr /dev/tty'.split(' '),
+const DOWNLOADS: ReadonlySet<string> = new Set(['curl', 'wget']);
+const SINKS = new Set('/dev/null /dev/stdout /dev/stderr /dev/tty'.split(' '));
+const FILE_WRITERS = new Set('mv cp tee touch mkdir ln rm rmdir'.split(' '));
+const INSTALLERS = 'npm bun pnpm yarn pip uv cargo'.split(' ');
+const NETWORK_NAMES: ReadonlySet<string> = new Set(
+    'curl wget ssh scp nc gh git docker rsync'.split(' ').concat(INSTALLERS),
 );
-const FILE_COMMANDS: ReadonlySet<string> = new Set(
-    'rm mv cp ls cat mkdir rmdir touch chmod chown ln tee shred'.split(' '),
-);
-const OTHER_KNOWN =
-    /^(?:git|dd|find|sed|curl|wget|ssh|scp|nc|gh|docker|rsync|sh|bash|zsh|npm|bun|pnpm|yarn|pip|uv|cargo|mkfs\S*)$/;
 
-const HIGH_RULES: readonly Rule[] = [
-    [/^sudo(?:\s|$)/, 'runs as root'],
-    [
-        /^rm\s(?:.*\s)?(?:-\w*[rRf]\w*|--recursive|--force)(?:\s|$)/,
-        'recursive or forced delete',
-    ],
-    [/^git\s(?:.*\s)?reset\s.*--hard/, 'git reset --hard'],
-    [/^git\s(?:.*\s)?clean\s(?:.*\s)?(?:-\w*f|--force)/, 'git clean -f'],
-    [
-        /^git\s(?:.*\s)?push\s(?:.*\s)?(?:-\w*f\w*|--force\S*)(?:\s|$)/,
-        'forced push',
-    ],
-    [/^dd(?:\s|$)/, 'raw disk write'],
-    [/^shred(?:\s|$)/, 'destroys file contents'],
-    [/^find\s(?:.*\s)?(?:-delete|-exec\s+rm)\b/, 'find deletes files'],
-    [/^mkfs/, 'formats a filesystem'],
-    [
-        /^(?:chmod|chown)\s(?:.*\s)?(?:-\w*R|--recursive)/,
-        'recursive permission change',
-    ],
-];
-
-const WRITE_RULES: readonly Rule[] = [
-    [/^(?:mv|cp|tee|touch|mkdir|ln|rm|rmdir)(?:\s|$)/, 'writes files'],
-    [/^sed\s(?:.*\s)?(?:-\w*i|--in-place)/, 'edits a file in place'],
-    [
-        /^git\s+(?:commit|checkout|switch|add|merge|rebase|restore|stash|cherry-pick)\b/,
-        'changes the git repository',
-    ],
-    [INSTALL, 'installs packages'],
-];
-
-function unquote(word: string): string {
-    return word.replace(
-        QUOTED,
-        (...groups: Array<string | undefined>) =>
-            groups[1] ?? groups[2] ?? groups[3] ?? '',
-    );
+function exactly(text: string): Step {
+    return [text, (word) => word === text];
 }
 
-function splitCommand(command: string): Segment[] {
-    const segments: Segment[] = [];
-    let words: string[] = [];
-    let piped = false;
-    for (const match of command
-        .replace(SPACED_REDIRECT, '$1')
-        .matchAll(TOKEN)) {
-        const separator = match[1];
-        if (separator === undefined) {
-            words.push(unquote(match[2] ?? ''));
-            continue;
+function shortFlagWith(word: string, letters: RegExp): boolean {
+    return word.startsWith('-') && SHORT_FLAGS.test(word) && letters.test(word);
+}
+
+function flagFrom(word: string, pattern: RegExp): boolean {
+    return word.startsWith('-') && pattern.test(word);
+}
+
+function blankWords(text: string): string[] {
+    return OTHER_BLANKS.test(text) ? text.split(BLANKS) : text.split(' ');
+}
+
+function isDeleteFlag(word: string): boolean {
+    const long = word === '--recursive' || word === '--force';
+    return long || shortFlagWith(word, /[rRf]/);
+}
+
+function isCleanFlag(word: string): boolean {
+    return flagFrom(word, /^-\w*f/) || word.startsWith('--force');
+}
+
+function isPushFlag(word: string): boolean {
+    return word.startsWith('--force') || shortFlagWith(word, /f/);
+}
+
+function isHard(word: string): boolean {
+    return word.includes('--hard');
+}
+
+function isRm(word: string): boolean {
+    return baseName(word) === 'rm';
+}
+
+function isFindDelete(word: string): boolean {
+    return flagFrom(word, /^-delete\b/);
+}
+
+function isTreeFlag(word: string): boolean {
+    return flagFrom(word, /^-\w*R/) || word.startsWith('--recursive');
+}
+
+function rule(starters: string, reason: string, ...steps: Step[]): WordRule {
+    return { starters: starters.split(' '), steps, reason };
+}
+
+const HIGH_RULES: readonly WordRule[] = [
+    rule('sudo', 'runs as root'),
+    rule('rm', 'recursive or forced delete', ['-', isDeleteFlag]),
+    rule('git', 'git reset --hard', exactly('reset'), ['--hard', isHard]),
+    rule('git', 'git clean -f', exactly('clean'), ['-', isCleanFlag]),
+    rule('git', 'forced push', exactly('push'), ['-', isPushFlag]),
+    rule('dd', 'raw disk write'),
+    rule('shred', 'destroys file contents'),
+    rule('find', 'find deletes files', ['-delete', isFindDelete]),
+    rule('find', 'find deletes files', exactly('-exec'), ['rm', isRm]),
+    rule('mkfs', 'formats a filesystem'),
+    rule('chmod chown', 'recursive permission change', ['-', isTreeFlag]),
+];
+
+const STARTERS = [...new Set(HIGH_RULES.flatMap((entry) => entry.starters))];
+// NOTE:: a raw run starts after a quote or separator and ends at the next one.
+const RAW_STARTER = new RegExp(
+    `(?<![^\\s/;|&'"\`()])(?:${STARTERS.join('|')})`,
+    'g',
+);
+
+const SED_WRITE = /^sed\s(?:.*\s)?(?:-\w*i|--in-place)/;
+const GIT_WRITE =
+    /^git\s+(?:commit|checkout|switch|add|merge|rebase|restore|stash|cherry-pick)\b/;
+const WRITE_RULES: ReadonlyMap<string, Rule> = new Map([
+    ['sed', [SED_WRITE, 'edits a file in place']],
+    ['git', [GIT_WRITE, 'changes the git repository']],
+    ...INSTALLERS.map((name): [string, Rule] => [
+        name,
+        [INSTALL, 'installs packages'],
+    ]),
+]);
+
+function starterKey(word: string): string {
+    const name = baseName(word);
+    return name.startsWith('mkfs') ? 'mkfs' : name;
+}
+
+function mayMatch(rule: WordRule, text: string): boolean {
+    const started = rule.starters.some((starter) => text.includes(starter));
+    return started && rule.steps.every(([needle]) => text.includes(needle));
+}
+
+function matchesRule(rule: WordRule, words: readonly string[]): boolean {
+    let next = -1;
+    for (const word of words) {
+        if (next !== -1) {
+            next += rule.steps[next]?.[1](word) === true ? 1 : 0;
+        } else if (rule.starters.includes(starterKey(word))) {
+            next = 0;
         }
-        segments.push({ words, piped });
-        words = [];
-        piped = separator === '|';
     }
-    segments.push({ words, piped });
-    return segments.filter((segment) => segment.words.length > 0);
+    return next === rule.steps.length;
 }
 
-function baseName(word: string): string {
-    return word.slice(word.lastIndexOf('/') + 1);
-}
-
-function stripPrefix(words: readonly string[]): string[] {
-    const start = words.findIndex(
-        (word) => !PREFIXES.has(word) && !ASSIGNMENT.test(word),
+function highRuleReason(words: readonly string[], text: string): string | null {
+    const found = HIGH_RULES.find(
+        (entry) => mayMatch(entry, text) && matchesRule(entry, words),
     );
-    return start === -1 ? [] : words.slice(start);
+    return found?.reason ?? null;
 }
 
-function unwrap(words: readonly string[]): string[] {
-    let core = stripPrefix(words);
-    while (WRAPPERS.has(core[0] ?? '')) {
-        const rest = core.slice(1);
-        const known = rest.findIndex((word) => {
-            const name = baseName(word);
-            return FILE_COMMANDS.has(name) || OTHER_KNOWN.test(name);
-        });
-        const start =
-            known === -1
-                ? rest.findIndex(
-                      (word) => !word.startsWith('-') && !DURATION.test(word),
-                  )
-                : known;
-        core = start === -1 ? [] : stripPrefix(rest.slice(start));
+function rawHighReason(text: string): string | null {
+    if (!STARTERS.some((starter) => text.includes(starter))) {
+        return null;
     }
-    return core;
-}
-
-function parse(segment: Segment): Parsed {
-    const plain = segment.words.filter((word) => !REDIRECT.test(word));
-    const core = unwrap(plain);
-    const [first = '', ...args] = core;
-    return {
-        name: baseName(first),
-        line: [baseName(first), ...args].join(' '),
-        args,
-        targets: segment.words
-            .filter((word) => REDIRECT.test(word))
-            .map((word) => REDIRECT.exec(word)?.[1] ?? '')
-            .filter((target) => target !== '' && !target.startsWith('&')),
-        piped: segment.piped,
-    };
-}
-
-function expandShell(segment: Segment): Segment[] {
-    const plain = segment.words.filter((word) => !REDIRECT.test(word));
-    const core = unwrap(plain);
-    const script = SHELL_FLAG.test(core[1] ?? '') ? core[2] : undefined;
-    if (!SHELL.test(baseName(core[0] ?? '')) || script === undefined) {
-        return [segment];
+    RAW_STARTER.lastIndex = 0;
+    for (let found = RAW_STARTER.exec(text); found !== null;) {
+        RAW_BREAK.lastIndex = found.index;
+        const end = RAW_BREAK.exec(text)?.index ?? text.length;
+        const run = text.slice(found.index, end);
+        const reason = highRuleReason(blankWords(run), run);
+        if (reason !== null) {
+            return reason;
+        }
+        RAW_STARTER.lastIndex = end;
+        found = RAW_STARTER.exec(text);
     }
-    return splitCommand(script)
-        .flatMap((inner) => expandShell(inner))
-        .map((inner, index) => ({
-            words: inner.words,
-            piped: index === 0 ? segment.piped : inner.piped,
-        }));
-}
-
-function firstMatch(rules: readonly Rule[], ...lines: string[]): string | null {
-    const rule = rules.find(([pattern]) =>
-        lines.some((line) => pattern.test(line)),
-    );
-    return rule?.[1] ?? null;
-}
-
-function rawSuffixes(command: string): string[] {
-    return [...command.matchAll(RAW_SUFFIX)].map((m) => m[1] ?? '');
-}
-
-function rawVerdict(command: string): Verdict {
-    const reason = firstMatch(HIGH_RULES, ...rawSuffixes(command));
-    if (reason === null) {
-        return { risk: 'low', reason: 'read-only' };
-    }
-    return { risk: 'high', reason };
-}
-
-function isDevice(target: string): boolean {
-    return target.startsWith('/dev/') && !SINKS.has(target);
+    return null;
 }
 
 function highReason(parsed: Parsed, previous: Parsed | null): string | null {
-    const fromDownload = previous !== null && DOWNLOAD.test(previous.line);
-    if (parsed.piped && fromDownload && SHELL.test(parsed.line)) {
+    const fromDownload = previous !== null && DOWNLOADS.has(previous.name);
+    if (parsed.piped && fromDownload && SHELLS.has(parsed.name)) {
         return 'download piped into a shell';
     }
-    if (parsed.targets.some(isDevice) || DEVICE_ARG.test(parsed.line)) {
+    const deviceArg =
+        parsed.text.includes('of=/dev/') &&
+        parsed.words.some((word) => word.startsWith('of=/dev/'));
+    const device = parsed.targets.some(
+        (target) => target.startsWith('/dev/') && !SINKS.has(target),
+    );
+    if (deviceArg || device) {
         return 'writes to a device';
     }
-    return firstMatch(HIGH_RULES, parsed.line);
+    return highRuleReason(parsed.words, parsed.text);
 }
 
 function mediumReason(parsed: Parsed): string | null {
     if (parsed.targets.some((target) => !SINKS.has(target))) {
         return 'redirects output to a file';
     }
-    return firstMatch(WRITE_RULES, parsed.line);
-}
-
-function usesNetworkIn({ line }: Parsed): boolean {
-    return NETWORK.test(line) || INSTALL.test(line) || URL.test(line);
-}
-
-function looksLikePath(word: string): boolean {
-    if (word.startsWith('-') || URL.test(word)) {
-        return false;
+    if (FILE_WRITERS.has(parsed.name)) {
+        return 'writes files';
     }
-    const prefixed = /^(?:\.{1,2}\/|~)/.test(word);
-    return prefixed || word.includes('/') || EXTENSION.test(word);
+    const rule = WRITE_RULES.get(parsed.name);
+    return rule?.[0].test(parsed.line) === true ? rule[1] : null;
 }
 
-function operands(parsed: Parsed): string[] {
-    if (parsed.name === 'find') {
-        const lead = parsed.args.findIndex((arg) => !/^-[HLP]$/.test(arg));
-        const args = lead === -1 ? [] : parsed.args.slice(lead);
-        const end = args.findIndex((arg) => /^[-(!]/.test(arg));
-        return end === -1 ? args : args.slice(0, end);
-    }
-    if (!FILE_COMMANDS.has(parsed.name)) {
-        return parsed.args.filter((arg) => looksLikePath(arg));
-    }
-    const files = parsed.args.filter((arg) => !arg.startsWith('-'));
-    return /^ch(?:mod|own)$/.test(parsed.name) ? files.slice(1) : files;
+function usesNetworkIn({ line, name }: Parsed): boolean {
+    const named = NETWORK_NAMES.has(name) && NETWORK.test(line);
+    return named || (line.includes('://') && URL.test(line));
 }
 
-function riskOf(parsed: Parsed, previous: Parsed | null): Verdict {
+function riskOf(parsed: Parsed, previous: Parsed | null): Rating {
+    const network = usesNetworkIn(parsed);
     const high = highReason(parsed, previous);
     if (high !== null) {
-        return { risk: 'high', reason: high };
+        return { risk: 'high', reason: high, network };
     }
-    if (usesNetworkIn(parsed)) {
-        return { risk: 'medium', reason: 'uses the network' };
+    if (network) {
+        return { risk: 'medium', reason: 'uses the network', network };
     }
     const medium = mediumReason(parsed);
     if (medium !== null) {
-        return { risk: 'medium', reason: medium };
+        return { risk: 'medium', reason: medium, network };
     }
-    return { risk: 'low', reason: 'read-only' };
+    return { risk: 'low', reason: 'read-only', network };
 }
 
 function raiseRisk(facts: CommandFacts, verdict: Verdict): void {
@@ -278,31 +245,71 @@ function raiseRisk(facts: CommandFacts, verdict: Verdict): void {
     }
 }
 
+function looksLikePath(word: string): boolean {
+    if (word.startsWith('-')) {
+        return false;
+    }
+    if (word.includes('/')) {
+        return !URL.test(word);
+    }
+    return word.startsWith('~') || (word.includes('.') && EXTENSION.test(word));
+}
+
+function operands({ args, name, text }: Parsed): string[] {
+    if (name === 'find') {
+        const lead = firstIndex(args, 0, (a) => !/^-[HLP]$/.test(a));
+        const starts = args.slice(lead);
+        const end = firstIndex(starts, 0, (a) => /^[-(!]/.test(a));
+        return starts.slice(0, end);
+    }
+    if (!FILE_COMMANDS.has(name)) {
+        const paths = /[/~.]/.test(text);
+        return paths ? args.filter((arg) => looksLikePath(arg)) : [];
+    }
+    const flags = text.includes('-');
+    const files = flags ? args.filter((a) => !a.startsWith('-')) : args;
+    return /^ch(?:mod|own)$/.test(name) ? files.slice(1) : files;
+}
+
+function addTouches(touches: Set<string>, parsed: Parsed): void {
+    if (touches.size >= MAX_TOUCHES) {
+        return;
+    }
+    for (const path of operands(parsed).concat(parsed.targets)) {
+        if (touches.size < MAX_TOUCHES) {
+            touches.add(path);
+        }
+    }
+}
+
 export function explainCommand(command: string): CommandFacts {
-    const head = command.slice(0, MAX_RAW_SCAN);
-    const parsedList = splitCommand(head)
-        .flatMap((segment) => expandShell(segment))
-        .map((segment) => parse(segment));
+    if (command.length > MAX_COMMAND_LENGTH) {
+        return {
+            touches: [],
+            usesNetwork: false,
+            risk: 'high',
+            reason: `longer than ${String(MAX_COMMAND_LENGTH)} characters, too long to analyse`,
+        };
+    }
+    const { commands, quoted } = simpleCommands(command);
     const touches = new Set<string>();
     const facts: CommandFacts = {
         touches: [],
         usesNetwork: false,
-        ...rawVerdict(head),
+        risk: 'low',
+        reason: 'read-only',
     };
-    parsedList.forEach((parsed, index) => {
-        const verdict = riskOf(parsed, parsedList[index - 1] ?? null);
-        facts.usesNetwork = facts.usesNetwork || usesNetworkIn(parsed);
-        raiseRisk(facts, verdict);
-        for (const path of [...operands(parsed), ...parsed.targets]) {
-            touches.add(path);
-        }
+    commands.forEach((parsed, index) => {
+        const rating = riskOf(parsed, commands[index - 1] ?? null);
+        facts.usesNetwork = facts.usesNetwork || rating.network;
+        raiseRisk(facts, rating);
+        addTouches(touches, parsed);
     });
-    if (command.length > MAX_RAW_SCAN) {
-        const scan = scanLong(command, HIGH_RULES);
-        facts.usesNetwork = facts.usesNetwork || scan.usesNetwork;
-        raiseRisk(facts, scan);
+    const raw = facts.risk === 'high' ? null : rawHighReason(quoted.join('\n'));
+    if (raw !== null) {
+        raiseRisk(facts, { risk: 'high', reason: raw });
     }
-    facts.touches = [...touches].slice(0, MAX_TOUCHES);
+    facts.touches = [...touches];
     return facts;
 }
 

