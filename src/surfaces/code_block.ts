@@ -84,7 +84,13 @@ function diffLineColor(line: string, colors: DiffColors): string {
 }
 
 export function isDiffBlock(language: string, source: string): boolean {
-    return isDiffLanguage(language) || isUnifiedDiff(source);
+    if (isDiffLanguage(language)) {
+        return true;
+    }
+    if (isBashLanguage(language)) {
+        return false;
+    }
+    return isUnifiedDiff(source);
 }
 
 /**

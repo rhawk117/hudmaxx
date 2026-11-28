@@ -12,6 +12,7 @@ import {
     bashRows,
     codeHeader,
     isBashLanguage,
+    isDiffBlock,
 } from '../src/surfaces/code_block';
 
 describe('codeHeader', () => {
@@ -60,6 +61,22 @@ describe('bashRows', () => {
             expect(isBashLanguage(tag)).toBe(true);
         }
         expect(isBashLanguage('ts')).toBe(false);
+    });
+});
+
+describe('isDiffBlock', () => {
+    const hunk = '@@ -1,2 +1,2 @@\n-a\n+b';
+
+    test('keeps a bash-tagged block holding a hunk header out of the diff branch', () => {
+        for (const tag of ['bash', 'sh', 'zsh', 'shell']) {
+            expect(isDiffBlock(tag, hunk)).toBe(false);
+        }
+    });
+
+    test('still takes diff and patch tags and an untagged hunk as diffs', () => {
+        expect(isDiffBlock('diff', 'x')).toBe(true);
+        expect(isDiffBlock('patch', 'x')).toBe(true);
+        expect(isDiffBlock('', hunk)).toBe(true);
     });
 });
 
