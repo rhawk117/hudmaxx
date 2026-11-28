@@ -6,12 +6,8 @@
  */
 import type { EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
-import { createUi } from '../adapter/ui';
-import type { Ui } from '../adapter/ui';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import { formatMoney, formatResetTime, formatTokens } from '../render/format';
 import { summarizeCache } from '../signals/cache';
 import type { CacheMiss } from '../signals/cache';
@@ -36,24 +32,16 @@ const PACE_WINDOWS: readonly PaceWindow[] = [
 ];
 
 export interface ToastDeps {
-    state: State;
-    ui: Ui;
-    clock: Clock;
-}
-
-function createDeps($: EngineInterface): ToastDeps {
-    return {
-        state: createState($),
-        ui: createUi($),
-        clock: createClock($),
-    };
+    state: Deps['state'];
+    ui: Pick<Deps['ui'], 'toast'>;
+    clock: Pick<Deps['clock'], 'now'>;
 }
 
 export function missToast(miss: CacheMiss): string {
     return `cache miss (${miss.cause}): ${formatTokens(miss.tokensRewritten)} rewritten`;
 }
 
-async function announceMiss(deps: ToastDeps): Promise<void> {
+export async function announceCacheMissWith(deps: ToastDeps): Promise<void> {
     const { requests } = await deps.state.step.get();
     const now = await deps.clock.now();
     const miss = summarizeCache(requests, now).misses.at(-1);
@@ -72,11 +60,7 @@ async function announceMiss(deps: ToastDeps): Promise<void> {
 }
 
 export async function announceCacheMiss($: EngineInterface): Promise<void> {
-    try {
-        await announceMiss(createDeps($));
-    } catch {
-        // NOTE:: a toast that fails must never break the step.
-    }
+    await announceCacheMissWith(createDeps($));
 }
 
 export interface ColdInput {
@@ -109,7 +93,10 @@ export function coldToast(msLeft: number, cost: number | null): string {
     return `${text}, re-cache API-eq ${formatMoney(cost)}`;
 }
 
-async function announceCold(deps: ToastDeps, config: HudConfig): Promise<void> {
+export async function announceCacheColdWith(
+    deps: ToastDeps,
+    config: HudConfig,
+): Promise<void> {
     const { state, clock, ui } = deps;
     const turn = await state.turn.get();
     const step = await state.step.get();
@@ -142,18 +129,14 @@ export async function announceCacheCold(
     $: EngineInterface,
     config: HudConfig,
 ): Promise<void> {
-    try {
-        await announceCold(createDeps($), config);
-    } catch {
-        // NOTE:: a toast that fails must never break the ticker.
-    }
+    await announceCacheColdWith(createDeps($), config);
 }
 
 export function loopToast(loop: { tool: string; count: number }): string {
     return `loop: ${loop.tool} called ${String(loop.count)} times with the same input`;
 }
 
-async function announceLoopWith(deps: ToastDeps): Promise<void> {
+export async function announceLoopWith(deps: ToastDeps): Promise<void> {
     const { loop } = await deps.state.tools.get();
     if (loop === null) {
         return;
@@ -171,11 +154,7 @@ async function announceLoopWith(deps: ToastDeps): Promise<void> {
 }
 
 export async function announceLoop($: EngineInterface): Promise<void> {
-    try {
-        await announceLoopWith(createDeps($));
-    } catch {
-        // NOTE:: a toast that fails must never break the tool call.
-    }
+    await announceLoopWith(createDeps($));
 }
 
 export function paceToast(pace: Pace): string {
@@ -197,7 +176,7 @@ function isPaceHot(pace: Pace | null, limits: PaceLimits): pace is Pace {
     );
 }
 
-async function announcePaceWith(
+export async function announcePaceWith(
     deps: ToastDeps,
     config: HudConfig,
 ): Promise<void> {
@@ -242,9 +221,5 @@ export async function announcePace(
     $: EngineInterface,
     config: HudConfig,
 ): Promise<void> {
-    try {
-        await announcePaceWith(createDeps($), config);
-    } catch {
-        // NOTE:: a toast that fails must never break the usage sample.
-    }
+    await announcePaceWith(createDeps($), config);
 }

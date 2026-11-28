@@ -1,11 +1,17 @@
 /**
  * Cache-miss toast: a step whose request rewrites the cache raises one toast
  * with the cause and the tokens rewritten, and a later ordinary step does not
- * announce the same miss again. State writes and toasts are captured by stubs.
+ * announce the same miss again. The core runs against the in-memory state; one
+ * wiring test goes through the kit, which answers $.state only inside hooks,
+ * so it stubs the state calls.
  */
 import type { On, TurnStepResult } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
+
+import { announceCacheMissWith } from '../src/surfaces/toasts';
+import type { ToastDeps } from '../src/surfaces/toasts';
+import { createFakeState } from './support/fake_state';
 
 interface StateWrite {
     key: string;
@@ -75,8 +81,53 @@ async function runStep($: Engine, index: number): Promise<void> {
     }
 }
 
-describe('toastMiss', () => {
-    test('announces a miss once with cause and tokens rewritten', async ($, on) => {
+function createToastDeps(now: number): {
+    deps: ToastDeps;
+    toasts: string[];
+} {
+    const toasts: string[] = [];
+    const deps: ToastDeps = {
+        state: createFakeState(),
+        ui: { toast: (text) => void toasts.push(text) },
+        clock: { now: () => Promise.resolve(now) },
+    };
+    return { deps, toasts };
+}
+
+function sample(at: number, cacheRead: number, cacheWrite: number) {
+    return {
+        at,
+        agentId: null,
+        model: null,
+        apiMs: 0,
+        input: 0,
+        output: 0,
+        cacheRead,
+        cacheWrite5m: cacheWrite,
+        cacheWrite1h: 0,
+    };
+}
+
+describe('announceCacheMissWith', () => {
+    test('announces a miss once with cause and tokens rewritten', async () => {
+        const { deps, toasts } = createToastDeps(1000);
+        const requests = [sample(1, 0, 100)];
+        await deps.state.step.update((step) => ({ ...step, requests }));
+        await announceCacheMissWith(deps);
+        expect(toasts).toHaveLength(0);
+        requests.push(sample(2, 0, 5000));
+        await deps.state.step.update((step) => ({ ...step, requests }));
+        await announceCacheMissWith(deps);
+        expect(toasts).toEqual(['cache miss (invalidated): 5k rewritten']);
+        requests.push(sample(3, 5000, 0));
+        await deps.state.step.update((step) => ({ ...step, requests }));
+        await announceCacheMissWith(deps);
+        expect(toasts).toHaveLength(1);
+    });
+});
+
+describe('toastMiss wiring', () => {
+    test('a missing step raises one toast with cause and tokens', async ($, on) => {
         const seen = stubEngine(on, [
             resultOf(0, 0, 100),
             resultOf(1, 0, 5000),

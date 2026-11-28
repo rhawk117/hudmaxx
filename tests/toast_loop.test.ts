@@ -1,11 +1,17 @@
 /**
  * Loop toast: the third identical tool call in a turn raises one toast naming
  * the tool, a fourth does not announce again, and the same loop in a new turn
- * announces anew. State writes and toasts are captured by stubs.
+ * announces anew. The core runs against the in-memory state; one wiring test
+ * goes through the kit, which answers $.state only inside hooks, so it stubs
+ * the state calls.
  */
 import type { On } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
+
+import { announceLoopWith } from '../src/surfaces/toasts';
+import type { ToastDeps } from '../src/surfaces/toasts';
+import { createFakeState } from './support/fake_state';
 
 interface StateWrite {
     key: string;
@@ -40,8 +46,42 @@ async function callTimes($: Engine, times: number): Promise<void> {
     }
 }
 
-describe('toastLoop', () => {
-    test('announces a loop once per turn', async ($, on) => {
+function createToastDeps(now: number): {
+    deps: ToastDeps;
+    toasts: string[];
+} {
+    const toasts: string[] = [];
+    const deps: ToastDeps = {
+        state: createFakeState(),
+        ui: { toast: (text) => void toasts.push(text) },
+        clock: { now: () => Promise.resolve(now) },
+    };
+    return { deps, toasts };
+}
+
+describe('announceLoopWith', () => {
+    test('announces a loop once per turn', async () => {
+        const { deps, toasts } = createToastDeps(0);
+        await announceLoopWith(deps);
+        expect(toasts).toHaveLength(0);
+        await deps.state.tools.update((tools) => ({
+            ...tools,
+            loop: { tool: 'Bash', count: 3 },
+        }));
+        await deps.state.turn.update((turn) => ({ ...turn, number: 1 }));
+        await announceLoopWith(deps);
+        await announceLoopWith(deps);
+        expect(toasts).toEqual([
+            'loop: Bash called 3 times with the same input',
+        ]);
+        await deps.state.turn.update((turn) => ({ ...turn, number: 2 }));
+        await announceLoopWith(deps);
+        expect(toasts).toHaveLength(2);
+    });
+});
+
+describe('toastLoop wiring', () => {
+    test('the third identical tool call raises one toast', async ($, on) => {
         const seen = stubEngine(on);
         await $.turn.start({ text: 'go', turnId: 't1' });
         await callTimes($, 2);

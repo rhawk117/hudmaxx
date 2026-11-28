@@ -1,14 +1,19 @@
 /**
  * Pace toast: a usage window running above the configured ratio raises one
  * toast, staying high does not announce again, and a drop followed by a new
- * rise announces anew. State writes and toasts are captured by stubs.
+ * rise announces anew. The core runs against the in-memory state; one wiring
+ * test goes through the kit, which answers $.state only inside hooks, so it
+ * stubs the state calls.
  */
 import type { On } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 
 import type { Pace } from '../src/signals/pace';
-import { paceToast } from '../src/surfaces/toasts';
+import { parseConfig } from '../src/signals/config';
+import { announcePaceWith, paceToast } from '../src/surfaces/toasts';
+import type { ToastDeps } from '../src/surfaces/toasts';
+import { createFakeState } from './support/fake_state';
 
 const HOUR_MS = 3_600_000;
 const NOW = 1_000_000_000_000;
@@ -97,6 +102,53 @@ async function complete($: Engine): Promise<void> {
     });
 }
 
+function createToastDeps(now: number): {
+    deps: ToastDeps;
+    toasts: string[];
+} {
+    const toasts: string[] = [];
+    const deps: ToastDeps = {
+        state: createFakeState(),
+        ui: { toast: (text) => void toasts.push(text) },
+        clock: { now: () => Promise.resolve(now) },
+    };
+    return { deps, toasts };
+}
+
+async function setLimit(deps: ToastDeps, percentUsed: number): Promise<void> {
+    await deps.state.measure.update((measure) => ({
+        ...measure,
+        limits: [
+            {
+                kind: 'seven_day',
+                percentUsed,
+                resetsAt: NOW + 84 * HOUR_MS,
+            },
+        ],
+    }));
+}
+
+describe('announcePaceWith', () => {
+    test('announces a rise once and again after a drop', async () => {
+        const { deps, toasts } = createToastDeps(NOW);
+        const config = parseConfig({});
+        await setLimit(deps, 20);
+        await announcePaceWith(deps, config);
+        expect(toasts).toHaveLength(0);
+        await setLimit(deps, 90);
+        await announcePaceWith(deps, config);
+        expect(toasts).toHaveLength(1);
+        expect(toasts[0]).toContain('7d: usage pace 1.8x');
+        await announcePaceWith(deps, config);
+        expect(toasts).toHaveLength(1);
+        await setLimit(deps, 20);
+        await announcePaceWith(deps, config);
+        await setLimit(deps, 90);
+        await announcePaceWith(deps, config);
+        expect(toasts).toHaveLength(2);
+    });
+});
+
 describe('toastPace', () => {
     test('formats the pace', () => {
         const pace: Pace = {
@@ -108,7 +160,7 @@ describe('toastPace', () => {
         expect(paceToast(pace)).toBe('usage pace 2.0x (100% used)');
     });
 
-    test('announces a rise once and again after a drop', async ($, on) => {
+    test('a turn complete raises the pace toast once', async ($, on) => {
         const seen = stubEngine(on);
         answerUsage(on, seen);
         setUsage(seen, 20);
