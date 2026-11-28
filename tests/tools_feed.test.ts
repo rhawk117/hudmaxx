@@ -15,7 +15,7 @@ import { toolsTab } from '../src/surfaces/pane/tab_tools';
 import { feedRows } from '../src/surfaces/pane/tools_feed';
 
 const WIDTHS = [71, 156];
-const GLYPHS = DEFAULT_CONFIG.glyphs;
+const GLYPHS = 'unicode' as const;
 const START = Date.UTC(2026, 0, 1, 12, 0, 0);
 
 function call(overrides: Partial<ToolCall>): ToolCall {
@@ -74,7 +74,7 @@ function viewWith(feed: ToolCall[]): PaneView {
         pane: defaults.pane,
         config: DEFAULT_CONFIG,
         theme: resolveTheme(DEFAULT_CONFIG.theme),
-        glyphs: DEFAULT_CONFIG.glyphs,
+        glyphs: 'unicode',
         now: START + 3500,
     };
 }
@@ -103,7 +103,7 @@ describe('feedRows', () => {
         const at = all[0]?.indexOf('target') ?? -1;
         expect(at).toBeGreaterThan(0);
         expect(all[1]?.slice(at, at + 6)).toBe('bun ru');
-        expect(all[0]?.indexOf('tool')).toBe(all[1]?.indexOf('▶'));
+        expect(all[0]?.indexOf('tool')).toBe(all[1]?.indexOf('>_'));
     });
 
     test('time is elapsed in the turn and the status mark ends the row', () => {

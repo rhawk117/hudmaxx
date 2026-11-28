@@ -46,7 +46,7 @@ const VIEW: BandView = {
     permission: defaults.permission,
     config: DEFAULT_CONFIG,
     theme: resolveTheme(DEFAULT_CONFIG.theme),
-    glyphs: DEFAULT_CONFIG.glyphs,
+    glyphs: 'unicode',
     now: NOW,
 };
 
@@ -86,7 +86,7 @@ describe('bandCells', () => {
             const row = line(WITH_AGENTS, columns);
             expect(displayWidth(row)).toBe(columns);
             expect(row).toStartWith(
-                '▸ turn 3 · 1:05 · now ▶ Bash ls   main ◐ 1m05s · ◆ engineer ✎ timer.ts · ◆ scout done',
+                '▸ turn 3 · 1:05 · now >_ Bash ls   main ◐ 1m05s · ◆ engineer ✎ timer.ts · ◆ scout done',
             );
             expect(row).toEndWith('health [A]');
         }
@@ -118,7 +118,7 @@ describe('bandCells', () => {
     });
 
     test('drops the agent summaries first, then the activity', () => {
-        const withoutAgents = '▸ turn 3 · 1:05 · now ▶ Bash ls';
+        const withoutAgents = '▸ turn 3 · 1:05 · now >_ Bash ls';
         expect(line(WITH_AGENTS, 62)).toStartWith(withoutAgents);
         expect(line(WITH_AGENTS, 62)).not.toContain('engineer');
         expect(line(WITH_AGENTS, 62)).toEndWith('health [A]');
@@ -133,7 +133,7 @@ describe('bandCells', () => {
             tools: { ...defaults.tools, feed: [long] },
         };
         const row = line(view, 60);
-        expect(row).toContain('now ▶ Bash xxxxxxxxxxxxxxx…');
+        expect(row).toContain('now >_ Bash xxxxxxxxxxxxxxx…');
         expect(row).toStartWith('▸ turn 3 · 1:05 · ');
         expect(row).toEndWith('health [A]');
     });

@@ -60,39 +60,132 @@ export const SPARK_BLOCKS: readonly string[] = [
 
 const MCP_PREFIX = 'mcp__';
 
-const TOOL_ROLES: ReadonlyMap<string, ColorRole> = new Map([
-    ['Grep', 'toolGrep'],
-    ['Read', 'toolRead'],
-    ['Edit', 'toolEdit'],
-    ['Write', 'toolWrite'],
-    ['Bash', 'toolBash'],
-    ['Glob', 'toolGlob'],
-    ['Agent', 'toolAgent'],
-    ['WebFetch', 'toolWeb'],
-]);
+interface ToolEntry {
+    tools: readonly string[];
+    icon: string;
+    nerd: string;
+    plain: string;
+    role: ColorRole;
+}
+
+type EntryRow = readonly [
+    tools: string,
+    icon: string,
+    nerd: string,
+    plain: string,
+    role: ColorRole,
+];
+
+const ENTRY_ROWS: readonly EntryRow[] = [
+    ['Read', 'md-eye_outline', '\u{F06D0}', '≡', 'blue'],
+    ['Edit', 'md-pencil_outline', '\u{F0CB6}', '✎', 'amber'],
+    ['MultiEdit', 'md-pencil_box_multiple_outline', '\u{F1145}', '✎', 'peach'],
+    ['Write', 'md-file_plus_outline', '\u{F0EED}', '✚', 'orange'],
+    ['NotebookEdit', 'md-notebook_edit_outline', '\u{F14E9}', '✐', 'sand'],
+    ['Grep', 'md-file_search_outline', '\u{F0C7D}', '⌕', 'cyan'],
+    ['Glob', 'md-folder_search_outline', '\u{F0969}', '✱', 'teal'],
+    ['ToolSearch', 'md-magnify', '\u{F0349}', '⌕', 'slate'],
+    ['LSP', 'md-code_braces', '\u{F0169}', '◈', 'ice'],
+    ['Bash', 'bash-prompt', '>_', '>_', 'green'],
+    ['BashOutput', 'md-console_line', '\u{F07B7}', '▷', 'green'],
+    ['KillShell', 'md-close_octagon_outline', '\u{F015D}', '⊗', 'red'],
+    ['REPL', 'md-lambda', '\u{F0627}', 'λ', 'lime'],
+    ['Poll', 'md-timer_sand', '\u{F051F}', '◔', 'indigo'],
+    ['WebFetch', 'md-link_variant', '\u{F0339}', '↓', 'pink'],
+    ['WebSearch', 'md-earth', '\u{F01E7}', '◍', 'rose'],
+    ['Agent', 'md-robot_industrial_outline', '\u{F1A1A}', '◆', 'violet'],
+    ['SendMessage', 'md-send_outline', '\u{F1165}', '➤', 'lavender'],
+    ['TaskOutput', 'md-inbox_arrow_down_outline', '\u{F1270}', '⇣', 'aqua'],
+    ['TaskStop', 'md-stop_circle_outline', '\u{F0667}', '■', 'rose'],
+    ['Workflow', 'oct-workflow', '\u{F52E}', '⋔', 'purple'],
+    [
+        'TodoWrite TaskCreate TaskUpdate TaskList TaskGet',
+        'md-format_list_checks',
+        '\u{F0756}',
+        '☑',
+        'mint',
+    ],
+    ['EnterPlanMode ExitPlanMode', 'md-map_outline', '\u{F0982}', '⚑', 'olive'],
+    ['Skill', 'md-auto_fix', '\u{F0068}', '✦', 'fuchsia'],
+    ['SlashCommand', 'md-slash_forward_box', '\u{F0FE0}', '/', 'tan'],
+    [
+        'ListMcpResources ReadMcpResource',
+        'md-database_outline',
+        '\u{F1632}',
+        '▤',
+        'sand',
+    ],
+    ['Monitor', 'md-pulse', '\u{F0430}', '∿', 'aqua'],
+    [
+        'CronCreate CronDelete CronList ScheduleWakeup',
+        'md-calendar_clock_outline',
+        '\u{F16E1}',
+        '◷',
+        'indigo',
+    ],
+    [
+        'EnterWorktree ExitWorktree',
+        'md-source_branch',
+        '\u{F062C}',
+        '⎇',
+        'green',
+    ],
+    ['Artifact', 'md-palette_outline', '\u{F0E0C}', '▣', 'rose'],
+    ['ReportFindings', 'md-flag_checkered', '\u{F023C}', '⚐', 'tan'],
+    ['AskUserQuestion', 'question-mark', '?', '?', 'peach'],
+];
+
+const TOOL_ENTRIES: readonly ToolEntry[] = ENTRY_ROWS.map(
+    ([tools, icon, nerd, plain, role]) => ({
+        tools: tools.split(' '),
+        icon,
+        nerd,
+        plain,
+        role,
+    }),
+);
+
+const MCP_ENTRY = {
+    icon: 'md-puzzle_outline',
+    nerd: '\u{F0A66}',
+    plain: '◇',
+    role: 'gold',
+} as const satisfies Omit<ToolEntry, 'tools'>;
+
+const OTHER_ENTRY = {
+    icon: 'md-wrench_outline',
+    nerd: '\u{F0BE0}',
+    plain: '▪',
+    role: 'dim',
+} as const satisfies Omit<ToolEntry, 'tools'>;
+
+const TOOL_ENTRY_BY_NAME: ReadonlyMap<string, ToolEntry> = new Map(
+    TOOL_ENTRIES.flatMap((entry) =>
+        entry.tools.map((tool): [string, ToolEntry] => [tool, entry]),
+    ),
+);
 
 export interface GlyphTable {
     tools: ReadonlyMap<string, string>;
     mcp: string;
     other: string;
     branch: string;
+    thought: string;
     status: Readonly<Record<Status, string>>;
 }
 
+function toolMap(pick: 'nerd' | 'plain'): ReadonlyMap<string, string> {
+    return new Map(
+        [...TOOL_ENTRY_BY_NAME].map(([tool, entry]) => [tool, entry[pick]]),
+    );
+}
+
 const UNICODE: GlyphTable = {
-    tools: new Map([
-        ['Grep', '◎'],
-        ['Read', '▤'],
-        ['Edit', '✎'],
-        ['Write', '✚'],
-        ['Bash', '▶'],
-        ['Glob', '✱'],
-        ['Agent', '◆'],
-        ['WebFetch', '↓'],
-    ]),
-    mcp: '◇',
-    other: '▪',
+    tools: toolMap('plain'),
+    mcp: MCP_ENTRY.plain,
+    other: OTHER_ENTRY.plain,
     branch: '⎇',
+    thought: '∴',
     status: {
         running: '●',
         ok: '✓',
@@ -103,25 +196,17 @@ const UNICODE: GlyphTable = {
 };
 
 const NERD: GlyphTable = {
-    tools: new Map([
-        ['Grep', '\uf002'],
-        ['Read', '\uf02d'],
-        ['Edit', '\uf040'],
-        ['Write', '\uf067'],
-        ['Bash', '\uf120'],
-        ['Glob', '\uf07b'],
-        ['Agent', '\uf544'],
-        ['WebFetch', '\uf0ac'],
-    ]),
-    mcp: '\uf1e6',
-    other: '\uf111',
-    branch: '\ue0a0',
+    tools: toolMap('nerd'),
+    mcp: MCP_ENTRY.nerd,
+    other: OTHER_ENTRY.nerd,
+    branch: '\u{F418}',
+    thought: '\u{F09D1}',
     status: {
-        running: '\uf110',
-        ok: '\uf00c',
-        failed: '\uf00d',
-        idle: '\uf111',
-        waiting: '\uf017',
+        running: '\u{f110}',
+        ok: '\u{f00c}',
+        failed: '\u{f00d}',
+        idle: '\u{f111}',
+        waiting: '\u{f017}',
     },
 };
 
@@ -140,20 +225,25 @@ export const UNICODE_GLYPHS: readonly string[] = [
     ...UNICODE.tools.values(),
     UNICODE.mcp,
     UNICODE.other,
+    UNICODE.thought,
     ...Object.values(UNICODE.status),
 ];
 
 export function toolGlyph(tool: string, set: GlyphSet): ToolGlyph {
     const table: GlyphTable = GLYPH_SETS[set];
-    const role = TOOL_ROLES.get(tool);
     const glyph = table.tools.get(tool);
-    if (role !== undefined && glyph !== undefined) {
-        return { glyph, role };
+    const entry = TOOL_ENTRY_BY_NAME.get(tool);
+    if (glyph !== undefined && entry !== undefined) {
+        return { glyph, role: entry.role };
     }
     if (tool.startsWith(MCP_PREFIX)) {
-        return { glyph: table.mcp, role: 'toolMcp' };
+        return { glyph: table.mcp, role: MCP_ENTRY.role };
     }
-    return { glyph: table.other, role: 'toolOther' };
+    return { glyph: table.other, role: OTHER_ENTRY.role };
+}
+
+export function thoughtGlyph(set: GlyphSet): string {
+    return GLYPH_SETS[set].thought;
 }
 
 export function branchGlyph(set: GlyphSet): string {

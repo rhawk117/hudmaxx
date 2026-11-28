@@ -102,9 +102,9 @@ describe('groupCells', () => {
     test('tools without a glyph of their own share one cell', () => {
         const cells = groupCells(
             summarizeGroup([
-                makeCall('a', 'REPL', 'ok'),
-                makeCall('b', 'Poll', 'ok'),
-                makeCall('c', 'REPL', 'ok'),
+                makeCall('a', 'Mystery', 'ok'),
+                makeCall('b', 'Oddity', 'ok'),
+                makeCall('c', 'Mystery', 'ok'),
             ]),
             'unicode',
         );

@@ -89,7 +89,7 @@ const VIEW: AskView = {
     agents: defaults.agents,
     config: DEFAULT_CONFIG,
     theme: resolveTheme(DEFAULT_CONFIG.theme),
-    glyphs: DEFAULT_CONFIG.glyphs,
+    glyphs: 'unicode',
     now: NOW,
 };
 

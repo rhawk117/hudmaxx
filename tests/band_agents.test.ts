@@ -20,7 +20,7 @@ const BASE: BandView = {
     permission: defaults.permission,
     config: DEFAULT_CONFIG,
     theme: resolveTheme(DEFAULT_CONFIG.theme),
-    glyphs: DEFAULT_CONFIG.glyphs,
+    glyphs: 'unicode',
     now: 10_000,
 };
 
@@ -69,7 +69,7 @@ describe('band agent cells', () => {
     test('shows one running agent with its action', () => {
         for (const columns of [80, 200]) {
             expect(summaries(texts([agent(1)], columns))).toEqual([
-                '◆ a1 ▤ src/x.ts',
+                '◆ a1 ≡ src/x.ts',
             ]);
         }
     });
@@ -80,9 +80,9 @@ describe('band agent cells', () => {
             isSummary(cell.text),
         );
         expect(cells.map((cell) => cell.text)).toEqual([
-            '◆ a5 ▤ src/x.ts',
-            '◆ a4 ▤ src/x.ts',
-            '◆ a3 ▤ src/x.ts',
+            '◆ a5 ≡ src/x.ts',
+            '◆ a4 ≡ src/x.ts',
+            '◆ a3 ≡ src/x.ts',
             '+2',
         ]);
         expect(cells.at(-1)?.role).toBe('dim');
@@ -102,7 +102,7 @@ describe('band agent cells', () => {
         const five = [1, 2, 3, 4, 5].map((index) => agent(index));
         const narrow = texts(five, 60);
         expect(narrow.slice(0, 3)).toEqual(['▸ turn 2', ' · ', '0:00']);
-        expect(summaries(narrow)).toEqual(['◆ a5 ▤ src/x.ts']);
+        expect(summaries(narrow)).toEqual(['◆ a5 ≡ src/x.ts']);
         const narrower = texts(five, 55);
         expect(narrower.slice(0, 3)).toEqual(['▸ turn 2', ' · ', '0:00']);
         expect(summaries(narrower)).toEqual([]);
@@ -111,7 +111,7 @@ describe('band agent cells', () => {
     test('truncates the target to 24 columns', () => {
         const long = agent(1, { currentTarget: 'x'.repeat(40) });
         const text = summaries(texts([long], 200)).at(0) ?? '';
-        expect(displayWidth(text)).toBe('◆ a1 ▤ '.length + 24);
+        expect(displayWidth(text)).toBe('◆ a1 ≡ '.length + 24);
         expect(text).toEndWith('…');
     });
 });

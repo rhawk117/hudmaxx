@@ -233,7 +233,9 @@ describe('registerReplyCard', () => {
     test('a card whose id is in no entry draws no turn or figures', async ($, on) => {
         stubState(on, [{ ...STATS, rows: ['other'] }]);
         const m = await mountReply($, { isFirstOfReply: true });
-        expect(await m.find({ type: 'Text', text: '◆ main' })).toBeDefined();
+        expect(
+            await m.find({ type: 'Text', text: '\u{F1A1A} main' }),
+        ).toBeDefined();
         expect(await m.find({ type: 'Text', text: 'turn' })).toBeUndefined();
         expect(
             await m.find({ type: 'Text', text: 'claude-opus-4' }),

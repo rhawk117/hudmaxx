@@ -42,7 +42,7 @@ function viewWith(feed: ToolCall[]): PaneView {
         pane: defaults.pane,
         config: DEFAULT_CONFIG,
         theme: resolveTheme(DEFAULT_CONFIG.theme),
-        glyphs: DEFAULT_CONFIG.glyphs,
+        glyphs: 'unicode',
         now: 0,
     };
 }
@@ -68,7 +68,7 @@ describe('toolsHeader', () => {
         const rows = lines(viewWith(FEED), 156);
         expect(rows).toHaveLength(1);
         expect(rows[0]).toContain(
-            '◎ Grep 2   ▤ Read 3   ▶ Bash 2 (1 ✕, 1 running)',
+            '⌕ Grep 2   ≡ Read 3   >_ Bash 2 (1 ✕, 1 running)',
         );
         expect(rows[0]).toContain('7 calls');
         expect(rows[0]).toMatch(/p50 \d+ms {2}max 2\.1s {2}errors 1\/7$/u);

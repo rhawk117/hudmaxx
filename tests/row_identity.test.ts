@@ -29,6 +29,7 @@ function makeView(): StatusView {
             untracked: 1,
             prState: 'REVIEW_REQUIRED',
             prNumber: 41,
+            prCheckedAt: null,
         },
         config: DEFAULT_CONFIG,
         theme: resolveTheme(DEFAULT_CONFIG.theme),
@@ -95,7 +96,7 @@ describe('buildIdentityRow', () => {
         const git = { ...makeView().git, changed: 0, untracked: null };
         const view = { ...makeView(), git, glyphs: 'nerd' as const };
         const text = groupText(buildIdentityRow(view)[1]);
-        expect(text).toBe('\u{e0a0} feat/hud ↑2');
+        expect(text).toBe('\u{F418} feat/hud ↑2');
     });
 
     test('leaves out missing facts without printing null or undefined', () => {

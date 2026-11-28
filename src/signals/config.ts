@@ -66,7 +66,7 @@ const THRESHOLD_BOUNDS: Record<keyof HealthThresholds, Bounds> = {
 
 export const DEFAULT_CONFIG: HudConfig = {
     theme: DEFAULT_THEME_ID,
-    glyphs: 'unicode',
+    glyphs: 'nerd',
     thresholds: {
         contextGradeB: 50,
         contextGradeC: 70,

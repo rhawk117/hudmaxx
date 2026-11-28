@@ -11,6 +11,11 @@ describe('parseConfig', () => {
         expect(parseConfig('nope')).toEqual(DEFAULT_CONFIG);
     });
 
+    test('defaults the glyph set to nerd', () => {
+        expect(DEFAULT_CONFIG.glyphs).toBe('nerd');
+        expect(parseConfig({}).glyphs).toBe('nerd');
+    });
+
     test('reads valid values', () => {
         const config = parseConfig({
             theme: 'dracula',

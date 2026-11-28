@@ -55,7 +55,7 @@ describe('permissionRows', () => {
     test('one row per fact with a label column, the approval row last', () => {
         const rows = lines(VIEW, 80);
         expect(rows).toHaveLength(6);
-        expect(rows[0]).toMatch(/^does {4}▶ Bash {3}touch hello\.txt$/);
+        expect(rows[0]).toMatch(/^does {4}>_ Bash {3}touch hello\.txt$/);
         expect(rows[1]).toMatch(/^why {5}the reason/);
         expect(rows[2]).toBe('writes  hello.txt   network none   risk medium');
         expect(rows[3]).toMatch(
@@ -76,7 +76,7 @@ describe('permissionRows', () => {
         };
         const rows = lines(bare, 80);
         expect(rows).toEqual([
-            'does    ▶ Bash   touch hello.txt',
+            'does    >_ Bash   touch hello.txt',
             'writes  network none   risk medium',
             'Approval stays with Claude Code',
         ]);
