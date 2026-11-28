@@ -64,6 +64,12 @@ describe('buildIdentityRow', () => {
         expect(roleOf(review, 'PR')).toBe('dim');
     });
 
+    test('draws the model name bold and nothing else bold', () => {
+        const groups = buildIdentityRow(makeView());
+        const bold = groups.flat().filter((cell) => cell.bold === true);
+        expect(bold.map((cell) => cell.text)).toEqual(['◆ Sonnet 5.5']);
+    });
+
     test('colours the review mark by the review state', () => {
         const view = makeView();
         const approved = { ...view, git: { ...view.git, prState: 'APPROVED' } };

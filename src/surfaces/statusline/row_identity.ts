@@ -62,7 +62,7 @@ function currentModel(view: StatusView): string | null {
 function nameFact(id: string, glyphs: GlyphSet): Cell[] {
     const mark = toolGlyph('Agent', glyphs).glyph;
     const name = modelName(id) ?? id;
-    return [span(`${mark} ${name}`, 'accent')];
+    return [{ ...span(`${mark} ${name}`, 'accent'), bold: true }];
 }
 
 function effortFact(view: StatusView): Cell[] | null {

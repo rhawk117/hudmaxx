@@ -5,7 +5,12 @@
  * up across the rows. The view reads the tick atom the hub ticker writes each
  * second, so the cache countdown moves without a timer here.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type {
+    ElementTable,
+    EngineInterface,
+    On,
+    RenderElement,
+} from 'claude-code';
 
 import { createClock } from '../../adapter/clock';
 import type { Clock } from '../../adapter/clock';
@@ -102,6 +107,24 @@ async function readView(
     };
 }
 
+function paintCell(
+    table: ElementTable,
+    view: StatusView,
+    cell: Cell,
+): RenderElement {
+    const props: Parameters<typeof table.Text>[0] = {
+        children: [cell.text],
+        color: view.theme.colors[cell.role],
+    };
+    if (cell.bold === true) {
+        props.weight = 'bold';
+    }
+    if (cell.italic === true) {
+        props.italic = true;
+    }
+    return table.Text(props);
+}
+
 export function registerStatusLine(on: On, config: HudConfig): void {
     on('ui.render', { component: 'StatusLine' }, async ($, e) => {
         const { state, ui, clock } = createDeps($);
@@ -109,11 +132,8 @@ export function registerStatusLine(on: On, config: HudConfig): void {
         const rows = buildRows(view, e.props.columns, e.props.maxRows);
         const table = ui.elements(e);
         const lines = rows.map((cells) => {
-            const spans = cells.map((cell) => {
-                const color = view.theme.colors[cell.role];
-                return { text: cell.text, color };
-            });
-            return ui.line(e, spans);
+            const children = cells.map((cell) => paintCell(table, view, cell));
+            return table.Box({ flexDirection: 'row', children });
         });
         return table.Box({ flexDirection: 'column', children: lines });
     });

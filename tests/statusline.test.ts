@@ -137,6 +137,14 @@ describe('row alignment', () => {
 describe('registerStatusLine', () => {
     test('draws the first cell of each of the three rows', async ($, on) => {
         mock.clock(on);
+        on('state.get', (_api, e) => {
+            const { key } = e as unknown as { key: string };
+            const value =
+                key === 'step'
+                    ? { ...defaults.step, model: 'claude-opus-5-5' }
+                    : undefined;
+            return { value: { value, version: 1 } };
+        });
         const m = await $.ui.mount({
             plugin: 'hudmaxx',
             surface: 'terminal',
@@ -155,6 +163,10 @@ describe('registerStatusLine', () => {
             const text = row[0]?.text;
             expect(m.find({ type: 'Text', text })).toBeDefined();
         }
+        const name = await m.find({ type: 'Text', text: /Opus/ });
+        expect(name?.props.weight).toBe('bold');
+        const label = await m.find({ type: 'Text', text: /model/ });
+        expect(label?.props.weight).toBeUndefined();
         expect(await m.keepsBeneath()).toBe(false);
         await m.unmount();
     });

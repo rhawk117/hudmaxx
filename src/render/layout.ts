@@ -13,6 +13,8 @@ export interface Segment {
 
 export interface Cell extends Segment {
     role: ColorRole;
+    bold?: boolean;
+    italic?: boolean;
 }
 
 function rowWidth(segments: readonly Segment[], separator: string): number {

@@ -38,6 +38,18 @@ describe('fitSegments', () => {
         expect(fitted.map((segment) => segment.text)).toEqual(['aaaa', 'cccc']);
     });
 
+    test('keeps the bold and italic marks on the cells that remain', () => {
+        const cells = [
+            { text: 'aaaa', priority: 2, bold: true },
+            { text: 'bbbb', priority: 1 },
+            { text: 'cccc', priority: 3, italic: true },
+        ];
+        const fitted = fitSegments(cells, 10, '|');
+        expect(fitted).toEqual([cells[0], cells[2]]);
+        expect(fitted[0]?.bold).toBe(true);
+        expect(fitted[1]?.italic).toBe(true);
+    });
+
     test('returns everything when the row already fits', () => {
         const segments: Segment[] = [
             { text: 'a', priority: 1 },
