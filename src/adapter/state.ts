@@ -140,24 +140,6 @@ const mermaid = atom({ plugin: 'hudmaxx', key: 'mermaid' }, defaults.mermaid);
 const toasts = atom({ plugin: 'hudmaxx', key: 'toasts' }, defaults.toasts);
 const tick = atom({ plugin: 'hudmaxx', key: 'tick' }, defaults.tick);
 
-export const atoms = {
-    session,
-    turn,
-    step,
-    replies,
-    pendingRows,
-    measure,
-    git,
-    tools,
-    agents,
-    pane,
-    permission,
-    questions,
-    mermaid,
-    toasts,
-    tick,
-};
-
 export interface Slot<T> {
     get(): Promise<T>;
     update(change: (value: T) => T): Promise<T>;
@@ -165,6 +147,7 @@ export interface Slot<T> {
 
 export type HudState = { [K in StateKey]: Slot<HudmaxxState[K]> };
 
+// NOTE:: the scan needs a literal atom const in each read and update, so the per-key get/update block stays
 export function createState($: StateDollar): HudState {
     return {
         session: {
