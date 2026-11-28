@@ -13,18 +13,15 @@ import type {
     SessionRateLimit,
 } from 'claude-code';
 
-import { createSession } from '../adapter/session';
-import type { Session } from '../adapter/session';
-import { MAX_SAMPLES, createState } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import { MAX_SAMPLES } from '../adapter/state';
 import type { HudState as State } from '../adapter/state';
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
 
-export interface MeasureDeps {
-    state: State;
-    session: Session;
-}
+type MeasureDeps = Pick<Deps, 'state' | 'session'>;
 
 interface Reading {
     context: SessionContextUsage;
@@ -33,13 +30,6 @@ interface Reading {
 }
 
 type Measure = Awaited<ReturnType<State['measure']['get']>>;
-
-function createDeps($: EngineInterface): MeasureDeps {
-    return {
-        state: createState($),
-        session: createSession($),
-    };
-}
 
 function parseResetsAt(raw: string | undefined): number | null {
     if (raw === undefined) {
@@ -122,35 +112,39 @@ function appendSamples(current: Measure): Measure {
     };
 }
 
+export async function recordMeasureWith(
+    deps: MeasureDeps,
+    e: Args<'session.measure'>,
+): Promise<void> {
+    await deps.state.measure.update((current) => applyReading(current, e));
+}
+
 export async function recordMeasure(
     $: EngineInterface,
     e: Args<'session.measure'>,
 ): Promise<void> {
-    try {
-        const { state } = createDeps($);
-        await state.measure.update((current) => applyReading(current, e));
-    } catch {
-        // NOTE:: a collector that throws must never break a measurement.
+    await recordMeasureWith(createDeps($), e);
+}
+
+export async function sampleUsageWith(
+    deps: MeasureDeps,
+    e: Args<'turn.complete'>,
+): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
     }
+    const reading = await deps.session.usage();
+    await deps.state.measure.update((current) =>
+        appendSamples({
+            ...applyReading(current, reading),
+            autoCompact: readAutoCompact(current, reading),
+        }),
+    );
 }
 
 export async function sampleUsage(
     $: EngineInterface,
     e: Args<'turn.complete'>,
 ): Promise<void> {
-    if (e.agentId !== undefined) {
-        return;
-    }
-    try {
-        const { state, session } = createDeps($);
-        const reading = await session.usage();
-        await state.measure.update((current) =>
-            appendSamples({
-                ...applyReading(current, reading),
-                autoCompact: readAutoCompact(current, reading),
-            }),
-        );
-    } catch {
-        // NOTE:: a collector that throws must never break a turn.
-    }
+    await sampleUsageWith(createDeps($), e);
 }

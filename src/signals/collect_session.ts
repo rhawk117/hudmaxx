@@ -1,47 +1,34 @@
 /**
  * Session collector: when a session starts, records the engine version, model
- * id, session name and start time in state. Nothing here draws.
+ * id, session name and start time in state. Nothing here draws. The hub guards
+ * every call, so a failure here never reaches the engine event.
  */
 import type { Args, EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createSession } from '../adapter/session';
-import type { Session } from '../adapter/session';
-import { createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 
-export interface SessionDeps {
-    state: State;
-    session: Session;
-    clock: Clock;
-}
+type SessionDeps = Pick<Deps, 'state' | 'session' | 'clock'>;
 
-function createDeps($: EngineInterface): SessionDeps {
-    return {
-        state: createState($),
-        session: createSession($),
-        clock: createClock($),
-    };
+export async function recordSessionStartWith(
+    deps: SessionDeps,
+    e: Args<'classic.SessionStart'>,
+): Promise<void> {
+    const { version } = await deps.session.version();
+    const model = await deps.session.model();
+    const startedAt = await deps.clock.now();
+    await deps.state.session.update((current) => ({
+        ...current,
+        version,
+        model,
+        sessionName: e.session_title ?? null,
+        startedAt,
+    }));
 }
 
 export async function recordSessionStart(
     $: EngineInterface,
     e: Args<'classic.SessionStart'>,
 ): Promise<void> {
-    try {
-        const { state, session, clock } = createDeps($);
-        const { version } = await session.version();
-        const model = await session.model();
-        const startedAt = await clock.now();
-        await state.session.update((current) => ({
-            ...current,
-            version,
-            model,
-            sessionName: e.session_title ?? null,
-            startedAt,
-        }));
-    } catch {
-        // NOTE:: a collector that throws must never break the session.
-    }
+    await recordSessionStartWith(createDeps($), e);
 }
