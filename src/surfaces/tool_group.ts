@@ -239,6 +239,7 @@ export function registerToolGroup(on: On, config: HudConfig): void {
             theme,
             columns,
             calls,
+            glyphs: config.glyphs,
         });
         if (box === null) {
             return row;

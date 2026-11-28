@@ -7,6 +7,7 @@ import { describe, expect, test } from 'claude-code/testing';
 import type { FoundElement } from 'claude-code/testing';
 
 import { createUi } from '../src/adapter/ui';
+import { toolGlyph } from '../src/palette/glyphs';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import {
@@ -37,6 +38,7 @@ const VIEW: PermissionView = {
     seenLastAt: NOW - 720_000,
     agentName: 'engineer',
     now: NOW,
+    glyphs: 'unicode',
 };
 
 function lines(view: PermissionView, columns: number): string[] {
@@ -149,6 +151,29 @@ describe('permissionTitle', () => {
             expect(displayWidth(line)).toBe(columns - 2);
             expect(line).toMatch(/^─ ◆ why this needs you ─+$/);
         }
+    });
+});
+
+describe('permission glyph setting', () => {
+    test('the does row shows the nerd tool mark when the setting is nerd', () => {
+        const view = { ...VIEW, tool: 'BashOutput' };
+        const nerd = toolGlyph('BashOutput', 'nerd').glyph;
+        const plain = toolGlyph('BashOutput', 'unicode').glyph;
+        const text = lines({ ...view, glyphs: 'nerd' }, 80)[0] ?? '';
+        expect(text).toContain(`${nerd} BashOutput`);
+        expect(text).not.toContain(plain);
+    });
+
+    test('the does row shows the plain mark when the setting is unicode', () => {
+        const view = { ...VIEW, tool: 'BashOutput' };
+        const plain = toolGlyph('BashOutput', 'unicode').glyph;
+        expect(lines(view, 80)[0]).toContain(`${plain} BashOutput`);
+    });
+
+    test('the title shows the nerd Agent mark for nerd and the plain one for unicode', () => {
+        const nerd = toolGlyph('Agent', 'nerd').glyph;
+        expect(title({ ...VIEW, glyphs: 'nerd' }, 80)).toContain(`${nerd} why`);
+        expect(title(VIEW, 80)).toContain('◆ why');
     });
 });
 

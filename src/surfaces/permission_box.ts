@@ -11,6 +11,7 @@ import type { RenderElement, ResolveInput } from 'claude-code';
 
 import type { ColoredSpan, Ui } from '../adapter/ui';
 import { BOX, MARKS, toolGlyph } from '../palette/glyphs';
+import type { GlyphSet } from '../palette/glyphs';
 import type { Theme } from '../palette/themes';
 import { stripControl } from '../render/clean';
 import { formatDuration } from '../render/format';
@@ -34,6 +35,7 @@ export interface PermissionView {
     seenLastAt: number | null;
     agentName: string | null;
     now: number;
+    glyphs: GlyphSet;
 }
 
 export interface PermissionBoxArgs {
@@ -92,7 +94,7 @@ function groupsWidth(groups: readonly Group[]): number {
 }
 
 function doesRow(view: PermissionView, columns: number): Cell[] {
-    const mark = toolGlyph(view.tool, 'unicode');
+    const mark = toolGlyph(view.tool, view.glyphs);
     const tool = cell(`${mark.glyph} ${view.tool}`, mark.role);
     const summary = oneLine(view.summary);
     if (summary === '') {
@@ -188,7 +190,7 @@ export function permissionRows(
  * header laid over the border fits between the two corners.
  */
 export function permissionTitle(view: PermissionView, columns: number): Cell[] {
-    const mark = toolGlyph('Agent', 'unicode').glyph;
+    const mark = toolGlyph('Agent', view.glyphs).glyph;
     const title = [cell(`${mark} ${TITLE}`, 'bad')];
     const rule = oneLine(view.rule ?? '');
     let tail: Cell[] = [];

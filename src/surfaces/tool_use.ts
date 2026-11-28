@@ -92,6 +92,7 @@ export interface PendingBoxArgs {
     theme: Theme;
     columns: number;
     calls: readonly PendingCall[];
+    glyphs: GlyphSet;
 }
 
 /**
@@ -101,7 +102,7 @@ export interface PendingBoxArgs {
 export async function pendingBox(
     args: PendingBoxArgs,
 ): Promise<RenderElement | null> {
-    const { ui, state, clock, e, theme, columns, calls } = args;
+    const { ui, state, clock, e, theme, columns, calls, glyphs } = args;
     const { pending } = await state.permission.get();
     if (pending?.open !== true || !holdsPending(pending, calls)) {
         return null;
@@ -110,7 +111,7 @@ export async function pendingBox(
     return permissionBox({
         ui,
         e,
-        view: { ...pending, now },
+        view: { ...pending, now, glyphs },
         theme,
         columns,
     });
@@ -139,6 +140,7 @@ export function registerToolUse(on: On, config: HudConfig): void {
                 theme,
                 columns,
                 calls,
+                glyphs: config.glyphs,
             });
             if (box === null) {
                 return next(e);

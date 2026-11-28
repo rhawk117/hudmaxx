@@ -273,18 +273,18 @@ export function replyHeaderRow(
 function footerRows(
     ctx: CalloutCtx,
     e: ResolveInput,
-    stats: ReplyStats | null,
+    view: ReplyView,
 ): RenderElement[] {
+    const { stats, glyphs } = view;
     if (stats === null) {
         return [];
     }
     const { ui, theme, isFast } = ctx;
     const columns = ctx.columns - BORDER_SIDES;
-    const cells = replyFooterCells(
-        stats,
-        isFast,
-        columns - PADDED_SIDES * BODY_PAD,
-    );
+    const cells = replyFooterCells(stats, isFast, {
+        columns: columns - PADDED_SIDES * BODY_PAD,
+        glyphs,
+    });
     return [
         ui.line(e, paint(ruleLine(columns), theme)),
         ui.elements(e).Box({
@@ -314,7 +314,7 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         const view = await readView(state, e.requestId, config.glyphs);
         const isFirst = e.props.isFirstOfReply;
         const header = replyHeaderRow(view, columns, { isFirst });
-        const footer = footerRows(ctx, e, view.stats);
+        const footer = footerRows(ctx, e, view);
         const elements = ui.elements(e);
         const card = elements.Box({
             flexDirection: 'column',

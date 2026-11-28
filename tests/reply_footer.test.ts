@@ -5,6 +5,8 @@
 import { describe, expect, test } from 'claude-code/testing';
 
 import type { ReplyStats } from '../src/adapter/state';
+import { statusGlyph } from '../src/palette/glyphs';
+import type { GlyphSet } from '../src/palette/glyphs';
 import { displayWidth } from '../src/render/width';
 import { replyFooterCells } from '../src/surfaces/reply_footer';
 
@@ -26,11 +28,27 @@ const STATS: ReplyStats = {
     rows: [],
 };
 
-function line(stats: ReplyStats, columns: number): string {
-    return replyFooterCells(stats, false, columns)
+function line(
+    stats: ReplyStats,
+    columns: number,
+    glyphs: GlyphSet = 'unicode',
+): string {
+    return replyFooterCells(stats, false, { columns, glyphs })
         .map((cell) => cell.text)
         .join('');
 }
+
+describe('replyFooterCells glyph setting', () => {
+    test('the state mark is the nerd one for nerd and the plain one for unicode', () => {
+        const nerd = statusGlyph('running', 'nerd');
+        const plain = statusGlyph('running', 'unicode');
+        expect(line(STATS, 200, 'nerd')).toMatch(new RegExp(`^${nerd} done`));
+        expect(line(STATS, 200, 'unicode')).toMatch(
+            new RegExp(`^${plain} done`),
+        );
+        expect(nerd).not.toBe(plain);
+    });
+});
 
 describe('replyFooterCells', () => {
     test('reads state, out, speed, in, cache, hit, wrote and cost when wide', () => {

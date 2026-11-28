@@ -86,7 +86,10 @@ describe('reply footer cells as drawn', () => {
     test('read with one space each side of a dot and fit the inner width', () => {
         for (const columns of [80, 110, 144, 200]) {
             const inner = columns - 2;
-            const line = replyFooterCells(STATS, false, inner)
+            const line = replyFooterCells(STATS, false, {
+                columns: inner,
+                glyphs: 'unicode',
+            })
                 .map((cell) => cell.text)
                 .join('');
             expect(line).toMatch(/^● done {2}out \S+ · /);

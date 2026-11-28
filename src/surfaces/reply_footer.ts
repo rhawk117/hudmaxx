@@ -6,13 +6,13 @@
  */
 import type { ReplyStats } from '../adapter/state';
 import { MARKS, statusGlyph } from '../palette/glyphs';
+import type { GlyphSet } from '../palette/glyphs';
 import { formatMoney, formatPercent, formatTokens } from '../render/format';
 import { labelledRow } from '../render/groups';
 import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
 import { apiCost } from '../signals/cost';
 
-const STATE_LABEL = `${statusGlyph('running', 'unicode')} done`;
 const MS_PER_SECOND = 1000;
 const PERCENT = 100;
 
@@ -75,13 +75,19 @@ function costCell(
     return cell(text, PRIORITY.cost);
 }
 
+export interface FooterLayout {
+    columns: number;
+    glyphs: GlyphSet;
+}
+
 export function replyFooterCells(
     stats: ReplyStats,
     // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
     isFastMode: boolean,
-    columns: number,
+    layout: FooterLayout,
 ): Cell[] {
     const { usage } = stats;
+    const { columns, glyphs } = layout;
     const cells = [
         cell(`out ${formatTokens(usage.output)}`, PRIORITY.output),
         speedCell(stats),
@@ -92,5 +98,9 @@ export function replyFooterCells(
         costCell(stats, isFastMode),
     ].filter((entry): entry is Cell => entry !== null);
     const groups: Group[] = [{ cells, priority: 1 }];
-    return labelledRow(STATE_LABEL, groups, columns);
+    return labelledRow(
+        `${statusGlyph('running', glyphs)} done`,
+        groups,
+        columns,
+    );
 }
