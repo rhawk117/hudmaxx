@@ -5,19 +5,11 @@
  * up across the rows. The view reads the tick atom the hub ticker writes each
  * second, so the cache countdown moves without a timer here.
  */
-import type {
-    ElementTable,
-    EngineInterface,
-    On,
-    RenderElement,
-} from 'claude-code';
+import type { ElementTable, On, RenderElement } from 'claude-code';
 
-import { createClock } from '../../adapter/clock';
 import type { Clock } from '../../adapter/clock';
-import { createState } from '../../adapter/state';
+import { createDeps } from '../../adapter/deps';
 import type { HudState as State } from '../../adapter/state';
-import { createUi } from '../../adapter/ui';
-import type { Ui } from '../../adapter/ui';
 import { resolveTheme } from '../../palette/themes';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
@@ -33,20 +25,6 @@ export type { RowBuilder, StatusView } from './view';
 export interface RowSpec {
     label: string;
     build: RowBuilder;
-}
-
-interface StatusDeps {
-    state: State;
-    ui: Ui;
-    clock: Clock;
-}
-
-function createDeps($: EngineInterface): StatusDeps {
-    return {
-        state: createState($),
-        ui: createUi($),
-        clock: createClock($),
-    };
 }
 
 export const ROWS: readonly RowSpec[] = [
