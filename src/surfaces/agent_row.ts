@@ -4,12 +4,10 @@
  * percent, a token sparkline and cost. Figures come from the row's props; the
  * current tool and target come from the agents atom.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { On } from 'claude-code';
 
-import { createState } from '../adapter/state';
-import type { AgentFacts, HudState as State } from '../adapter/state';
-import { createUi } from '../adapter/ui';
-import type { Ui } from '../adapter/ui';
+import { createDeps } from '../adapter/deps';
+import type { AgentFacts } from '../adapter/state';
 import { faceFor } from '../palette/faces';
 import { statusGlyph, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet, Status } from '../palette/glyphs';
@@ -54,11 +52,6 @@ export interface AgentRowView {
     cost: number | null;
 }
 
-export interface AgentRowDeps {
-    state: State;
-    ui: Ui;
-}
-
 interface RowProps {
     id: string;
     type: string;
@@ -72,13 +65,6 @@ interface RowProps {
     tokenSamples: number[];
     cost?: { usd: number };
     isHidden: boolean;
-}
-
-function createDeps($: EngineInterface): AgentRowDeps {
-    return {
-        state: createState($),
-        ui: createUi($),
-    };
 }
 
 export function agentTypeRole(type: string): ColorRole {

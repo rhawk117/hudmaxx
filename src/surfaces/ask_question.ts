@@ -11,25 +11,16 @@
  * pick rows take a second counted row, then the cache hint takes its place
  * on the cache row, while the 10 rows inside the border allow it.
  */
-import type {
-    ElementTable,
-    EngineInterface,
-    On,
-    RenderElement,
-} from 'claude-code';
+import type { ElementTable, On, RenderElement } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import type {
     AgentFacts,
-    HudState as State,
     QuestionsState,
     StepState,
     TurnState,
 } from '../adapter/state';
-import { createUi } from '../adapter/ui';
-import type { Ui } from '../adapter/ui';
 import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
@@ -104,16 +95,6 @@ const PLANS: readonly Plan[] = [
     { decides: 2, pick: 1, hint: false },
     { decides: 1, pick: 1, hint: false },
 ];
-
-interface Deps {
-    state: State;
-    ui: Ui;
-    clock: Clock;
-}
-
-function createDeps($: EngineInterface): Deps {
-    return { state: createState($), ui: createUi($), clock: createClock($) };
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;

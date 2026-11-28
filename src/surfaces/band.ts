@@ -5,11 +5,10 @@
  * only reads state and builds the tree. When the row is too narrow the
  * agent summaries drop first, then the target is shortened.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { On } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
 import type {
     AgentFacts,
     HudState as State,
@@ -20,8 +19,6 @@ import type {
     ToolCall,
     TurnState,
 } from '../adapter/state';
-import { createUi } from '../adapter/ui';
-import type { Ui } from '../adapter/ui';
 import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
@@ -77,14 +74,6 @@ export interface BandView {
     theme: Theme;
     glyphs: GlyphSet;
     now: number;
-}
-
-function createDeps($: EngineInterface): {
-    state: State;
-    ui: Ui;
-    clock: Clock;
-} {
-    return { state: createState($), ui: createUi($), clock: createClock($) };
 }
 
 function turnCell(view: BandView): Cell {
