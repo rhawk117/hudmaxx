@@ -301,41 +301,43 @@ export function registerReplyCard(on: On, config: HudConfig): void {
         const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
         const isFast = (await state.session.get()).isFastMode === true;
         const ctx = { ui, theme, text: e.props.text, isFast, columns };
-        const body = await drawBody(ctx, e, (text) => {
-            if (text === null) {
-                return next(e);
-            }
-            return next({ ...e, props: { ...e.props, text } });
-        });
+        const body = await drawBody(ctx, e, (text) =>
+            next(text === null ? e : { ...e, props: { ...e.props, text } }),
+        );
         const view = await readView(state, e.requestId, config.glyphs);
         const isFirst = e.props.isFirstOfReply;
-        const header = replyHeaderRow(view, columns, { isFirst });
-        const footer = footerRows(ctx, e, view);
-        const elements = ui.elements(e);
-        const card = elements.Box({
-            flexDirection: 'column',
-            borderStyle: 'round',
-            borderColor: theme.colors.border,
-            children: [
-                // NOTE(engine-blank-row): the engine draws one blank row above the first line in the normal view; keep it, because a negative marginTop hides the first line in the ctrl+o transcript and a position prop makes the engine refuse the tree.
-                elements.Box({
-                    flexDirection: 'column',
-                    paddingX: BODY_PAD,
-                    children: body,
-                }),
-                ...footer,
-            ],
-        });
-        const title = elements.Box({
-            position: 'absolute',
-            top: 0,
-            left: 1,
-            width: columns - BORDER_SIDES,
-            children: [ui.line(e, paintCells(header, theme))],
-        });
-        return elements.Box({
-            flexDirection: 'column',
-            children: [card, title],
-        });
+        return replyCard(ctx, e, { body, view, isFirst });
     });
+}
+
+function replyCard(
+    ctx: CalloutCtx,
+    e: ResolveInput,
+    parts: { body: RenderElement[]; view: ReplyView; isFirst: boolean },
+): RenderElement {
+    const { ui, theme, columns } = ctx;
+    const header = replyHeaderRow(parts.view, columns, parts);
+    const elements = ui.elements(e);
+    const card = elements.Box({
+        flexDirection: 'column',
+        borderStyle: 'round',
+        borderColor: theme.colors.border,
+        children: [
+            // NOTE(engine-blank-row): the engine draws one blank row above the first line in the normal view; keep it, because a negative marginTop hides the first line in the ctrl+o transcript and a position prop makes the engine refuse the tree.
+            elements.Box({
+                flexDirection: 'column',
+                paddingX: BODY_PAD,
+                children: parts.body,
+            }),
+            ...footerRows(ctx, e, parts.view),
+        ],
+    });
+    const title = elements.Box({
+        position: 'absolute',
+        top: 0,
+        left: 1,
+        width: columns - BORDER_SIDES,
+        children: [ui.line(e, paintCells(header, theme))],
+    });
+    return elements.Box({ flexDirection: 'column', children: [card, title] });
 }
