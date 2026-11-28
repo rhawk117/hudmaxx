@@ -11,8 +11,10 @@ import type { On, TurnCompleteInput } from 'claude-code';
 import type { MockClock } from 'claude-code/testing';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
-import { LATEST_KEY } from '../src/signals/persist';
+import { snapshotKey, STAMP_KEY } from '../src/signals/persist';
 
+const SESSION_ID = 'sess-a';
+const STAMP_STEP = `store:${snapshotKey(SESSION_ID, STAMP_KEY)}`;
 const MAX_GIT_TIMEOUT_MS = 2000;
 const SLOW_MS = 8000;
 const TURN_LIMIT_MS = 8000;
@@ -58,6 +60,7 @@ function stubTurn(on: On): Trace {
         trace.steps.push(`store:${(e as unknown as StoreWrite).key}`);
         return { value: undefined };
     });
+    on('session.id', () => ({ value: SESSION_ID }));
     on('store.keys', () => ({ value: [] }));
     on('store.delete', () => ({ value: undefined }));
     on('turn.start', (_api, e) => ({ turnId: e.turnId }));
@@ -99,7 +102,7 @@ describe('hub turn', () => {
         const trace = stubTurn(on);
         await $.turn.start({ text: 'hi', turnId: 't1' });
         await $.turn.complete(COMPLETE);
-        const saved = trace.steps.indexOf(`store:${LATEST_KEY}`);
+        const saved = trace.steps.indexOf(STAMP_STEP);
         const firstRun = trace.steps.findIndex((step) =>
             step.startsWith('run:'),
         );
@@ -129,6 +132,6 @@ describe('hub turn', () => {
         expect(trace.clock.now() - startedAt).toBeLessThanOrEqual(
             TURN_LIMIT_MS,
         );
-        expect(trace.steps).toContain(`store:${LATEST_KEY}`);
+        expect(trace.steps).toContain(STAMP_STEP);
     });
 });
