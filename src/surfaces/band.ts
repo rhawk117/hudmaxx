@@ -30,6 +30,7 @@ import { formatDuration } from '../render/format';
 import { fitRow, groupCells, withTail } from '../render/groups';
 import type { Group } from '../render/groups';
 import { displayWidth, truncate } from '../render/width';
+import { aboveRow } from './usage_row';
 import type { Cell } from '../render/layout';
 import type { HudConfig } from '../signals/config';
 import { primaryActivity } from '../signals/activity';
@@ -316,10 +317,11 @@ export function registerBand(on: On, config: HudConfig): void {
                 onPress: () => showTab({ state, ui }, info.tab),
             }),
         );
-        return table.Box({
+        const band = table.Box({
             flexDirection: 'row',
             columnGap: COLUMN_GAP,
             children: [line, ...keys],
         });
+        return aboveRow(table, { view, columns: e.props.bodyColumns }, band);
     });
 }

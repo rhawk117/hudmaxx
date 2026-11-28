@@ -1,5 +1,5 @@
 /**
- * Status line surface: draws five rows of hudmaxx over the engine's own
+ * Status line surface: draws three rows of hudmaxx over the engine's own
  * status line. The render hook only reads state and builds the tree. Each row
  * is a builder in ROWS. The view reads the tick atom the hub ticker writes each
  * second, so the cache countdown moves without a timer here.
@@ -26,10 +26,8 @@ import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
 import { buildCacheRow } from './row_cache';
-import { buildContextRow } from './row_context';
 import { buildIdentityRow } from './row_identity';
 import { buildTokensRow } from './row_tokens';
-import { buildUsageRow } from './row_usage';
 
 export interface StatusView {
     session: SessionState;
@@ -62,8 +60,6 @@ function createDeps($: EngineInterface): StatusDeps {
 export const ROWS: readonly RowBuilder[] = [
     buildIdentityRow,
     buildTokensRow,
-    buildUsageRow,
-    buildContextRow,
     buildCacheRow,
 ];
 

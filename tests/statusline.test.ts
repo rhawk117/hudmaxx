@@ -1,6 +1,6 @@
 /**
  * Status line surface: buildRows is pure and capped by the row limit, and the
- * render hook draws the five rows through the kit.
+ * render hook draws the three rows through the kit.
  */
 import { describe, expect, mock, test } from 'claude-code/testing';
 
@@ -34,9 +34,13 @@ function makeView(): StatusView {
 }
 
 describe('buildRows', () => {
-    test('has five slots and builds five rows when the site allows five', () => {
-        expect(ROWS).toHaveLength(5);
-        expect(buildRows(makeView(), COLUMNS, 5)).toHaveLength(5);
+    test('has three slots: model, tokens and cache, no ctx or limits row', () => {
+        expect(ROWS).toHaveLength(3);
+        const rows = buildRows(makeView(), COLUMNS, 5);
+        expect(rows).toHaveLength(3);
+        const labels = rows.map((row) => row[0]?.text.trim());
+        expect(labels).not.toContain('ctx');
+        expect(labels).not.toContain('limits');
     });
 
     test('never returns more rows than the limit, dropping from the bottom', () => {
@@ -79,7 +83,7 @@ describe('row alignment', () => {
 });
 
 describe('registerStatusLine', () => {
-    test('draws the first cell of each of the five rows', async ($, on) => {
+    test('draws the first cell of each of the three rows', async ($, on) => {
         mock.clock(on);
         const m = await $.ui.mount({
             plugin: 'hudmaxx',

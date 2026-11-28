@@ -181,6 +181,7 @@ describe('registerBand', () => {
             viewport: { columns: 120, rows: 30 },
         });
         expect(m.find({ type: 'Text', text: 'turn 1' })).toBeDefined();
+        expect(m.find({ type: 'Text', text: 'ctx ' })).toBeDefined();
         await m.drawn();
         await m.unmount();
     });
