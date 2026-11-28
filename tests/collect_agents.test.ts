@@ -78,6 +78,40 @@ describe('collectAgents', () => {
         expect(seen.latest()[0]?.currentTool).toBeNull();
     });
 
+    test('files each call under its own agent, last eight only', async ($, on) => {
+        const seen = stubAgents(on);
+        on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));
+        await $.agent.spawn(SPAWN);
+        for (const n of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) {
+            await $.tool.call({
+                tool: 'Bash',
+                command: `echo ${n}`,
+                agentId: AGENT_ID,
+            });
+        }
+        await $.tool.call({
+            tool: 'Bash',
+            command: 'other',
+            agentId: 'agent-2',
+        });
+        await $.tool.call({ tool: 'Bash', command: 'main' });
+        const agent = seen.latest()[0];
+        const recent = agent?.recent ?? [];
+        expect(agent?.spawnId).toBe('spawn-1');
+        expect(recent.map((call) => call.target)).toEqual([
+            'echo 2',
+            'echo 3',
+            'echo 4',
+            'echo 5',
+            'echo 6',
+            'echo 7',
+            'echo 8',
+            'echo 9',
+        ]);
+        expect(recent.every((call) => call.state === 'done')).toBe(true);
+        expect(recent.every((call) => call.durationMs === 0)).toBe(true);
+    });
+
     test('sets the end time on a report', async ($, on) => {
         const seen = stubAgents(on);
         on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));

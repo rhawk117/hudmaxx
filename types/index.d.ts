@@ -47,8 +47,19 @@ declare module 'claude-code' {
         fingerprint: string;
     }
 
+    interface AgentCall {
+        id: string;
+        tool: string;
+        target: string;
+        state: 'running' | 'done' | 'failed';
+        startedAt: number;
+        durationMs: number | null;
+    }
+
     interface AgentFacts {
         id: string;
+        spawnId?: string;
+        recent?: AgentCall[];
         name: string;
         type: string;
         model: string | null;

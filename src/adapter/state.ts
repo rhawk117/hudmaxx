@@ -7,6 +7,7 @@ import { atom, read, update } from 'claude-code';
 import type { PluginState, StateDollar, Usage } from 'claude-code';
 
 export type {
+    AgentCall,
     AgentFacts,
     GitState,
     AutoCompact,
@@ -34,6 +35,7 @@ export const MAX_REPLIES = 30;
 export const MAX_SAMPLES = 60;
 export const MAX_FEED = 200;
 export const MAX_AGENTS = 30;
+export const MAX_AGENT_CALLS = 8;
 export const MAX_ANSWERS = 20;
 export const MAX_DIAGRAMS = 20;
 
