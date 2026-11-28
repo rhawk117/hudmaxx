@@ -91,6 +91,24 @@ describe('lexBash round trip', () => {
     });
 });
 
+describe('lexBash dash heredoc', () => {
+    test('the command after a <<- heredoc is a command', () => {
+        const input = 'cat <<-EOF\n\tbody\n\tEOF\nls -l';
+        const spans = lexBash(input);
+        expect(join(spans)).toBe(input);
+        expect(spans.find((s) => s.text === '<<-')?.role).toBe('operator');
+        expect(spans.find((s) => s.text.includes('body'))?.role).toBe('string');
+        expect(roleOf(input, 'ls')).toBe('command');
+        expect(roleOf(input, '-l')).toBe('flag');
+    });
+
+    test('a plain << heredoc needs an unindented delimiter', () => {
+        const input = 'cat <<EOF\n\tEOF\nEOF\nls';
+        expect(roleOf(input, 'ls')).toBe('command');
+        expect(lexBash('cat <<EOF\n\tEOF\nls').at(-1)?.role).toBe('string');
+    });
+});
+
 describe('lexBash speed', () => {
     test('a 200,000 character line lexes in under 100 ms', () => {
         const chunk = 'echo "a $B" -x | grep 12 ';

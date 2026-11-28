@@ -12,6 +12,11 @@ export interface Span {
     text: string;
 }
 
+interface Heredoc {
+    delimiter: string;
+    stripTabs: boolean;
+}
+
 type Mode = 'command' | 'args' | 'target';
 
 interface LexState {
@@ -23,7 +28,8 @@ interface LexState {
     inDouble: boolean;
     assignPending: boolean;
     heredocNext: boolean;
-    pending: string[];
+    pending: Heredoc[];
+    stripTabs: boolean;
 }
 
 const BLANKS = new Set([' ', '\t', '\r']);
@@ -92,14 +98,15 @@ function isFlag(text: string): boolean {
     return !DIGITS.has(text.charAt(1));
 }
 
-function consumeBody(state: LexState, delimiter: string): void {
+function consumeBody(state: LexState, heredoc: Heredoc): void {
     const src = state.src;
     let cursor = state.pos;
     while (cursor < src.length) {
         const stop = indexOrEnd(src, '\n', cursor);
         const line = src.slice(cursor, stop);
         cursor = Math.min(stop + 1, src.length);
-        if (line.trim() === delimiter) {
+        const candidate = heredoc.stripTabs ? line.replace(/^\t+/, '') : line;
+        if (candidate === heredoc.delimiter) {
             break;
         }
     }
@@ -111,8 +118,8 @@ function lexNewline(state: LexState): void {
     state.mode = 'command';
     state.afterFor = false;
     state.heredocNext = false;
-    for (const delimiter of state.pending) {
-        consumeBody(state, delimiter);
+    for (const heredoc of state.pending) {
+        consumeBody(state, heredoc);
     }
     state.pending = [];
 }
@@ -174,13 +181,22 @@ function emitDollarPiece(state: LexState, at: number): void {
     emit(state, 'variable', dollarEnd(state.src, at));
 }
 
+function operatorEnd(src: string, from: number): number {
+    const end = scanWhile(src, from, OPERATORS);
+    if (src.slice(from, end).endsWith('<<') && src.charAt(end) === '-') {
+        return end + 1;
+    }
+    return end;
+}
+
 function lexOperator(state: LexState): void {
-    const end = scanWhile(state.src, state.pos, OPERATORS);
+    const end = operatorEnd(state.src, state.pos);
     const text = state.src.slice(state.pos, end);
     emit(state, 'operator', end);
     state.afterFor = false;
     if (text === '<<' || text === '<<-') {
         state.heredocNext = true;
+        state.stripTabs = text === '<<-';
         state.mode = 'target';
     } else if (text.endsWith('(')) {
         state.mode = 'command';
@@ -202,7 +218,10 @@ function wordEnd(src: string, from: number): number {
 function lexHeredocWord(state: LexState): void {
     const end = wordEnd(state.src, state.pos);
     const raw = state.src.slice(state.pos, end);
-    state.pending.push(raw.replaceAll(/['"\\]/g, ''));
+    state.pending.push({
+        delimiter: raw.replaceAll(/['"\\]/g, ''),
+        stripTabs: state.stripTabs,
+    });
     state.heredocNext = false;
     state.mode = 'args';
     emit(state, 'plain', end);
@@ -297,6 +316,7 @@ export function lexBash(src: string): Span[] {
         assignPending: false,
         heredocNext: false,
         pending: [],
+        stripTabs: false,
     };
     while (state.pos < src.length) {
         step(state);
