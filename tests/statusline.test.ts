@@ -5,6 +5,7 @@
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
+import { branchGlyph } from '../src/palette/glyphs';
 import { resolveTheme } from '../src/palette/themes';
 import { LABEL_WIDTH } from '../src/render/groups';
 import { displayWidth } from '../src/render/width';
@@ -110,19 +111,27 @@ describe('row alignment', () => {
     });
 
     test('the second group starts at one column in all three rows', () => {
-        const probes = ['⎇', '$', 'read'];
-        for (const columns of WIDTHS) {
-            const rows = buildRows(makeView(), columns, 5);
-            const starts = rows.map((row, index) => {
-                const text = rowText(row);
-                const at = text.indexOf(probes[index] ?? '', PREFIX);
-                return displayWidth(text.slice(0, at));
-            });
-            const [first = 0] = starts;
-            expect(first).toBeGreaterThan(PREFIX);
-            expect(starts, rows.map((item) => rowText(item)).join('|')).toEqual(
-                [first, first, first],
-            );
+        for (const set of ['unicode', 'nerd'] as const) {
+            const probes = [branchGlyph(set), '$', 'read'];
+            for (const columns of WIDTHS) {
+                const rows = buildRows(
+                    { ...makeView(), glyphs: set },
+                    columns,
+                    5,
+                );
+                const starts = rows.map((row, index) => {
+                    const text = rowText(row);
+                    const at = text.indexOf(probes[index] ?? '', PREFIX);
+                    expect(at).toBeGreaterThan(PREFIX);
+                    return displayWidth(text.slice(0, at));
+                });
+                const [first = 0] = starts;
+                expect(first).toBeGreaterThan(PREFIX);
+                expect(
+                    starts,
+                    `${set} ${rows.map((item) => rowText(item)).join('|')}`,
+                ).toEqual([first, first, first]);
+            }
         }
     });
 

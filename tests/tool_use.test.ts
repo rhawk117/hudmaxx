@@ -55,17 +55,28 @@ describe('toolUseCells', () => {
         });
     });
 
-    test('a tool with no glyph of its own gets the fallback in gray', () => {
+    test('a tool with no glyph of its own gets the fallback in dim', () => {
+        const cells = toolUseCells(
+            { ...BASE, tool: 'NoSuchTool', input: {} },
+            'unicode',
+        );
+        expect(cells[0]).toMatchObject({ text: '▪', role: 'dim' });
+        expect(cells.map((cell) => cell.text)).toEqual([
+            '▪',
+            'NoSuchTool',
+            statusGlyph('ok', 'unicode'),
+        ]);
+    });
+
+    test('REPL has its own glyph and hue from the registry', () => {
+        const repl = toolGlyph('REPL', 'unicode');
         const cells = toolUseCells(
             { ...BASE, tool: 'REPL', input: {} },
             'unicode',
         );
-        expect(cells[0]).toMatchObject({ text: '▪', role: 'toolOther' });
-        expect(cells.map((cell) => cell.text)).toEqual([
-            '▪',
-            'REPL',
-            statusGlyph('ok', 'unicode'),
-        ]);
+        expect(repl.glyph).not.toBe('▪');
+        expect(cells[0]).toMatchObject({ text: repl.glyph, role: repl.role });
+        expect(cells[1]).toMatchObject({ text: 'REPL', role: repl.role });
     });
 });
 
