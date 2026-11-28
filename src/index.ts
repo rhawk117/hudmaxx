@@ -45,6 +45,7 @@ import { registerAgentRow } from './surfaces/agent_row';
 import { registerCodeBlock } from './surfaces/code_block';
 import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
+import { registerSpinner } from './surfaces/spinner';
 import { registerStatusLine } from './surfaces/statusline';
 import {
     announceCacheCold,
@@ -206,4 +207,5 @@ export function register(on: On, options: unknown): void {
     registerReplyCard(on, config);
     registerCodeBlock(on, config);
     registerAskQuestion(on, config);
+    registerSpinner(on, config);
 }
