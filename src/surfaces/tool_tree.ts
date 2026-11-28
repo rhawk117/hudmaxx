@@ -21,6 +21,7 @@ import { twinkle } from '../render/animate';
 import { formatDuration } from '../render/format';
 import { plainBottom, titledTop } from '../render/frame';
 import type { Cell } from '../render/layout';
+import { stripControl } from '../render/clean';
 import { lexBash } from '../render/lex_bash';
 import type { SpanRole } from '../render/lex_bash';
 import { displayWidth, padEnd, truncate } from '../render/width';
@@ -120,7 +121,7 @@ export const SYNTAX_COLOR: Readonly<Record<SpanRole, ColorRole>> = {
 };
 
 function cell(text: string, role: ColorRole): Cell {
-    return { text, priority: PRIORITY, role };
+    return { text: stripControl(text), priority: PRIORITY, role };
 }
 
 function textOf(cells: readonly Cell[]): string {
@@ -133,7 +134,7 @@ function cellsWidth(cells: readonly Cell[]): number {
 
 /**
  * The command as coloured cells: cut to MAX_COMMAND, then lexed. Joining the
- * cell texts gives back the cut command.
+ * cell texts gives back the cut command, each control character a space.
  */
 export function bashCells(command: string): Cell[] {
     return lexBash(command.slice(0, MAX_COMMAND)).map((span) =>
@@ -230,7 +231,7 @@ function resultText(call: TreeCall): string {
     }
     const duration =
         call.durationMs === null ? '' : formatDuration(call.durationMs);
-    return [call.result, duration]
+    return [stripControl(call.result), duration]
         .filter((part) => part !== '')
         .join(SEPARATOR);
 }

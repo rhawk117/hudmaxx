@@ -7,6 +7,7 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import type { Cell } from '../src/render/layout';
 import { statusGlyph } from '../src/palette/glyphs';
+import { stripControl } from '../src/render/clean';
 import { displayWidth } from '../src/render/width';
 import { SYNTAX_COLOR, toolTreeRows } from '../src/surfaces/tool_tree';
 import type { ToolTreeInput, TreeCall } from '../src/surfaces/tool_tree';
@@ -229,6 +230,31 @@ describe('toolTreeRows', () => {
                 expect(row.some((entry) => entry.text === '…')).toBe(true);
                 expect(statusGlyph('ok', glyphs)).not.toBe('');
                 expect(text).toContain(statusGlyph('ok', glyphs));
+            }
+        }
+    });
+
+    test('a tab in a result is measured as the engine draws it', () => {
+        const bash = call({
+            tool: 'Bash',
+            target: 'ls -la',
+            result: 'total 88 (7 lines)',
+        });
+        const read = call({
+            tool: 'Read',
+            target: '/tmp/claude-1000/-home-rhawk-projects-personal-cc-marketplace-hudmaxx/11f47914-0d13-4ba0-92c4-70222e744142/scratchpad/live/tools-classic/notes.txt',
+            result: '1\thello from notes (2 lines)',
+        });
+        for (const width of WIDTHS) {
+            const rows = toolTreeRows(
+                input([bash, read], { glyphs: 'nerd' }),
+                width,
+            );
+            for (const row of rows) {
+                const drawn = row
+                    .map((entry) => stripControl(entry.text))
+                    .join('');
+                expect(displayWidth(drawn)).toBe(width);
             }
         }
     });
