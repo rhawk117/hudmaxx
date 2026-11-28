@@ -1,0 +1,113 @@
+/**
+ * Bash lexer: roles per token, exact round trip, and a speed bound.
+ */
+import { describe, expect, test } from 'claude-code/testing';
+import { lexBash } from '../src/render/lex_bash';
+import type { Span } from '../src/render/lex_bash';
+
+const LONG_LENGTH = 200_000;
+const SPEED_LIMIT_MS = 100;
+const RUNS = 3;
+
+function join(spans: readonly Span[]): string {
+    return spans.map((span) => span.text).join('');
+}
+
+function roleOf(input: string, text: string): string | undefined {
+    return lexBash(input).find((span) => span.text === text)?.role;
+}
+
+describe('lexBash roles', () => {
+    test('the first word of every simple command is a command', () => {
+        expect(roleOf('ls -la', 'ls')).toBe('command');
+        expect(roleOf('a | grep x', 'grep')).toBe('command');
+        expect(roleOf('a && make; ./run', 'make')).toBe('command');
+        expect(roleOf('a && make; ./run', './run')).toBe('command');
+        expect(roleOf('ls\nwc -l', 'wc')).toBe('command');
+        expect(roleOf('FOO=1 env', 'env')).toBe('command');
+    });
+
+    test('short and long options are flags', () => {
+        expect(roleOf('ls -x --long', '-x')).toBe('flag');
+        expect(roleOf('ls -x --long', '--long')).toBe('flag');
+    });
+
+    test('quoted text is a string, with variables split out', () => {
+        expect(roleOf("echo 'a b'", "'a b'")).toBe('string');
+        expect(roleOf('echo "a b"', '"a b"')).toBe('string');
+        expect(roleOf('echo "a $HOME b"', '$HOME')).toBe('variable');
+    });
+
+    test('dollar names and braces are variables', () => {
+        expect(roleOf('echo $NAME', '$NAME')).toBe('variable');
+        expect(roleOf('echo ${NAME}', '${NAME}')).toBe('variable');
+    });
+
+    test('pipes, and-lists, semicolons and redirects are operators', () => {
+        for (const op of ['|', '&&', ';', '>']) {
+            expect(roleOf(`a ${op} b`, op)).toBe('operator');
+        }
+    });
+
+    test('if, for and do are keywords', () => {
+        const input = 'if true; then for x in 1 2; do echo $x; done; fi';
+        for (const word of ['if', 'then', 'for', 'in', 'do', 'done', 'fi']) {
+            expect(roleOf(input, word)).toBe('keyword');
+        }
+        expect(roleOf(input, 'true')).toBe('command');
+    });
+
+    test('numbers and comments', () => {
+        expect(roleOf('sleep 30', '30')).toBe('number');
+        expect(roleOf('ls # note here', '# note here')).toBe('comment');
+        expect(roleOf('echo a#b', 'a#b')).toBe('plain');
+    });
+});
+
+describe('lexBash round trip', () => {
+    const inputs = [
+        '',
+        'echo "unterminated',
+        "echo 'unterminated",
+        'echo ${unterminated',
+        'cat <<EOF\nline $X\nEOF\nls',
+        'cat <<-"EOF"\n\tbody\n\tEOF',
+        'cat <<EOF\nno end',
+        'echo café 😀 "日本"',
+        'a \\\n b \\',
+        'echo $(date) `x` 2>&1 >> f',
+    ];
+
+    test('joining the spans gives back the input', () => {
+        for (const input of inputs) {
+            expect(join(lexBash(input))).toBe(input);
+        }
+    });
+
+    test('heredoc bodies are strings and the command after resumes', () => {
+        const spans = lexBash('cat <<EOF\nline\nEOF\nls');
+        expect(spans.find((s) => s.text.includes('line'))?.role).toBe('string');
+        expect(spans.at(-1)).toEqual({ role: 'command', text: 'ls' });
+    });
+});
+
+describe('lexBash speed', () => {
+    test('a 200,000 character line lexes in under 100 ms', () => {
+        const chunk = 'echo "a $B" -x | grep 12 ';
+        const inputs = [
+            chunk.repeat(Math.ceil(LONG_LENGTH / chunk.length)),
+            'a'.repeat(LONG_LENGTH),
+            '"'.repeat(LONG_LENGTH),
+        ];
+        for (const input of inputs) {
+            let best = Number.POSITIVE_INFINITY;
+            for (let run = 0; run < RUNS; run++) {
+                const start = performance.now();
+                const spans = lexBash(input);
+                best = Math.min(best, performance.now() - start);
+                expect(join(spans)).toBe(input);
+            }
+            expect(best).toBeLessThan(SPEED_LIMIT_MS);
+        }
+    });
+});

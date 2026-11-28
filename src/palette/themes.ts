@@ -38,13 +38,29 @@ export const COLOR_ROLES = [
 
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
+export const SYNTAX_ROLES = [
+    'command',
+    'flag',
+    'string',
+    'variable',
+    'number',
+    'operator',
+    'keyword',
+    'comment',
+] as const;
+
+export type SyntaxRole = (typeof SYNTAX_ROLES)[number];
+
 export interface Theme {
     id: string;
     label: string;
     colors: Readonly<Record<ColorRole, string>>;
+    syntax: Readonly<Record<SyntaxRole, string>>;
 }
 
-const TOKYO_NIGHT: Theme = {
+type BaseTheme = Omit<Theme, 'syntax'>;
+
+const TOKYO_NIGHT: BaseTheme = {
     id: 'tokyo-night',
     label: 'Tokyo Night',
     colors: {
@@ -81,7 +97,7 @@ const TOKYO_NIGHT: Theme = {
     },
 };
 
-export const THEMES: readonly Theme[] = [
+const BASE_THEMES: readonly BaseTheme[] = [
     TOKYO_NIGHT,
     {
         id: 'catppuccin-mocha',
@@ -265,14 +281,41 @@ export const THEMES: readonly Theme[] = [
     },
 ];
 
+/**
+ * Syntax colours come from each theme's own palette: blue, cyan, green,
+ * yellow, orange, pink, purple and the comment grey.
+ */
+function withSyntax(base: BaseTheme): Theme {
+    const palette = base.colors;
+    return {
+        ...base,
+        syntax: {
+            command: palette.toolRead,
+            flag: palette.toolGrep,
+            string: palette.ok,
+            variable: palette.warn,
+            number: palette.warning,
+            operator: palette.toolWeb,
+            keyword: palette.toolAgent,
+            comment: palette.dim,
+        },
+    };
+}
+
+export const THEMES: readonly Theme[] = BASE_THEMES.map((base) =>
+    withSyntax(base),
+);
+
 export const THEME_IDS: readonly string[] = THEMES.map((theme) => theme.id);
 
 export const DEFAULT_THEME_ID = TOKYO_NIGHT.id;
 
+const DEFAULT_THEME = withSyntax(TOKYO_NIGHT);
+
 export function resolveTheme(id: string): Theme {
     const found = THEMES.find((theme) => theme.id === id);
     if (found === undefined) {
-        return TOKYO_NIGHT;
+        return DEFAULT_THEME;
     }
     return found;
 }
