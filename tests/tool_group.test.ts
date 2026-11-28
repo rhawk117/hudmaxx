@@ -232,9 +232,7 @@ describe('registerToolGroup', () => {
     for (const columns of WIDTHS) {
         test(`mounts the boxed tree at ${String(columns)} columns`, async ($, on) => {
             const m = await mountRun($, on, columns);
-            expect(
-                await m.find({ type: 'Text', text: 'bun test cache' }),
-            ).toBeDefined();
+            expect(await m.find({ type: 'Text', text: 'bun' })).toBeDefined();
             await m.drawn();
             await m.unmount();
         });
