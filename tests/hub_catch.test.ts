@@ -21,6 +21,21 @@ const SPAWN = {
     fork: false,
 } as unknown as Args<'agent.spawn'>;
 
+function captureDebug(on: On): string[] {
+    const lines: string[] = [];
+    on('ui.log', (_$, e) => {
+        lines.push(e.text);
+        return { value: undefined };
+    });
+    return lines;
+}
+
+function nullState(on: On): void {
+    on('clock.now', () => ({ value: 1 }));
+    // NOTE:: a denied read makes the collectors that read a slot throw
+    on('state.get', () => ({ deny: 'state read denied' }));
+}
+
 function breakState(on: On): void {
     on('clock.now', () => ({ value: 1 }));
     on('state.get', () => {
@@ -41,6 +56,32 @@ const CHECK = {
 };
 
 describe('hub catch', () => {
+    test('a throwing collector in tool.call leaves exactly one debug line', async ($, on) => {
+        const lines = captureDebug(on);
+        nullState(on);
+        const reply = { result: 'ok' };
+        on('tool.call', () => reply);
+        const got = await $.tool.call({ tool: 'Bash', command: 'ls' });
+        const named = lines.filter((line) =>
+            line.includes('hudmaxx beginToolCall:'),
+        );
+        expect(named).toHaveLength(1);
+        expect(got).toEqual(reply);
+    });
+
+    test('a throwing collector in tool.check leaves exactly one debug line', async ($, on) => {
+        const lines = captureDebug(on);
+        nullState(on);
+        const verdict = { decision: 'ask' as const };
+        on('tool.check', () => verdict);
+        const got = await $.tool.check(CHECK);
+        const named = lines.filter((line) =>
+            line.includes('hudmaxx recordPermissionAsk:'),
+        );
+        expect(named).toHaveLength(1);
+        expect(got).toEqual(verdict);
+    });
+
     test('a guarded collector in tool.call leaves the reply unchanged', async ($, on) => {
         breakState(on);
         const reply = { result: 'ok' };
