@@ -8,15 +8,9 @@
  */
 import type { Args, EngineInterface, ToolCheckResult } from 'claude-code';
 
-import { createState } from '../adapter/state';
-import type {
-    AgentFacts,
-    HudState as State,
-    PendingPermission,
-    ToolCall,
-} from '../adapter/state';
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import type { AgentFacts, PendingPermission, ToolCall } from '../adapter/state';
 import { explainTool } from './explain_command';
 import { fingerprint } from './fingerprint';
 import type { ToolOutcome } from './collect_tools';
@@ -24,21 +18,11 @@ import { toolTarget } from './tool_target';
 
 const SUMMARY_COLUMNS = 80;
 
-export interface PermissionDeps {
-    state: State;
-    clock: Clock;
-}
+export type PermissionDeps = Pick<Deps, 'state' | 'clock'>;
 
 interface Earlier {
     count: number;
     lastAt: number | null;
-}
-
-function createDeps($: EngineInterface): PermissionDeps {
-    return {
-        state: createState($),
-        clock: createClock($),
-    };
 }
 
 function agentName(
@@ -116,45 +100,72 @@ function isClean(outcome: ToolOutcome): boolean {
     return isError !== true && typeof deny !== 'string';
 }
 
+export async function recordPermissionAskWith(
+    deps: PermissionDeps,
+    e: Args<'tool.check'>,
+    verdict: ToolCheckResult,
+): Promise<void> {
+    if (verdict.decision !== 'ask' || e.tool_use_id === undefined) {
+        return;
+    }
+    const pending = await buildPending(deps, e, verdict);
+    await deps.state.permission.update((current) => ({
+        ...current,
+        pending,
+    }));
+}
+
 export async function recordPermissionAsk(
     $: EngineInterface,
     e: Args<'tool.check'>,
     verdict: ToolCheckResult,
 ): Promise<void> {
-    try {
-        if (verdict.decision !== 'ask' || e.tool_use_id === undefined) {
-            return;
+    await recordPermissionAskWith(createDeps($), e, verdict);
+}
+
+export async function openPermissionWith(
+    deps: PermissionDeps,
+    e: Args<'classic.PermissionRequest'>,
+): Promise<void> {
+    await deps.state.permission.update((current) => {
+        const { pending } = current;
+        if (pending === null) {
+            return current;
         }
-        const deps = createDeps($);
-        const pending = await buildPending(deps, e, verdict);
-        await deps.state.permission.update((current) => ({
-            ...current,
-            pending,
-        }));
-    } catch {
-        // NOTE:: a collector that throws must never change a permission verdict.
-    }
+        if (pending.tool !== e.tool_name) {
+            return current;
+        }
+        return { ...current, pending: { ...pending, open: true } };
+    });
 }
 
 export async function openPermission(
     $: EngineInterface,
     e: Args<'classic.PermissionRequest'>,
 ): Promise<void> {
-    try {
-        const { state } = createDeps($);
-        await state.permission.update((current) => {
-            const { pending } = current;
-            if (pending === null) {
-                return current;
-            }
-            if (pending.tool !== e.tool_name) {
-                return current;
-            }
-            return { ...current, pending: { ...pending, open: true } };
-        });
-    } catch {
-        // NOTE:: a collector that throws must never change a permission verdict.
-    }
+    await openPermissionWith(createDeps($), e);
+}
+
+export async function settlePermissionWith(
+    deps: PermissionDeps,
+    e: Args<'tool.call'>,
+    outcome: ToolOutcome,
+): Promise<void> {
+    const approved = isClean(outcome);
+    await deps.state.permission.update((current) => {
+        const { pending } = current;
+        if (pending === null) {
+            return current;
+        }
+        if (pending.toolUseId !== e.tool_use_id) {
+            return current;
+        }
+        const counted = pending.open && approved;
+        return {
+            pending: null,
+            approvals: current.approvals + (counted ? 1 : 0),
+        };
+    });
 }
 
 export async function settlePermission(
@@ -162,36 +173,16 @@ export async function settlePermission(
     e: Args<'tool.call'>,
     outcome: ToolOutcome,
 ): Promise<void> {
-    try {
-        const { state } = createDeps($);
-        const approved = isClean(outcome);
-        await state.permission.update((current) => {
-            const { pending } = current;
-            if (pending === null) {
-                return current;
-            }
-            if (pending.toolUseId !== e.tool_use_id) {
-                return current;
-            }
-            const counted = pending.open && approved;
-            return {
-                pending: null,
-                approvals: current.approvals + (counted ? 1 : 0),
-            };
-        });
-    } catch {
-        // NOTE:: a collector that throws must never change a tool result.
-    }
+    await settlePermissionWith(createDeps($), e, outcome);
+}
+
+export async function clearPermissionWith(deps: PermissionDeps): Promise<void> {
+    await deps.state.permission.update((current) => ({
+        ...current,
+        pending: null,
+    }));
 }
 
 export async function clearPermission($: EngineInterface): Promise<void> {
-    try {
-        const { state } = createDeps($);
-        await state.permission.update((current) => ({
-            ...current,
-            pending: null,
-        }));
-    } catch {
-        // NOTE:: a collector that throws must never break a turn.
-    }
+    await clearPermissionWith(createDeps($));
 }

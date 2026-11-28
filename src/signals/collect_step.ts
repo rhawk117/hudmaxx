@@ -10,31 +10,20 @@ import type {
     TurnStepResult,
 } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { MAX_REPLIES, MAX_REQUESTS, createState } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import { MAX_REPLIES, MAX_REQUESTS } from '../adapter/state';
 import type {
-    HudState as State,
     ReplyStats,
     RequestSample,
     StepState,
     Usage,
 } from '../adapter/state';
 
-export interface StepDeps {
-    state: State;
-    clock: Clock;
-}
+export type StepDeps = Pick<Deps, 'state' | 'clock'>;
 
 type Phase = StepState['phase'];
 type StepUsage = NonNullable<TurnStepResult['usage']>;
-
-function createDeps($: EngineInterface): StepDeps {
-    return {
-        state: createState($),
-        clock: createClock($),
-    };
-}
 
 function phaseOf(chunk: TurnStepChunk): Phase | null {
     switch (chunk.kind) {
@@ -100,15 +89,6 @@ const NO_USAGE: Usage = {
     cacheWrite1h: 0,
     output: 0,
 };
-
-async function safely<T>(work: () => Promise<T>, fallback: T): Promise<T> {
-    try {
-        return await work();
-    } catch {
-        // NOTE:: a collector that throws must never break the turn.
-        return fallback;
-    }
-}
 
 function sampleOf(
     usage: Usage,
@@ -177,14 +157,34 @@ async function endStep(
     );
 }
 
+export async function beginModelStepWith(
+    deps: StepDeps,
+    e: TurnStepInput,
+): Promise<number> {
+    const startedAt = await deps.clock.now();
+    await beginStep(deps, e);
+    return startedAt;
+}
+
 export async function beginModelStep(
     $: EngineInterface,
     e: TurnStepInput,
 ): Promise<number> {
-    const deps = createDeps($);
-    const startedAt = await safely(() => deps.clock.now(), 0);
-    await safely(() => beginStep(deps, e), undefined);
-    return startedAt;
+    return await beginModelStepWith(createDeps($), e);
+}
+
+export async function recordStepChunkWith(
+    deps: StepDeps,
+    e: TurnStepInput,
+    chunk: TurnStepChunk,
+): Promise<void> {
+    if (e.agentId !== undefined) {
+        return;
+    }
+    const phase = phaseOf(chunk);
+    if (phase !== null) {
+        await enterPhase(deps, phase);
+    }
 }
 
 export async function recordStepChunk(
@@ -192,14 +192,15 @@ export async function recordStepChunk(
     e: TurnStepInput,
     chunk: TurnStepChunk,
 ): Promise<void> {
-    if (e.agentId !== undefined) {
-        return;
-    }
-    const deps = createDeps($);
-    const phase = phaseOf(chunk);
-    if (phase !== null) {
-        await safely(() => enterPhase(deps, phase), undefined);
-    }
+    await recordStepChunkWith(createDeps($), e, chunk);
+}
+
+export async function finishModelStepWith(
+    deps: StepDeps,
+    e: TurnStepInput,
+    finished: { startedAt: number; result: TurnStepResult },
+): Promise<void> {
+    await endStep(deps, e, finished);
 }
 
 export async function finishModelStep(
@@ -207,6 +208,5 @@ export async function finishModelStep(
     e: TurnStepInput,
     finished: { startedAt: number; result: TurnStepResult },
 ): Promise<void> {
-    const deps = createDeps($);
-    await safely(() => endStep(deps, e, finished), undefined);
+    await finishModelStepWith(createDeps($), e, finished);
 }
