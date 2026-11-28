@@ -3,7 +3,7 @@
  */
 import { describe, expect, test } from 'claude-code/testing';
 
-import { gaugeCells } from '../src/render/gauge';
+import { gaugeCells, zoneRole } from '../src/render/gauge';
 
 function texts(cells: Array<{ text: string }>): string {
     return cells.map((cell) => cell.text).join('');
@@ -64,5 +64,25 @@ describe('gaugeCells', () => {
         expect(texts(low)).toBe('·░░░');
         const high = gaugeCells(0, 4, { markerPercent: 400, fillRole: 'ok' });
         expect(texts(high)).toBe('░░░·');
+    });
+});
+
+describe('zoneRole', () => {
+    test('ends a full bar in pink at widths 4, 8, 16 and 24', () => {
+        for (const width of [4, 8, 16, 24]) {
+            const roles = Array.from({ length: width }, (_, index) =>
+                zoneRole(index, width),
+            );
+            expect(roles[0]).toBe('green');
+            expect(roles.at(-1)).toBe('pink');
+            expect(roles.includes('red')).toBe(width >= 8);
+        }
+    });
+
+    test('runs green, amber, red, pink across a 16 cell bar', () => {
+        expect(zoneRole(7, 16)).toBe('green');
+        expect(zoneRole(8, 16)).toBe('amber');
+        expect(zoneRole(12, 16)).toBe('red');
+        expect(zoneRole(15, 16)).toBe('pink');
     });
 });

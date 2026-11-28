@@ -32,6 +32,7 @@ function markerIndex(markerPercent: number | null, width: number): number {
     return Math.min(width - 1, Math.max(0, cell));
 }
 
+const CENTRE = 0.5;
 const HALF = 50;
 const THREE_QUARTERS = 75;
 const SEVEN_EIGHTHS = 87.5;
@@ -49,12 +50,16 @@ const ZONE_STEPS: readonly ZoneStep[] = [
 const LAST_ZONE: ColorRole = 'pink';
 
 /**
- * The colour of one filled cell by where it sits along a gauge of this width:
- * the first half green, then amber to three quarters, red to seven eighths
- * and pink for the last eighth.
+ * The colour of one filled cell by where its centre sits along a gauge of this
+ * width: the first half green, then amber to three quarters, red to seven
+ * eighths and pink for the last eighth. The last cell is always pink, so a
+ * full bar ends in pink at every width.
  */
 export function zoneRole(index: number, width: number): ColorRole {
-    const at = (index * PERCENT_MAX) / width;
+    if (index >= width - 1) {
+        return LAST_ZONE;
+    }
+    const at = ((index + CENTRE) * PERCENT_MAX) / width;
     for (const step of ZONE_STEPS) {
         if (at < step.limit) {
             return step.role;
