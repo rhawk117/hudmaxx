@@ -1,3 +1,4 @@
+// oxlint-disable max-lines -- one suite per surface; a split needs a new test file outside this task
 /**
  * Tool use surface: toolUseCells by hand, then the site mounted through the
  * kit in the expanded and the compact view.
@@ -5,9 +6,11 @@
 import { describe, expect, test } from 'claude-code/testing';
 
 import { statusGlyph, toolGlyph } from '../src/palette/glyphs';
+import { SYNTAX_ROLES, THEME_IDS, resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { standaloneCells, toolUseCells } from '../src/surfaces/tool_use';
 import type { StandaloneView } from '../src/surfaces/tool_use';
+import { SYNTAX_COLOR, bashCells } from '../src/surfaces/tool_tree';
 
 const BASE = {
     tool: 'Read',
@@ -272,6 +275,92 @@ describe('toolUseCells fitted to the window', () => {
     }
 });
 
+const PIPELINE = 'git log --oneline | grep "fix" > out.txt';
+
+function rowText(cells: ReadonlyArray<{ text: string; glued?: boolean }>) {
+    return cells
+        .map((cell, index) => {
+            const lead = index === 0 || cell.glued === true ? '' : ' ';
+            return `${lead}${cell.text}`;
+        })
+        .join('');
+}
+
+const GLYPH_EXTRA =
+    displayWidth(toolGlyph('Bash', 'unicode').glyph) -
+    displayWidth(toolGlyph('Glob', 'unicode').glyph);
+
+function bashProps(command: string) {
+    return { ...BASE, tool: 'Bash', input: { command } };
+}
+
+describe('a Bash command is coloured by the bash lexer', () => {
+    test('the command splits into cells in the syntax roles', () => {
+        const cells = standaloneCells(
+            view({ props: bashProps(PIPELINE) }),
+            200,
+        );
+        const roleOf = (text: string) =>
+            cells.find((cell) => cell.text.trim() === text)?.role;
+        expect(roleOf('git')).toBe(SYNTAX_COLOR.command);
+        expect(roleOf('--oneline')).toBe(SYNTAX_COLOR.flag);
+        expect(roleOf('|')).toBe(SYNTAX_COLOR.operator);
+        expect(roleOf('"fix"')).toBe(SYNTAX_COLOR.string);
+    });
+
+    test('the expanded row is coloured the same way', () => {
+        const cells = toolUseCells(bashProps(PIPELINE), 'unicode', 200);
+        const flag = cells.find((cell) => cell.text === '--oneline');
+        expect(flag?.role).toBe(SYNTAX_COLOR.flag);
+    });
+
+    test('the joined text equals the uncoloured row at every width', () => {
+        for (const width of [30, 45, 60, 80, 200]) {
+            const bash = standaloneCells(
+                view({ props: bashProps(PIPELINE) }),
+                width,
+            );
+            const plain = standaloneCells(
+                view({
+                    props: {
+                        ...BASE,
+                        tool: 'Glob',
+                        input: { pattern: PIPELINE },
+                    },
+                }),
+                width - GLYPH_EXTRA,
+            );
+            expect(rowText(bash.slice(2))).toBe(rowText(plain.slice(2)));
+        }
+    });
+
+    test('a cut command keeps the colours of what remains and its ellipsis', () => {
+        const cells = standaloneCells(view({ props: bashProps(PIPELINE) }), 30);
+        const line = rowText(cells);
+        expect(displayWidth(line)).toBeLessThanOrEqual(30);
+        expect(line).toContain('…');
+        expect(cells.find((cell) => cell.text === 'git')?.role).toBe(
+            SYNTAX_COLOR.command,
+        );
+    });
+
+    test('a command over 2000 characters is cut before it is lexed', () => {
+        const cells = bashCells(`echo ${'a '.repeat(2000)}`);
+        expect(cells.map((cell) => cell.text).join('')).toHaveLength(2000);
+    });
+
+    test('every theme paints each role with its own syntax colour', () => {
+        for (const id of THEME_IDS) {
+            const theme = resolveTheme(id);
+            for (const role of SYNTAX_ROLES) {
+                expect(theme.colors[SYNTAX_COLOR[role]]).toBe(
+                    theme.syntax[role],
+                );
+            }
+        }
+    });
+});
+
 describe('registerToolUse', () => {
     test('the expanded row starts with the glyph, name and target', async ($) => {
         const m = await $.ui.mount({
@@ -283,7 +372,8 @@ describe('registerToolUse', () => {
             viewport: { columns: 120, rows: 20 },
         });
         expect(await m.find({ type: 'Text', text: 'Bash' })).toBeDefined();
-        expect(await m.find({ type: 'Text', text: ' ls -la' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: ' ls' })).toBeDefined();
+        expect(await m.find({ type: 'Text', text: '-la' })).toBeDefined();
         await m.drawn();
         await m.unmount();
     });

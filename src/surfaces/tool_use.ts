@@ -39,6 +39,7 @@ import { toolTarget } from '../signals/tool_target';
 import { agentTypeRole } from './agent_row';
 import { holdsPending, permissionBox } from './permission_box';
 import type { PendingCall } from './permission_box';
+import { bashCells } from './tool_tree';
 
 const CELL_GAP = ' ';
 const TARGET_COLUMNS = 80;
@@ -56,6 +57,7 @@ const AGENT_TOOL = 'Agent';
 const DEFAULT_AGENT_TYPE = 'general-purpose';
 const PLUGIN_SEPARATOR = ':';
 const SKILL_TOOL = 'Skill';
+const BASH_TOOL = 'Bash';
 const LIT_WIDTH = 3;
 
 export interface ToolUseProps {
@@ -111,15 +113,10 @@ export function toolUseCells(
     ];
     const target = toolTarget(props.tool, props.input, TARGET_COLUMNS);
     if (target !== '') {
-        cells.push({
-            text: target,
-            priority: PRIORITY.target,
-            role: 'text',
-            flexible: true,
-        });
+        cells.push(targetCell(props.tool, target));
     }
     cells.push(markCell(props, glyphs));
-    return fitSegments(fitFlexible(cells, columns), columns, ' ');
+    return colourBash(fitSegments(fitFlexible(cells, columns), columns, ' '));
 }
 
 export interface AgentLook {
@@ -141,6 +138,34 @@ export interface RowCell extends Cell {
     glued?: boolean;
     /** The one cell that is cut to fit the rest of the row. */
     flexible?: boolean;
+    /** A Bash command: split into lexer-coloured cells once it is cut. */
+    bash?: boolean;
+}
+
+function targetCell(tool: string, target: string): RowCell {
+    const cell: RowCell = {
+        text: target,
+        priority: PRIORITY.target,
+        role: 'text',
+        flexible: true,
+    };
+    if (tool === BASH_TOOL) {
+        cell.bash = true;
+    }
+    return cell;
+}
+
+/** Replaces each Bash cell, already cut to fit, with its coloured pieces. */
+function colourBash(cells: readonly RowCell[]): RowCell[] {
+    return cells.flatMap((entry) => {
+        if (entry.bash !== true) {
+            return [entry];
+        }
+        return bashCells(entry.text).map((piece, index) => ({
+            ...piece,
+            glued: index > 0 || entry.glued === true,
+        }));
+    });
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -290,12 +315,7 @@ function plainCells(view: StandaloneView): RowCell[] {
     }
     const target = toolTarget(props.tool, props.input, TARGET_COLUMNS);
     if (target !== '') {
-        cells.push({
-            text: target,
-            priority: PRIORITY.target,
-            role: 'text',
-            flexible: true,
-        });
+        cells.push(targetCell(props.tool, target));
     }
     return cells;
 }
@@ -338,7 +358,7 @@ export function standaloneCells(
         view.agent === null ? plainCells(view) : agentCells(view, view.agent);
     const mark = statusCell(view);
     const all = mark === null ? lead : [...lead, mark];
-    return fitSegments(fitFlexible(all, columns), columns, ' ');
+    return colourBash(fitSegments(fitFlexible(all, columns), columns, ' '));
 }
 
 export interface PendingBoxArgs {

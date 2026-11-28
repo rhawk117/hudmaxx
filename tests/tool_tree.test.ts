@@ -7,7 +7,7 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import type { Cell } from '../src/render/layout';
 import { displayWidth } from '../src/render/width';
-import { toolTreeRows } from '../src/surfaces/tool_tree';
+import { SYNTAX_COLOR, toolTreeRows } from '../src/surfaces/tool_tree';
 import type { ToolTreeInput, TreeCall } from '../src/surfaces/tool_tree';
 
 const WIDTHS = [80, 110, 144, 200];
@@ -83,6 +83,57 @@ const ALL = [
     FAILED,
     RUNNING,
 ];
+
+const PIPELINE = 'git log --oneline | grep "fix" > out.txt';
+
+function afterName(row: Cell[], name: string): string {
+    const text = row.map((entry) => entry.text).join('');
+    return text.slice(text.indexOf(name) + name.length);
+}
+
+describe('a Bash target in the tree', () => {
+    test('is coloured by the bash lexer', () => {
+        const rows = toolTreeRows(
+            input([call({ tool: 'Bash', target: PIPELINE })]),
+            144,
+        );
+        const cells = rows[1] ?? [];
+        const roleOf = (text: string) =>
+            cells.find((entry) => entry.text === text)?.role;
+        expect(roleOf('git')).toBe(SYNTAX_COLOR.command);
+        expect(roleOf('--oneline')).toBe(SYNTAX_COLOR.flag);
+        expect(roleOf('"fix"')).toBe(SYNTAX_COLOR.string);
+    });
+
+    test('reads exactly like the uncoloured row at every width', () => {
+        for (const width of [40, 60, 80, 144]) {
+            const bash = toolTreeRows(
+                input([call({ tool: 'Bash', target: PIPELINE })]),
+                width,
+            );
+            const plain = toolTreeRows(
+                input([call({ tool: 'Grep', target: PIPELINE })]),
+                width,
+            );
+            expect(afterName(bash[1] ?? [], 'Bash')).toBe(
+                afterName(plain[1] ?? [], 'Grep'),
+            );
+            expect(displayWidth(lines(bash)[1] ?? '')).toBe(width);
+        }
+    });
+
+    test('keeps the colours of what remains when cut', () => {
+        const rows = toolTreeRows(
+            input([call({ tool: 'Bash', target: PIPELINE })]),
+            40,
+        );
+        const cells = rows[1] ?? [];
+        expect(lines(rows)[1]).toContain('…');
+        expect(cells.find((entry) => entry.text === 'git')?.role).toBe(
+            SYNTAX_COLOR.command,
+        );
+    });
+});
 
 describe('toolTreeRows', () => {
     test('every line is exactly the width at 80, 110, 144 and 200', () => {

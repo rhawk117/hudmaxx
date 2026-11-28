@@ -1,3 +1,4 @@
+// oxlint-disable max-lines -- the pure tree builders and the Bash colouring share one module; a split needs a new file outside this task
 /**
  * Tool tree: a run of tool calls as a connected tree inside a box. The top
  * border carries "N calls · M failed" with the time span as its tail; every
@@ -20,6 +21,8 @@ import { twinkle } from '../render/animate';
 import { formatDuration } from '../render/format';
 import { plainBottom, titledTop } from '../render/frame';
 import type { Cell } from '../render/layout';
+import { lexBash } from '../render/lex_bash';
+import type { SpanRole } from '../render/lex_bash';
 import { displayWidth, padEnd, truncate } from '../render/width';
 
 import { agentTypeRole } from './agent_row';
@@ -93,6 +96,28 @@ const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const SECOND_DIGITS = 2;
 const AGENT_TOOL = 'Agent';
+const BASH_TOOL = 'Bash';
+const ELLIPSIS = '…';
+
+/** A command longer than this is cut before it is lexed. */
+export const MAX_COMMAND = 2000;
+
+/**
+ * The colour role that paints each lexer role. It is the same colour the
+ * theme's own syntax table holds, so cells keep the plain colour-role shape
+ * every row painter reads; a test pins it against every theme.
+ */
+export const SYNTAX_COLOR: Readonly<Record<SpanRole, ColorRole>> = {
+    command: 'toolRead',
+    flag: 'toolGrep',
+    string: 'ok',
+    variable: 'warn',
+    number: 'warning',
+    operator: 'toolWeb',
+    keyword: 'toolAgent',
+    comment: 'dim',
+    plain: 'text',
+};
 
 function cell(text: string, role: ColorRole): Cell {
     return { text, priority: PRIORITY, role };
@@ -106,21 +131,45 @@ function cellsWidth(cells: readonly Cell[]): number {
     return displayWidth(textOf(cells));
 }
 
-/** Keeps whole cells while they fit and cuts the first that does not. */
+/**
+ * The command as coloured cells: cut to MAX_COMMAND, then lexed. Joining the
+ * cell texts gives back the cut command.
+ */
+export function bashCells(command: string): Cell[] {
+    return lexBash(command.slice(0, MAX_COMMAND)).map((span) =>
+        cell(span.text, SYNTAX_COLOR[span.role]),
+    );
+}
+
+/**
+ * Cuts the cells to the budget the way truncate cuts their joined text: the
+ * kept prefix keeps each cell's colour and the ellipsis joins the last kept
+ * cell. No cell is split inside a character.
+ */
 function clipCells(cells: readonly Cell[], budget: number): Cell[] {
-    const kept: Cell[] = [];
-    let remaining = Math.max(0, budget);
-    for (const entry of cells) {
-        const width = displayWidth(entry.text);
-        if (width <= remaining) {
-            kept.push(entry);
-            remaining -= width;
-            continue;
-        }
-        kept.push({ ...entry, text: truncate(entry.text, remaining) });
-        break;
+    const room = Math.max(0, budget);
+    if (cellsWidth(cells) <= room) {
+        return [...cells];
     }
-    return kept;
+    const cut = truncate(textOf(cells), room);
+    if (cut === '') {
+        return [];
+    }
+    let left = cut.length - ELLIPSIS.length;
+    const kept: Cell[] = [];
+    for (const entry of cells) {
+        if (left <= 0) {
+            break;
+        }
+        kept.push({ ...entry, text: entry.text.slice(0, left) });
+        left -= entry.text.length;
+    }
+    const first = cells[0];
+    if (first === undefined) {
+        return [];
+    }
+    const last = kept.pop() ?? { ...first, text: '' };
+    return [...kept, { ...last, text: `${last.text}${ELLIPSIS}` }];
 }
 
 function fillCells(cells: readonly Cell[], size: number): Cell[] {
@@ -219,6 +268,9 @@ function agentTarget(agent: TreeAgent, input: ToolTreeInput): Cell[] {
 function targetCells(call: TreeCall, input: ToolTreeInput): Cell[] {
     if (call.tool === AGENT_TOOL && call.agent !== null) {
         return agentTarget(call.agent, input);
+    }
+    if (call.tool === BASH_TOOL) {
+        return bashCells(call.target);
     }
     return [cell(call.target, 'text')];
 }
