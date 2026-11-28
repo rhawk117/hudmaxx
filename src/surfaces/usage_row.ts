@@ -168,7 +168,7 @@ function contextGroup(view: UsageView, width: number): Cell[] {
     if (percent === null) {
         return [...cells, cell(DASH, 'dim')];
     }
-    cells.push(cell(formatPercent(percent), fillRole));
+    cells.push({ ...cell(formatPercent(percent), fillRole), bold: true });
     const window = measure.contextWindow;
     if (window !== null && window > 0) {
         cells.push(cell(` of ${formatTokens(window)}`, 'dim'));
@@ -270,13 +270,17 @@ export function aboveRow(table: Table, at: Placement, below: Tree): Tree {
     const cells = buildUsageRow(view, columns);
     const usage = table.Box({
         flexDirection: 'row',
-        children: cells.map((entry) =>
-            table.Text({
+        children: cells.map((entry) => {
+            const props: Parameters<Table['Text']>[0] = {
                 children: [entry.text],
                 color: view.theme.colors[entry.role],
                 wrap: 'truncate-end',
-            }),
-        ),
+            };
+            if (entry.bold === true) {
+                props.weight = 'bold';
+            }
+            return table.Text(props);
+        }),
     });
     return table.Box({ flexDirection: 'column', children: [usage, below] });
 }

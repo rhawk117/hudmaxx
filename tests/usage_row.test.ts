@@ -162,6 +162,12 @@ describe('buildUsageRow', () => {
         expect(text).toMatch(/ctx ━{8}╌╏╌{6} 50%/);
     });
 
+    test('draws only the context percent bold', () => {
+        const row = buildUsageRow(makeView(), 200);
+        const bold = row.filter((cell) => cell.bold === true);
+        expect(bold.map((cell) => cell.text)).toEqual(['50%']);
+    });
+
     test('draws no tick when auto-compaction is off', () => {
         const view = makeView({ isEnabled: false, thresholdTokens: 120_000 });
         expect(rowText(view, 200)).not.toContain('╏');
