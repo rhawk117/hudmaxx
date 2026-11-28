@@ -8,8 +8,9 @@
 import type { On } from 'claude-code';
 import { describe, expect, test } from 'claude-code/testing';
 
+import { MAX_ANSWERS } from '../src/adapter/state';
 import type { QuestionsState, StoredAnswer } from '../src/adapter/state';
-import { RECENT_LIMIT, answerKey } from '../src/signals/collect_questions';
+import { answerKey } from '../src/signals/collect_questions';
 
 const NOW = 1_700_000_000_000;
 const QUESTION = 'Which library should we use?';
@@ -121,7 +122,7 @@ describe('collectQuestions', () => {
     });
 
     test('a session start loads the newest answers into recent', async ($, on) => {
-        const total = RECENT_LIMIT + 5;
+        const total = MAX_ANSWERS + 5;
         const seed: Record<string, unknown> = {};
         for (let at = 1; at <= total; at += 1) {
             seed[answerKey(at, `question ${String(at)}`)] = stored(at);
@@ -129,8 +130,8 @@ describe('collectQuestions', () => {
         const seen = stubQuestions(on, seed);
         await $.classic.SessionStart({ source: 'startup' });
         const recent = seen.written()?.recent ?? [];
-        expect(recent).toHaveLength(RECENT_LIMIT);
+        expect(recent).toHaveLength(MAX_ANSWERS);
         expect(recent.at(-1)?.at).toBe(total);
-        expect(recent[0]?.at).toBe(total - RECENT_LIMIT + 1);
+        expect(recent[0]?.at).toBe(total - MAX_ANSWERS + 1);
     });
 });

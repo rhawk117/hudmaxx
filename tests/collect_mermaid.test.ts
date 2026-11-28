@@ -7,10 +7,8 @@ import type { On } from 'claude-code';
 import type { Engine } from 'claude-code/testing';
 import { describe, expect, test } from 'claude-code/testing';
 
-import {
-    MERMAID_CACHE_LIMIT,
-    mermaidBlocks,
-} from '../src/signals/collect_mermaid';
+import { MAX_DIAGRAMS } from '../src/adapter/state';
+import { mermaidBlocks } from '../src/signals/collect_mermaid';
 import { mermaidKey } from '../src/signals/fingerprint';
 
 const BAD = 'not a diagram';
@@ -121,23 +119,23 @@ describe('collectMermaid', () => {
     test('keeps at most the cache limit', async ($, on) => {
         const seen = stub(on, 'diagram');
         const sources = Array.from(
-            { length: MERMAID_CACHE_LIMIT + 2 },
+            { length: MAX_DIAGRAMS + 2 },
             (_v, i) => `${BAD} ${String(i)}`,
         );
         await complete($, reply(...sources));
-        expect(Object.keys(seen.cache())).toHaveLength(MERMAID_CACHE_LIMIT);
+        expect(Object.keys(seen.cache())).toHaveLength(MAX_DIAGRAMS);
     });
 
     test('drops the oldest entry, even when a key would be all digits', async ($, on) => {
         const seen = stub(on, 'diagram');
         const sources = Array.from(
-            { length: MERMAID_CACHE_LIMIT + 1 },
+            { length: MAX_DIAGRAMS + 1 },
             (_v, i) => `${BAD} ${String(i)}`,
         );
         await complete($, reply(...sources));
         const keys = Object.keys(seen.cache());
         expect(keys).not.toContain(mermaidKey(sources[0] ?? ''));
-        expect(keys).toContain(mermaidKey(sources[MERMAID_CACHE_LIMIT] ?? ''));
+        expect(keys).toContain(mermaidKey(sources[MAX_DIAGRAMS] ?? ''));
         expect(keys).toContain(mermaidKey(DIGIT_SOURCE));
     });
 

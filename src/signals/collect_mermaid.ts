@@ -7,12 +7,10 @@ import type { Args, EngineInterface } from 'claude-code';
 
 import { createProcesses } from '../adapter/process';
 import type { Processes } from '../adapter/process';
-import { createState } from '../adapter/state';
+import { MAX_DIAGRAMS, createState } from '../adapter/state';
 import type { HudState as State } from '../adapter/state';
 import { renderMermaid } from '../render/mermaid';
 import { MERMAID_LANGUAGE, mermaidKey } from './fingerprint';
-
-export const MERMAID_CACHE_LIMIT = 20;
 
 const MMDFLUX_COMMAND = 'mmdflux';
 const MMDFLUX_TIMEOUT_MS = 5000;
@@ -77,7 +75,7 @@ async function runMmdflux(
 
 function capCache(cache: Record<string, string>): Record<string, string> {
     const keys = Object.keys(cache);
-    const kept = keys.slice(Math.max(0, keys.length - MERMAID_CACHE_LIMIT));
+    const kept = keys.slice(Math.max(0, keys.length - MAX_DIAGRAMS));
     return Object.fromEntries(kept.map((key) => [key, cache[key] ?? '']));
 }
 

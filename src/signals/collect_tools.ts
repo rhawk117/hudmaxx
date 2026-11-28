@@ -8,7 +8,7 @@ import type { Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
+import { MAX_FEED, createState } from '../adapter/state';
 import type { HudState as State, ToolCall } from '../adapter/state';
 import type { HudConfig } from './config';
 import { countFingerprint, detectLoop, fingerprint } from './fingerprint';
@@ -16,10 +16,8 @@ import { lineDelta } from './line_delta';
 import type { LineDelta } from './line_delta';
 import { toolResult, toolTarget } from './tool_target';
 
-export const FEED_LIMIT = 200;
-
 export function appendToFeed(feed: ToolCall[], entry: ToolCall): ToolCall[] {
-    return [...feed, entry].slice(-FEED_LIMIT);
+    return [...feed, entry].slice(-MAX_FEED);
 }
 
 const TARGET_COLUMNS = 80;

@@ -9,13 +9,11 @@ import type { Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
+import { MAX_ANSWERS, createState } from '../adapter/state';
 import type { HudState as State, StoredAnswer } from '../adapter/state';
 import { createStore } from '../adapter/store';
 import type { Store } from '../adapter/store';
 import { fingerprint } from './fingerprint';
-
-export const RECENT_LIMIT = 20;
 
 const ANSWER_PREFIX = 'answer/';
 const ASK_TOOL = 'AskUserQuestion';
@@ -89,7 +87,7 @@ function readAnswers(reply: unknown): Record<string, unknown> | null {
 }
 
 function newestOf(answers: readonly StoredAnswer[]): StoredAnswer[] {
-    return answers.slice(-RECENT_LIMIT);
+    return answers.slice(-MAX_ANSWERS);
 }
 
 async function storeAnswer(

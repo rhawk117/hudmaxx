@@ -7,11 +7,9 @@ import type { AgentSpawnResult, Args, EngineInterface } from 'claude-code';
 
 import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
+import { MAX_AGENTS, createState } from '../adapter/state';
 import type { AgentFacts, HudState as State } from '../adapter/state';
 import { toolTarget } from './tool_target';
-
-export const AGENTS_LIMIT = 30;
 
 const TARGET_COLUMNS = 80;
 const ENVELOPE_KEYS = new Set(['tool', 'tool_use_id', 'agentId']);
@@ -63,7 +61,7 @@ export async function recordAgentSpawn(
             currentTarget: null,
         };
         await deps.state.agents.update((current) =>
-            [...current, entry].slice(-AGENTS_LIMIT),
+            [...current, entry].slice(-MAX_AGENTS),
         );
     } catch {
         // NOTE:: bookkeeping must never change or lose the spawn result.
