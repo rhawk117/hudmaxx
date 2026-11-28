@@ -8,7 +8,11 @@ import { describe, expect, mock, test } from 'claude-code/testing';
 import { defaults } from '../src/adapter/state';
 import type { AgentFacts } from '../src/adapter/state';
 import { displayWidth } from '../src/render/width';
-import { spinnerSpans, spinnerWord } from '../src/surfaces/spinner';
+import {
+    formatElapsed,
+    spinnerSpans,
+    spinnerWord,
+} from '../src/surfaces/spinner';
 
 function agent(
     id: string,
@@ -40,6 +44,7 @@ const BASE = {
     glyphs: 'unicode',
     elapsedMs: 42000,
     outputTokens: 8800,
+    frame: 0,
 } as const;
 
 function rowText(spans: ReadonlyArray<{ text: string }>): string {
@@ -77,7 +82,7 @@ describe('spinnerSpans', () => {
         });
         const text = rowText(spans);
         expect(text).toContain('✦ thinking');
-        expect(text).toContain('42.0s');
+        expect(text).toContain('0:42');
         expect(text).toContain('↓ 8.8k');
         expect(text.indexOf('agent new')).toBeLessThan(
             text.indexOf('agent old'),
@@ -127,6 +132,55 @@ describe('spinnerSpans', () => {
     }
 });
 
+describe('spinnerSpans animation', () => {
+    const thinkingBase = {
+        ...BASE,
+        mode: 'thinking',
+        agents: [],
+        columns: 110,
+    };
+
+    test('twinkles the mark and sweeps the word while thinking', () => {
+        const marks = [0, 1, 2, 3].map((frame) => {
+            const spans = spinnerSpans({ ...thinkingBase, frame });
+            return spans[0]?.text.trim();
+        });
+        expect(marks).toEqual(['✦', '✧', '⋆', '✧']);
+        const roles = (frame: number): string =>
+            spinnerSpans({ ...thinkingBase, frame })
+                .slice(2, 10)
+                .map((span) => span.role)
+                .join();
+        expect(roles(0)).not.toBe(roles(4));
+        expect(rowText(spinnerSpans({ ...thinkingBase, frame: 5 }))).toContain(
+            'thinking',
+        );
+    });
+
+    test('keeps the mark and word still in other modes', () => {
+        const a = spinnerSpans({
+            ...BASE,
+            mode: 'tool-use',
+            agents: [],
+            columns: 110,
+            frame: 0,
+        });
+        const b = spinnerSpans({
+            ...BASE,
+            mode: 'tool-use',
+            agents: [],
+            columns: 110,
+            frame: 7,
+        });
+        expect(b).toEqual(a);
+    });
+
+    test('shows no tokens without a turn start and prints m:ss', () => {
+        expect(formatElapsed(23000)).toBe('0:23');
+        expect(formatElapsed(605000)).toBe('10:05');
+    });
+});
+
 describe('registerSpinner', () => {
     test('draws the row without the engine', async ($, on) => {
         mock.clock(on);
@@ -153,6 +207,13 @@ describe('registerSpinner', () => {
             viewport: { columns: 110, rows: 20 },
         });
         await m.drawn();
+        expect(
+            await m.find({ type: 'Text', text: /Sauteing/ }),
+        ).toBeUndefined();
+        expect(
+            await m.find({ type: 'Text', text: /running a tool/ }),
+        ).toBeDefined();
+        expect(await m.find({ type: 'Text', text: /✦/ })).toBeDefined();
         await m.unmount();
     });
 });
