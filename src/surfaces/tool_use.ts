@@ -18,6 +18,7 @@ import type {
 
 import type { Clock } from '../adapter/clock';
 import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import type { HudState as State } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
 import { faceFor } from '../palette/faces';
@@ -453,49 +454,63 @@ function standaloneRow(
     return table.Box({ flexDirection: 'row', children });
 }
 
+interface DrawArgs {
+    deps: Deps;
+    e: ResolveInput;
+    props: ToolUseProps;
+    spawnId: string;
+    theme: Theme;
+    columns: number;
+    glyphs: GlyphSet;
+}
+
+async function collapsedRow(args: DrawArgs): Promise<RenderElement> {
+    const { deps, e, props, spawnId, theme, columns, glyphs } = args;
+    const { ui, state, clock } = deps;
+    const calls = [props];
+    const box = await pendingBox({
+        ui,
+        state,
+        clock,
+        e,
+        theme,
+        columns,
+        calls,
+        glyphs,
+    });
+    const view = await standaloneView({ state, clock, props, spawnId, glyphs });
+    const table = ui.elements(e);
+    const row = standaloneRow(table, standaloneCells(view, columns), theme);
+    if (box === null) {
+        return row;
+    }
+    return table.Box({ flexDirection: 'column', children: [row, box] });
+}
+
+function expandedRow(args: DrawArgs, engine: RenderElement): RenderElement {
+    const { deps, e, props, theme, columns, glyphs } = args;
+    const cells = toolUseCells(props, glyphs, columns);
+    const table = deps.ui.elements(e);
+    return table.Box({
+        flexDirection: 'column',
+        children: [standaloneRow(table, cells, theme), engine],
+    });
+}
+
 export function registerToolUse(on: On, config: HudConfig): void {
     on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+        const args: DrawArgs = {
+            deps: createDeps($),
+            e,
+            props: e.props,
+            spawnId: e.props.tool_use_id,
+            theme: resolveTheme(config.theme),
+            columns: e.viewport?.columns ?? FALLBACK_COLUMNS,
+            glyphs: config.glyphs,
+        };
         if (e.props.isExpanded !== true) {
-            const { ui, state, clock } = createDeps($);
-            const theme = resolveTheme(config.theme);
-            const calls = [e.props];
-            const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
-            const box = await pendingBox({
-                ui,
-                state,
-                clock,
-                e,
-                theme,
-                columns,
-                calls,
-                glyphs: config.glyphs,
-            });
-            const view = await standaloneView({
-                state,
-                clock,
-                props: e.props,
-                spawnId: e.props.tool_use_id,
-                glyphs: config.glyphs,
-            });
-            const cells = standaloneCells(view, columns);
-            const row = standaloneRow(ui.elements(e), cells, theme);
-            if (box === null) {
-                return row;
-            }
-            return ui.elements(e).Box({
-                flexDirection: 'column',
-                children: [row, box],
-            });
+            return collapsedRow(args);
         }
-        const { ui } = createDeps($);
-        const theme = resolveTheme(config.theme);
-        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
-        const cells = toolUseCells(e.props, config.glyphs, columns);
-        const table = ui.elements(e);
-        const engine = await next(e);
-        return table.Box({
-            flexDirection: 'column',
-            children: [standaloneRow(table, cells, theme), engine],
-        });
+        return expandedRow(args, await next(e));
     });
 }

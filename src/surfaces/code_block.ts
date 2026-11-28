@@ -208,43 +208,57 @@ export function registerCodeBlock(on: On, config: HudConfig): void {
                 cached: cache[mermaidKey(props.source)],
             });
         }
-        const elements = ui.elements(e);
-        const { language, label } = splitLanguage(props.language);
-        const header = codeHeader(label, props.source);
-        const labelEnd = label.length;
-        const headerLine = ui.line(e, [
-            { text: header.slice(0, labelEnd), color: theme.colors.accent },
-            { text: header.slice(labelEnd), color: theme.colors.dim },
-        ]);
-        if (isDiffBlock(language, props.source)) {
-            const rows = diffRows(props.source, theme.colors).map((spans) =>
-                ui.oneLine(e, spans),
-            );
-            return elements.Box({
-                flexDirection: 'column',
-                children: [headerLine, ...rows],
-            });
-        }
-        if (isBashLanguage(language)) {
-            const rows = bashRows(props.source, theme).map((spans) =>
-                ui.oneLine(e, spans),
-            );
-            return elements.Box({
-                flexDirection: 'column',
-                children: [headerLine, ...rows],
-            });
-        }
+        return drawCode(e, ui, { theme, props });
+    });
+}
+
+interface CodeView {
+    theme: Theme;
+    props: CodeProps;
+}
+
+function drawCode(
+    e: Parameters<Ui['elements']>[0],
+    ui: Ui,
+    view: CodeView,
+): ReturnType<Ui['line']> {
+    const { theme, props } = view;
+    const elements = ui.elements(e);
+    const { language, label } = splitLanguage(props.language);
+    const header = codeHeader(label, props.source);
+    const labelEnd = label.length;
+    const headerLine = ui.line(e, [
+        { text: header.slice(0, labelEnd), color: theme.colors.accent },
+        { text: header.slice(labelEnd), color: theme.colors.dim },
+    ]);
+    if (isDiffBlock(language, props.source)) {
+        const rows = diffRows(props.source, theme.colors).map((spans) =>
+            ui.oneLine(e, spans),
+        );
         return elements.Box({
             flexDirection: 'column',
-            children: [
-                headerLine,
-                elements.Code({
-                    source: props.source,
-                    language,
-                    startLine: FIRST_LINE,
-                    format: 'source',
-                }),
-            ],
+            children: [headerLine, ...rows],
         });
+    }
+    if (isBashLanguage(language)) {
+        const rows = bashRows(props.source, theme).map((spans) =>
+            ui.oneLine(e, spans),
+        );
+        return elements.Box({
+            flexDirection: 'column',
+            children: [headerLine, ...rows],
+        });
+    }
+    return elements.Box({
+        flexDirection: 'column',
+        children: [
+            headerLine,
+            elements.Code({
+                source: props.source,
+                language,
+                startLine: FIRST_LINE,
+                format: 'source',
+            }),
+        ],
     });
 }
