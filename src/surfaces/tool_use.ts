@@ -11,17 +11,14 @@
  */
 import type {
     ElementTable,
-    EngineInterface,
     On,
     RenderElement,
     ResolveInput,
 } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
 import type { Clock } from '../adapter/clock';
-import { createState } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
 import type { HudState as State } from '../adapter/state';
-import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
 import { faceFor } from '../palette/faces';
 import { AGENT_BAR, MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
@@ -394,14 +391,6 @@ export async function pendingBox(
     });
 }
 
-function createDeps($: EngineInterface): {
-    ui: Ui;
-    state: State;
-    clock: Clock;
-} {
-    return { ui: createUi($), state: createState($), clock: createClock($) };
-}
-
 interface ViewArgs {
     state: State;
     clock: Clock;
@@ -500,7 +489,7 @@ export function registerToolUse(on: On, config: HudConfig): void {
                 children: [row, box],
             });
         }
-        const ui = createUi($);
+        const { ui } = createDeps($);
         const theme = resolveTheme(config.theme);
         const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
         const cells = toolUseCells(e.props, config.glyphs, columns);

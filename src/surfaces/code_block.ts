@@ -4,11 +4,9 @@
  * language, or a source over MAX_SOURCE_CHARS, is left to the engine. The
  * render hook only reads state and builds the tree.
  */
-import type { EngineInterface, On } from 'claude-code';
+import type { On } from 'claude-code';
 
-import { createState } from '../adapter/state';
-import type { HudState as State } from '../adapter/state';
-import { createUi } from '../adapter/ui';
+import { createDeps } from '../adapter/deps';
 import type { Ui } from '../adapter/ui';
 import { MARKS } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
@@ -36,19 +34,10 @@ export interface DiffColors {
     bad: string;
 }
 
-interface CodeDeps {
-    state: State;
-    ui: Ui;
-}
-
 interface CodeProps {
     language: string;
     source: string;
     isClosed: boolean;
-}
-
-function createDeps($: EngineInterface): CodeDeps {
-    return { state: createState($), ui: createUi($) };
 }
 
 function countLines(source: string): number {
