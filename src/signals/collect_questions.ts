@@ -7,34 +7,20 @@
  */
 import type { Args, EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { MAX_ANSWERS, createState } from '../adapter/state';
-import type { HudState as State, StoredAnswer } from '../adapter/state';
-import { createStore } from '../adapter/store';
-import type { Store } from '../adapter/store';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import { MAX_ANSWERS } from '../adapter/state';
+import type { StoredAnswer } from '../adapter/state';
 import { fingerprint } from './fingerprint';
 
 const ANSWER_PREFIX = 'answer/';
 const ASK_TOOL = 'AskUserQuestion';
 
-export interface QuestionsDeps {
-    state: State;
-    store: Store;
-    clock: Clock;
-}
+export type QuestionsDeps = Pick<Deps, 'state' | 'store' | 'clock'>;
 
 interface AskedQuestion {
     question: string;
     options: string[];
-}
-
-function createDeps($: EngineInterface): QuestionsDeps {
-    return {
-        state: createState($),
-        store: createStore($),
-        clock: createClock($),
-    };
 }
 
 export function answerKey(at: number, question: string): string {
@@ -111,29 +97,32 @@ async function storeAnswer(
     }));
 }
 
+export async function recordAnswersWith(
+    deps: QuestionsDeps,
+    e: Args<'tool.call'>,
+    reply: unknown,
+): Promise<void> {
+    if (e.tool !== ASK_TOOL) {
+        return;
+    }
+    const answers = readAnswers(reply);
+    if (answers === null) {
+        return;
+    }
+    for (const asked of readQuestions(e)) {
+        const answer = answers[asked.question];
+        if (typeof answer === 'string') {
+            await storeAnswer(deps, asked, answer);
+        }
+    }
+}
+
 export async function recordAnswers(
     $: EngineInterface,
     e: Args<'tool.call'>,
     reply: unknown,
 ): Promise<void> {
-    try {
-        if (e.tool !== ASK_TOOL) {
-            return;
-        }
-        const answers = readAnswers(reply);
-        if (answers === null) {
-            return;
-        }
-        const deps = createDeps($);
-        for (const asked of readQuestions(e)) {
-            const answer = answers[asked.question];
-            if (typeof answer === 'string') {
-                await storeAnswer(deps, asked, answer);
-            }
-        }
-    } catch {
-        // NOTE:: a collector that throws must never break a tool call.
-    }
+    await recordAnswersWith(createDeps($), e, reply);
 }
 
 function isStoredAnswer(value: unknown): value is StoredAnswer {
@@ -147,23 +136,22 @@ function isStoredAnswer(value: unknown): value is StoredAnswer {
     return hasText && hasFacts && Array.isArray(value.options);
 }
 
-export async function loadAnswers($: EngineInterface): Promise<void> {
-    try {
-        const deps = createDeps($);
-        const keys = await deps.store.list(ANSWER_PREFIX);
-        const loaded: StoredAnswer[] = [];
-        for (const key of keys) {
-            const value = await deps.store.get<unknown>(key);
-            if (isStoredAnswer(value)) {
-                loaded.push(value);
-            }
+export async function loadAnswersWith(deps: QuestionsDeps): Promise<void> {
+    const keys = await deps.store.list(ANSWER_PREFIX);
+    const loaded: StoredAnswer[] = [];
+    for (const key of keys) {
+        const value = await deps.store.get<unknown>(key);
+        if (isStoredAnswer(value)) {
+            loaded.push(value);
         }
-        loaded.sort((left, right) => left.at - right.at);
-        await deps.state.questions.update((current) => ({
-            ...current,
-            recent: newestOf(loaded),
-        }));
-    } catch {
-        // NOTE:: a collector that throws must never break the session.
     }
+    loaded.sort((left, right) => left.at - right.at);
+    await deps.state.questions.update((current) => ({
+        ...current,
+        recent: newestOf(loaded),
+    }));
+}
+
+export async function loadAnswers($: EngineInterface): Promise<void> {
+    await loadAnswersWith(createDeps($));
 }
