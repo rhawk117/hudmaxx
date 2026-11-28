@@ -25,6 +25,10 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
-            - run: npm install -g @anthropic-ai/claude-code
+            - name: Install Claude Code (stable)
+              run: |
+                  version=$(npm view @anthropic-ai/claude-code@stable version)
+                  echo "Installing @anthropic-ai/claude-code@${version}"
+                  npm install -g "@anthropic-ai/claude-code@${version}"
             - run: claude plugin validate --strict .
             - run: claude plugin test .
