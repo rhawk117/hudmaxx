@@ -7,6 +7,7 @@ import { statusGlyph, toolGlyph } from '../../palette/glyphs';
 import { formatDuration } from '../../render/format';
 import { fitRow, groupCells, withTail } from '../../render/groups';
 import type { Group } from '../../render/groups';
+import type { GlyphSet } from '../../palette/glyphs';
 import type { Cell } from '../../render/layout';
 import { displayWidth } from '../../render/width';
 import { durationSpan, toolStats, toolTotals } from '../../signals/tool_stats';
@@ -15,7 +16,6 @@ import type { ToolCall } from '../../adapter/state';
 import type { PaneView, TabBuilder } from './index';
 import { feedRows } from './tools_feed';
 
-const FAILED_MARK = statusGlyph('failed', 'unicode');
 const EMPTY_LABEL = 'no tool calls yet';
 const TAIL_GAP = '  ';
 const TAIL_SPACE = 2;
@@ -29,11 +29,11 @@ function plural(count: number, word: string): string {
     return `${String(count)} ${word}s`;
 }
 
-function callState(calls: readonly ToolCall[]): string {
+function callState(calls: readonly ToolCall[], glyphs: GlyphSet): string {
     const totals = toolTotals(calls);
     const parts: string[] = [];
     if (totals.failed > 0) {
-        parts.push(`${String(totals.failed)} ${FAILED_MARK}`);
+        parts.push(`${String(totals.failed)} ${statusGlyph('failed', glyphs)}`);
     }
     if (totals.running > 0) {
         parts.push(`${String(totals.running)} running`);
@@ -56,7 +56,7 @@ function toolGroups(view: PaneView): Group[] {
         const own = feed.filter((call) => call.tool === entry.tool);
         const text = `${glyph.glyph} ${entry.tool} ${String(entry.count)}`;
         const cell: Cell = {
-            text: text + callState(own),
+            text: text + callState(own, view.glyphs),
             priority: stats.length - index + FIRST_TOOL_PRIORITY,
             role: glyph.role,
         };

@@ -42,7 +42,7 @@ Set these as plugin options. A missing, malformed or out-of-range value falls ba
 | Option                   | Default       | What it does                                                            |
 | ------------------------ | ------------- | ----------------------------------------------------------------------- |
 | `theme`                  | `tokyo-night` | Color theme. An unknown name falls back to `tokyo-night`.               |
-| `glyphs`                 | `unicode`     | Glyph set: `unicode` or `nerd`.                                         |
+| `glyphs`                 | `nerd`        | Glyph set: `nerd` or `unicode`.                                         |
 | `contextGradeB`          | `50`          | Context window percent at which the grade becomes B (0 to 100).         |
 | `contextGradeC`          | `70`          | Context percent for grade C (0 to 100).                                 |
 | `contextGradeD`          | `85`          | Context percent for grade D (0 to 100).                                 |
@@ -58,7 +58,7 @@ Set these as plugin options. A missing, malformed or out-of-range value falls ba
 
 Themes: `tokyo-night` (default), `catppuccin-mocha`, `gruvbox-dark`, `nord`, `dracula`, `solarized-light`.
 
-Glyph sets: `unicode` (plain one-column symbols, default) and `nerd` (private-use codepoints, needs a Nerd Font). Any other value falls back to `unicode`.
+Glyph sets: `nerd` (private-use codepoints, needs a Nerd Font, default) and `unicode` (plain one-column symbols). Any other value falls back to `unicode`.
 
 ## Health grade
 

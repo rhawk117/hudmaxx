@@ -6,6 +6,7 @@ import { describe, expect, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { ToolCall } from '../src/adapter/state';
+import { statusGlyph } from '../src/palette/glyphs';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
@@ -64,6 +65,15 @@ const FEED = [
 ];
 
 describe('toolsHeader', () => {
+    test('draws the failed mark of the configured glyph set', () => {
+        const nerd = lines({ ...viewWith(FEED), glyphs: 'nerd' }, 156)[0] ?? '';
+        const plain =
+            lines({ ...viewWith(FEED), glyphs: 'unicode' }, 156)[0] ?? '';
+        expect(nerd).toContain(`1 ${statusGlyph('failed', 'nerd')}`);
+        expect(plain).toContain(`1 ${statusGlyph('failed', 'unicode')}`);
+        expect(nerd).not.toBe(plain);
+    });
+
     test('one counts row with state, total and the timing tail', () => {
         const rows = lines(viewWith(FEED), 156);
         expect(rows).toHaveLength(1);
