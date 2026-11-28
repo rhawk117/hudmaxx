@@ -13,6 +13,8 @@ import type { Ui } from '../adapter/ui';
 import { MARKS } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
+import { lexBash } from '../render/lex_bash';
+import type { Span } from '../render/lex_bash';
 import { renderMermaid } from '../render/mermaid';
 import type { ColoredSpan } from '../adapter/ui';
 import type { HudConfig } from '../signals/config';
@@ -22,6 +24,7 @@ export const MAX_SOURCE_CHARS = 20000;
 
 const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
+const BASH_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shell']);
 const DIFF_LANGUAGES = new Set(['diff', 'patch']);
 const FILE_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/u;
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu;
@@ -106,6 +109,45 @@ export function diffRows(source: string, colors: DiffColors): ColoredSpan[][] {
     });
 }
 
+export function isBashLanguage(language: string): boolean {
+    return BASH_LANGUAGES.has(language.toLowerCase());
+}
+
+function spanColor(span: Span, theme: Theme): string {
+    if (span.role === 'plain') {
+        return theme.colors.text;
+    }
+    return theme.syntax[span.role];
+}
+
+/**
+ * Pure drawing of a bash block: the lexer's spans cut at newlines into one
+ * row per source line, a dim line number gutter first. Joining the row
+ * texts after the gutters gives back the source.
+ */
+export function bashRows(source: string, theme: Theme): ColoredSpan[][] {
+    const trimmed = source.endsWith('\n') ? source.slice(0, -1) : source;
+    const lines: ColoredSpan[][] = [[]];
+    for (const span of lexBash(trimmed)) {
+        const color = spanColor(span, theme);
+        const parts = span.text.split('\n');
+        parts.forEach((part, index) => {
+            if (index > 0) {
+                lines.push([]);
+            }
+            if (part !== '') {
+                lines.at(-1)?.push({ text: part, color });
+            }
+        });
+    }
+    const width = String(lines.length).length;
+    return lines.map((row, index) => {
+        const gutter = String(index + FIRST_LINE).padStart(width, ' ');
+        const body = row.length === 0 ? [{ text: ' ', color: null }] : row;
+        return [{ text: `${gutter} `, color: theme.colors.dim }, ...body];
+    });
+}
+
 function splitLanguage(info: string): { language: string; label: string } {
     const at = info.indexOf(PATH_SEPARATOR);
     if (at <= 0 || at === info.length - 1) {
@@ -181,6 +223,15 @@ export function registerCodeBlock(on: On, config: HudConfig): void {
         ]);
         if (isDiffBlock(language, props.source)) {
             const rows = diffRows(props.source, theme.colors).map((spans) =>
+                ui.oneLine(e, spans),
+            );
+            return elements.Box({
+                flexDirection: 'column',
+                children: [headerLine, ...rows],
+            });
+        }
+        if (isBashLanguage(language)) {
+            const rows = bashRows(props.source, theme).map((spans) =>
                 ui.oneLine(e, spans),
             );
             return elements.Box({

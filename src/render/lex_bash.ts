@@ -183,7 +183,12 @@ function emitDollarPiece(state: LexState, at: number): void {
 
 function operatorEnd(src: string, from: number): number {
     const end = scanWhile(src, from, OPERATORS);
-    if (src.slice(from, end).endsWith('<<') && src.charAt(end) === '-') {
+    const text = src.slice(from, end);
+    if (
+        text.endsWith('<<') &&
+        !text.endsWith('<<<') &&
+        src.charAt(end) === '-'
+    ) {
         return end + 1;
     }
     return end;

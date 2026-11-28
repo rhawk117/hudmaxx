@@ -6,7 +6,13 @@ import { describe, expect, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 
 import { MARKS } from '../src/palette/glyphs';
-import { MAX_SOURCE_CHARS, codeHeader } from '../src/surfaces/code_block';
+import { resolveTheme } from '../src/palette/themes';
+import {
+    MAX_SOURCE_CHARS,
+    bashRows,
+    codeHeader,
+    isBashLanguage,
+} from '../src/surfaces/code_block';
 
 describe('codeHeader', () => {
     test('counts lines and ignores one trailing newline', () => {
@@ -17,6 +23,43 @@ describe('codeHeader', () => {
     test('says 1 line for one line and for an empty source', () => {
         expect(codeHeader('ts', 'a')).toBe(`ts ${MARKS.dot} 1 line`);
         expect(codeHeader('ts', '')).toBe(`ts ${MARKS.dot} 1 line`);
+    });
+});
+
+describe('bashRows', () => {
+    const theme = resolveTheme('default');
+
+    test('draws spans in syntax colours with a numbered gutter', () => {
+        const rows = bashRows('ls -la\necho "a"\n', theme);
+        expect(rows).toHaveLength(2);
+        expect(rows[0]?.[0]?.text).toBe('1 ');
+        expect(rows[0]?.[1]).toEqual({
+            text: 'ls',
+            color: theme.syntax.command,
+        });
+        expect(rows[1]?.[0]?.text).toBe('2 ');
+    });
+
+    test('keeps the source text unchanged, heredoc lines included', () => {
+        const source = 'cat <<EOF\n  hi $X\nEOF\n\nls';
+        const rows = bashRows(source, theme);
+        const text = rows
+            .map((row) =>
+                row
+                    .slice(1)
+                    .map((s) => s.text)
+                    .join(''),
+            )
+            .join('\n')
+            .replaceAll(/^ $/gmu, '');
+        expect(text).toBe(source);
+    });
+
+    test('recognises bash, sh, zsh and shell tags only', () => {
+        for (const tag of ['bash', 'sh', 'zsh', 'shell', 'Bash']) {
+            expect(isBashLanguage(tag)).toBe(true);
+        }
+        expect(isBashLanguage('ts')).toBe(false);
     });
 });
 
@@ -46,6 +89,16 @@ describe('registerCodeBlock', () => {
     test('shows the path in the header when the language carries one', async ($) => {
         const m = await mountBlock($, 'ts:src/a.ts', 'x');
         expect(await m.find({ type: 'Text', text: 'src/a.ts' })).toBeDefined();
+        await m.drawn();
+        await m.unmount();
+    });
+
+    test('draws a bash block with a header and no engine Code', async ($) => {
+        const m = await mountBlock($, 'bash', 'ls -la\necho hi');
+        expect(
+            await m.find({ type: 'Text', text: ` ${MARKS.dot} 2 lines` }),
+        ).toBeDefined();
+        expect(await m.find({ type: 'Code' })).toBeUndefined();
         await m.drawn();
         await m.unmount();
     });

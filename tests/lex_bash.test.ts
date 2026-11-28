@@ -109,6 +109,15 @@ describe('lexBash dash heredoc', () => {
     });
 });
 
+describe('lexBash here-string', () => {
+    test('<<< followed by a dash is not a <<<- operator', () => {
+        const spans = lexBash('cat <<<-x');
+        expect(spans.some((span) => span.text === '<<<-')).toBe(false);
+        expect(roleOf('cat <<<-x', '<<<')).toBe('operator');
+        expect(join(spans)).toBe('cat <<<-x');
+    });
+});
+
 describe('lexBash speed', () => {
     test('a 200,000 character line lexes in under 100 ms', () => {
         const chunk = 'echo "a $B" -x | grep 12 ';
