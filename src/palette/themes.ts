@@ -3,7 +3,12 @@
  * THEMES; surfaces ask for a role and never hold a hex value.
  */
 
-export const COLOR_ROLES = [
+import { HUE_NAMES, huesFor, type SyntaxRole } from './hues';
+
+export { SYNTAX_ROLES } from './hues';
+export type { SyntaxRole } from './hues';
+
+const BASE_COLOR_ROLES = [
     'text',
     'dim',
     'accent',
@@ -36,20 +41,9 @@ export const COLOR_ROLES = [
     'agentOther',
 ] as const;
 
+export const COLOR_ROLES = [...BASE_COLOR_ROLES, ...HUE_NAMES] as const;
+
 export type ColorRole = (typeof COLOR_ROLES)[number];
-
-export const SYNTAX_ROLES = [
-    'command',
-    'flag',
-    'string',
-    'variable',
-    'number',
-    'operator',
-    'keyword',
-    'comment',
-] as const;
-
-export type SyntaxRole = (typeof SYNTAX_ROLES)[number];
 
 export interface Theme {
     id: string;
@@ -58,7 +52,11 @@ export interface Theme {
     syntax: Readonly<Record<SyntaxRole, string>>;
 }
 
-type BaseTheme = Omit<Theme, 'syntax'>;
+interface BaseTheme {
+    id: string;
+    label: string;
+    colors: Readonly<Record<(typeof BASE_COLOR_ROLES)[number], string>>;
+}
 
 const TOKYO_NIGHT: BaseTheme = {
     id: 'tokyo-night',
@@ -286,9 +284,13 @@ const BASE_THEMES: readonly BaseTheme[] = [
  * yellow, orange, pink, purple and the comment grey.
  */
 function withSyntax(base: BaseTheme): Theme {
-    const palette = base.colors;
+    const palette = {
+        ...base.colors,
+        ...huesFor(base.id, base.colors.text, base.colors.dim),
+    };
     return {
         ...base,
+        colors: palette,
         syntax: {
             command: palette.toolRead,
             flag: palette.toolGrep,
