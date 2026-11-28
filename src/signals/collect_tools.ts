@@ -6,10 +6,10 @@
  */
 import type { Args, EngineInterface } from 'claude-code';
 
-import { createClock } from '../adapter/clock';
-import type { Clock } from '../adapter/clock';
-import { MAX_FEED, createState } from '../adapter/state';
-import type { HudState as State, ToolCall } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
+import { MAX_FEED } from '../adapter/state';
+import type { ToolCall } from '../adapter/state';
 import type { HudConfig } from './config';
 import { countFingerprint, detectLoop, fingerprint } from './fingerprint';
 import { lineDelta } from './line_delta';
@@ -29,10 +29,7 @@ function stripErrorTags(text: string): string {
     return text.replace(ERROR_TAGS, '').trim();
 }
 
-export interface ToolsDeps {
-    state: State;
-    clock: Clock;
-}
+export type ToolsDeps = Pick<Deps, 'state' | 'clock'>;
 
 interface CallFacts {
     id: string;
@@ -45,13 +42,6 @@ interface Outcome {
     status: 'ok' | 'failed';
     result: string;
     error: string | null;
-}
-
-function createDeps($: EngineInterface): ToolsDeps {
-    return {
-        state: createState($),
-        clock: createClock($),
-    };
 }
 
 const ENVELOPE_KEYS = new Set(['tool', 'tool_use_id', 'agentId']);
@@ -163,64 +153,49 @@ async function recordEnd(
     }
 }
 
-async function begin(
+export async function beginToolCallWith(
     deps: ToolsDeps,
-    facts: CallFacts,
+    e: Args<'tool.call'>,
     config: HudConfig,
-): Promise<Started | null> {
-    try {
-        const at = await recordStart(deps, facts, config);
-        return {
-            id: facts.id,
-            at,
-            delta: lineDelta(facts.tool, facts.input),
-        };
-    } catch {
-        // NOTE:: a collector that throws must never change a tool result.
-        return null;
-    }
-}
-
-async function finish(
-    deps: ToolsDeps,
-    started: Started | null,
-    outcome: () => Outcome,
-): Promise<void> {
-    if (started === null) {
-        return;
-    }
-    try {
-        await recordEnd(deps, started, outcome());
-    } catch {
-        // NOTE:: a collector that throws must never change a tool result.
-    }
+): Promise<Started> {
+    const facts = readFacts(e);
+    const at = await recordStart(deps, facts, config);
+    return { id: facts.id, at, delta: lineDelta(facts.tool, facts.input) };
 }
 
 export async function beginToolCall(
     $: EngineInterface,
     e: Args<'tool.call'>,
     config: HudConfig,
-): Promise<Started | null> {
-    try {
-        const deps = createDeps($);
-        return await begin(deps, readFacts(e), config);
-    } catch {
-        // NOTE:: a collector that throws must never change a tool result.
-        return null;
-    }
+): Promise<Started> {
+    return beginToolCallWith(createDeps($), e, config);
+}
+
+export async function resetToolLoopWith(deps: ToolsDeps): Promise<void> {
+    await deps.state.tools.update((current) => ({
+        ...current,
+        fingerprints: {},
+        loop: null,
+    }));
 }
 
 export async function resetToolLoop($: EngineInterface): Promise<void> {
-    try {
-        const { state } = createDeps($);
-        await state.tools.update((current) => ({
-            ...current,
-            fingerprints: {},
-            loop: null,
-        }));
-    } catch {
-        // NOTE:: a collector that throws must never break a turn.
+    await resetToolLoopWith(createDeps($));
+}
+
+export async function finishToolCallWith(
+    deps: ToolsDeps,
+    open: Started | null,
+    outcome: ToolOutcome,
+): Promise<void> {
+    if (open === null) {
+        return;
     }
+    if (outcome.kind === 'failure') {
+        await recordEnd(deps, open, readFailure(outcome.error));
+        return;
+    }
+    await recordEnd(deps, open, readOutcome(outcome.reply));
 }
 
 export async function finishToolCall(
@@ -228,15 +203,5 @@ export async function finishToolCall(
     open: Started | null,
     outcome: ToolOutcome,
 ): Promise<void> {
-    try {
-        const deps = createDeps($);
-        await finish(deps, open, () => {
-            if (outcome.kind === 'failure') {
-                return readFailure(outcome.error);
-            }
-            return readOutcome(outcome.reply);
-        });
-    } catch {
-        // NOTE:: a collector that throws must never change a tool result.
-    }
+    await finishToolCallWith(createDeps($), open, outcome);
 }
