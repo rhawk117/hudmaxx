@@ -47,6 +47,12 @@ export const GAUGE_GLYPHS = {
     empty: '░',
 } as const;
 
+export const TAPE_GLYPHS = {
+    filled: '━',
+    empty: '╌',
+    marker: '╏',
+} as const;
+
 export const SPARK_BLOCKS: readonly string[] = [
     '▁',
     '▂',

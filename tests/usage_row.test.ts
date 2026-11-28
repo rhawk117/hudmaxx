@@ -47,6 +47,48 @@ function rowText(view: UsageView, columns: number): string {
         .join('');
 }
 
+function contextRoles(columns: number): string[] {
+    const full = makeView();
+    full.measure = { ...full.measure, contextPercent: 100 };
+    const roles: string[] = [];
+    for (const cell of buildUsageRow(full, columns)) {
+        if (cell.text === '  ▏  ') {
+            break;
+        }
+        if (cell.text.startsWith('━')) {
+            roles.push(
+                ...Array.from({ length: cell.text.length }, () => cell.role),
+            );
+        }
+    }
+    return roles;
+}
+
+describe('context gauge zones', () => {
+    test('colours one cell in each zone at a wide and a narrow gauge', () => {
+        const wide = contextRoles(200);
+        expect(wide).toHaveLength(16);
+        expect(wide[0]).toBe('green');
+        expect(wide[8]).toBe('amber');
+        expect(wide[12]).toBe('red');
+        expect(wide[15]).toBe('pink');
+        const narrow = contextRoles(80);
+        expect(narrow.length).toBeLessThan(wide.length);
+        expect(narrow.at(0)).toBe('green');
+        expect(narrow.at(-1)).toBe('pink');
+        const width = narrow.length;
+        expect(narrow[Math.floor(width * 0.6)]).toBe('amber');
+        expect(narrow[Math.floor(width * 0.8)]).toBe('red');
+    });
+
+    test('keeps the 5h and 7d gauges one colour each', () => {
+        const row = buildUsageRow(makeView(), 200);
+        const fills = row.filter((cell) => cell.text.startsWith('━'));
+        const roles = fills.map((cell) => cell.role);
+        expect(roles.filter((role) => role === 'info')).toHaveLength(2);
+    });
+});
+
 describe('buildUsageRow', () => {
     test('reads as the gauge then both limits at 200 columns', () => {
         const text = rowText(makeView(), 200);

@@ -8,9 +8,10 @@
  */
 import type { MeasureState } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
-import { MARKS } from '../palette/glyphs';
+import { MARKS, TAPE_GLYPHS } from '../palette/glyphs';
 import type { ColorRole, Theme } from '../palette/themes';
 import { formatPercent, formatResetTime, formatTokens } from '../render/format';
+import { zoneRole } from '../render/gauge';
 import type { Cell } from '../render/layout';
 import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
@@ -21,7 +22,6 @@ export interface UsageView {
     config: HudConfig;
 }
 
-const TAPE = { filled: '━', empty: '╌', marker: '╏' } as const;
 const DIVIDER = '  ▏  ';
 const DASH = '—';
 const PERCENT = 100;
@@ -69,30 +69,51 @@ function markerIndex(markerPercent: number | null, width: number): number {
     return Math.min(width - 1, Math.max(0, at));
 }
 
+type FillRole = (index: number, width: number) => ColorRole;
+
+function solid(role: ColorRole): FillRole {
+    return () => role;
+}
+
 interface Tape {
     percent: number | null;
     width: number;
     markerPercent: number | null;
-    fillRole: ColorRole;
+    fill: FillRole;
+}
+
+/** Filled cells, one run per stretch of equal colour. */
+function filledRuns(count: number, width: number, fill: FillRole): Cell[] {
+    const cells: Cell[] = [];
+    for (let index = 0; index < count; index += 1) {
+        const role = fill(index, width);
+        const last = cells.at(-1);
+        if (last?.role === role) {
+            last.text += TAPE_GLYPHS.filled;
+        } else {
+            cells.push(cell(TAPE_GLYPHS.filled, role));
+        }
+    }
+    return cells;
 }
 
 function tapeCells(tape: Tape): Cell[] {
-    const { width, fillRole } = tape;
+    const { width, fill } = tape;
     if (width <= 0) {
         return [];
     }
     const percent = tape.percent === null ? 0 : clampPercent(tape.percent);
     const filled = Math.floor((percent * width) / PERCENT);
     const marker = markerIndex(tape.markerPercent, width);
-    const head = run(filled, TAPE.filled, fillRole);
+    const head = filledRuns(filled, width, fill);
     if (marker < filled) {
-        return [...head, ...run(width - filled, TAPE.empty, 'dim')];
+        return [...head, ...run(width - filled, TAPE_GLYPHS.empty, 'dim')];
     }
     return [
         ...head,
-        ...run(marker - filled, TAPE.empty, 'dim'),
-        cell(TAPE.marker, 'warn'),
-        ...run(width - marker - 1, TAPE.empty, 'dim'),
+        ...run(marker - filled, TAPE_GLYPHS.empty, 'dim'),
+        cell(TAPE_GLYPHS.marker, 'warn'),
+        ...run(width - marker - 1, TAPE_GLYPHS.empty, 'dim'),
     ];
 }
 
@@ -141,7 +162,7 @@ function contextGroup(view: UsageView, width: number): Cell[] {
         percent,
         width,
         markerPercent: compactPercent(measure),
-        fillRole,
+        fill: percent === null ? solid('dim') : zoneRole,
     });
     const cells = [cell('ctx ', 'dim'), ...tape, cell(' ', 'dim')];
     if (percent === null) {
@@ -166,7 +187,7 @@ function limitGroup(view: UsageView, spec: LimitSpec, width: number): Cell[] {
         percent: limit?.percentUsed ?? null,
         width,
         markerPercent: null,
-        fillRole: 'info',
+        fill: solid('info'),
     });
     const cells = [cell(`${spec.label} `, 'dim'), ...tape, cell(' ', 'dim')];
     if (limit === undefined) {

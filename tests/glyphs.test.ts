@@ -6,6 +6,7 @@ import { describe, expect, test } from 'claude-code/testing';
 import {
     GLYPH_SETS,
     MARKS,
+    TAPE_GLYPHS,
     UNICODE_GLYPHS,
     branchGlyph,
     isGlyphSet,
@@ -225,6 +226,12 @@ describe('isGlyphSet', () => {
         expect(isGlyphSet('')).toBe(false);
         expect(isGlyphSet(null)).toBe(false);
         expect(isGlyphSet(1)).toBe(false);
+    });
+});
+
+describe('TAPE_GLYPHS', () => {
+    test('holds the filled, empty and tick glyphs of the thin tape', () => {
+        expect(TAPE_GLYPHS).toEqual({ filled: '━', empty: '╌', marker: '╏' });
     });
 });
 
