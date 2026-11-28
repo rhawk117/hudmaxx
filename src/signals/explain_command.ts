@@ -2,6 +2,8 @@
  * Explains what a shell command or tool call touches, whether it reaches the
  * network and how risky it is. Heuristics only: nothing is executed.
  */
+import { scanLong } from './explain_long';
+
 export type Risk = 'low' | 'medium' | 'high';
 
 export interface CommandFacts {
@@ -29,7 +31,6 @@ type Verdict = Pick<CommandFacts, 'reason' | 'risk'>;
 
 const MAX_TOUCHES = 6;
 const MAX_RAW_SCAN = 4096;
-const MAX_TAIL_HITS = 64;
 const RISK_ORDER: readonly Risk[] = ['low', 'medium', 'high'];
 
 // One match per separator or word; quotes and escapes stay inside the word.
@@ -195,16 +196,8 @@ function firstMatch(rules: readonly Rule[], ...lines: string[]): string | null {
     return rule?.[1] ?? null;
 }
 
-// NOTE:: beyond MAX_RAW_SCAN only these high-risk starters are inspected.
-const TAIL_HITS =
-    /(?<![^\s;|&(])(?:sudo|rm|dd|shred|mkfs\S*|git|find|chmod|chown)\s[^\n;|&]{0,4096}/g;
-
 function rawSuffixes(command: string): string[] {
-    const tail = command.slice(MAX_RAW_SCAN).match(TAIL_HITS) ?? [];
-    const head = command.slice(0, MAX_RAW_SCAN).matchAll(RAW_SUFFIX);
-    return [...head]
-        .map((m) => m[1] ?? '')
-        .concat(tail.slice(0, MAX_TAIL_HITS));
+    return [...command.matchAll(RAW_SUFFIX)].map((m) => m[1] ?? '');
 }
 
 function rawVerdict(command: string): Verdict {
@@ -286,14 +279,15 @@ function raiseRisk(facts: CommandFacts, verdict: Verdict): void {
 }
 
 export function explainCommand(command: string): CommandFacts {
-    const parsedList = splitCommand(command.slice(0, MAX_RAW_SCAN))
+    const head = command.slice(0, MAX_RAW_SCAN);
+    const parsedList = splitCommand(head)
         .flatMap((segment) => expandShell(segment))
         .map((segment) => parse(segment));
     const touches = new Set<string>();
     const facts: CommandFacts = {
         touches: [],
         usesNetwork: false,
-        ...rawVerdict(command),
+        ...rawVerdict(head),
     };
     parsedList.forEach((parsed, index) => {
         const verdict = riskOf(parsed, parsedList[index - 1] ?? null);
@@ -303,6 +297,11 @@ export function explainCommand(command: string): CommandFacts {
             touches.add(path);
         }
     });
+    if (command.length > MAX_RAW_SCAN) {
+        const scan = scanLong(command, HIGH_RULES);
+        facts.usesNetwork = facts.usesNetwork || scan.usesNetwork;
+        raiseRisk(facts, scan);
+    }
     facts.touches = [...touches].slice(0, MAX_TOUCHES);
     return facts;
 }
