@@ -120,10 +120,13 @@ function matchRow(model: string): BasePrice | null {
     return BASE_PRICES[id] ?? null;
 }
 
+export interface SpeedOptions {
+    isFastMode: boolean;
+}
+
 export function priceFor(
     model: string | null,
-    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
-    isFastMode: boolean,
+    options: SpeedOptions,
 ): ModelPrice | null {
     if (model === null) {
         return null;
@@ -132,7 +135,7 @@ export function priceFor(
     if (row === null) {
         return null;
     }
-    const speed = isFastMode ? FAST_MODE_MULTIPLIER : 1;
+    const speed = options.isFastMode ? FAST_MODE_MULTIPLIER : 1;
     return {
         input: row.input * speed,
         output: row.output * speed,
@@ -145,10 +148,9 @@ export function priceFor(
 export function apiCost(
     usage: Usage,
     model: string | null,
-    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
-    isFastMode: boolean,
+    options: SpeedOptions,
 ): number | null {
-    const price = priceFor(model, isFastMode);
+    const price = priceFor(model, options);
     if (price === null) {
         return null;
     }
@@ -166,7 +168,7 @@ export function recacheCost(
     model: string | null,
     options: { ttlMs: number | null; isFastMode: boolean },
 ): number | null {
-    const price = priceFor(model, options.isFastMode);
+    const price = priceFor(model, options);
     if (price === null) {
         return null;
     }

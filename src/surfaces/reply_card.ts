@@ -273,10 +273,14 @@ function footerRows(
     }
     const { ui, theme, isFast } = ctx;
     const columns = ctx.columns - BORDER_SIDES;
-    const cells = replyFooterCells(stats, isFast, {
-        columns: columns - PADDED_SIDES * BODY_PAD,
-        glyphs,
-    });
+    const cells = replyFooterCells(
+        stats,
+        { isFastMode: isFast },
+        {
+            columns: columns - PADDED_SIDES * BODY_PAD,
+            glyphs,
+        },
+    );
     return [
         ui.line(e, paintCells(ruleLine(columns), theme)),
         ui.elements(e).Box({

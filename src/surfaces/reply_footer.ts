@@ -11,7 +11,7 @@ import { formatMoney, formatPercent, formatTokens } from '../render/format';
 import { labelledRow } from '../render/groups';
 import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
-import { apiCost } from '../signals/cost';
+import { apiCost, type SpeedOptions } from '../signals/cost';
 
 const MS_PER_SECOND = 1000;
 const PERCENT = 100;
@@ -62,12 +62,8 @@ function cacheWriteCell(stats: ReplyStats): Cell | null {
     return cell(`wrote ${parts.join(' ')}`, PRIORITY.cacheWrite);
 }
 
-function costCell(
-    stats: ReplyStats,
-    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
-    isFastMode: boolean,
-): Cell | null {
-    const cost = apiCost(stats.usage, stats.model, isFastMode);
+function costCell(stats: ReplyStats, speed: SpeedOptions): Cell | null {
+    const cost = apiCost(stats.usage, stats.model, speed);
     if (cost === null) {
         return null;
     }
@@ -82,8 +78,7 @@ export interface FooterLayout {
 
 export function replyFooterCells(
     stats: ReplyStats,
-    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the cost interface
-    isFastMode: boolean,
+    speed: SpeedOptions,
     layout: FooterLayout,
 ): Cell[] {
     const { usage } = stats;
@@ -95,7 +90,7 @@ export function replyFooterCells(
         cell(`cache read ${formatTokens(usage.cacheRead)}`, PRIORITY.cacheRead),
         hitRateCell(stats),
         cacheWriteCell(stats),
-        costCell(stats, isFastMode),
+        costCell(stats, speed),
     ].filter((entry): entry is Cell => entry !== null);
     const groups: Group[] = [{ cells, priority: 1 }];
     return labelledRow(

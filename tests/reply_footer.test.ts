@@ -33,7 +33,7 @@ function line(
     columns: number,
     glyphs: GlyphSet = 'unicode',
 ): string {
-    return replyFooterCells(stats, false, { columns, glyphs })
+    return replyFooterCells(stats, { isFastMode: false }, { columns, glyphs })
         .map((cell) => cell.text)
         .join('');
 }
