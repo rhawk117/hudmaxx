@@ -5,15 +5,17 @@
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
+import { resolveTheme } from '../src/palette/themes';
 import { LABEL_WIDTH } from '../src/render/groups';
 import { displayWidth } from '../src/render/width';
-import { resolveTheme } from '../src/palette/themes';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import { ROWS, buildRows } from '../src/surfaces/statusline';
 import type { StatusView } from '../src/surfaces/statusline';
 
 const COLUMNS = 120;
 const WIDTHS = [80, 110, 144, 200];
+const LABELS = ['model', 'tokens', 'cache'];
+const PREFIX = LABEL_WIDTH + 2;
 
 function rowText(cells: ReadonlyArray<{ text: string }>): string {
     return cells.map((cell) => cell.text).join('');
@@ -21,64 +23,114 @@ function rowText(cells: ReadonlyArray<{ text: string }>): string {
 
 function makeView(): StatusView {
     return {
-        session: defaults.session,
-        turn: defaults.turn,
-        step: defaults.step,
-        measure: defaults.measure,
-        git: defaults.git,
+        session: {
+            ...defaults.session,
+            model: 'claude-opus-5-5',
+            version: '2.1.332',
+            startedAt: 0,
+        },
+        turn: { ...defaults.turn, number: 3, totalWallMs: 60_000 },
+        step: {
+            ...defaults.step,
+            effort: 'high',
+            requestCount: 18,
+            totals: { ...defaults.step.totals, cacheRead: 152_000 },
+            requests: [
+                {
+                    at: 3_540_000,
+                    model: 'claude-opus-5-5',
+                    apiMs: 100,
+                    agentId: null,
+                    input: 10,
+                    output: 10,
+                    cacheRead: 40_000,
+                    cacheWrite5m: 0,
+                    cacheWrite1h: 41_000,
+                },
+            ],
+        },
+        measure: {
+            ...defaults.measure,
+            costUsd: 12,
+            baselineCostUsd: 0,
+            linesAdded: 156,
+            linesRemoved: 23,
+        },
+        git: {
+            ...defaults.git,
+            branch: 'feat/hud',
+            ahead: 2,
+            changed: 3,
+            untracked: 1,
+            prState: 'REVIEW_REQUIRED',
+        },
         config: DEFAULT_CONFIG,
         theme: resolveTheme(DEFAULT_CONFIG.theme),
         glyphs: DEFAULT_CONFIG.glyphs,
-        now: 0,
+        now: 3_600_000,
     };
 }
 
 describe('buildRows', () => {
     test('has three slots: model, tokens and cache, no ctx or limits row', () => {
-        expect(ROWS).toHaveLength(3);
+        expect(ROWS.map((row) => row.label)).toEqual(LABELS);
         const rows = buildRows(makeView(), COLUMNS, 5);
-        expect(rows).toHaveLength(3);
         const labels = rows.map((row) => row[0]?.text.trim());
-        expect(labels).not.toContain('ctx');
-        expect(labels).not.toContain('limits');
+        expect(labels).toEqual(LABELS);
     });
 
-    test('never returns more rows than the limit, dropping from the bottom', () => {
-        const full = buildRows(makeView(), COLUMNS, 5);
-        const rows = buildRows(makeView(), COLUMNS, 2);
-        expect(rows).toHaveLength(2);
-        expect(rows).toEqual(full.slice(0, 2));
-    });
-
-    test('returns no rows where none is to spare', () => {
-        expect(buildRows(makeView(), COLUMNS, 0)).toEqual([]);
+    test('keeps model, then cache, then tokens as the limit falls', () => {
+        const labels = (limit: number): Array<string | undefined> =>
+            buildRows(makeView(), COLUMNS, limit).map((row) =>
+                row[0]?.text.trim(),
+            );
+        expect(labels(2)).toEqual(['model', 'cache']);
+        expect(labels(1)).toEqual(['model']);
+        expect(labels(0)).toEqual([]);
     });
 });
 
 describe('row alignment', () => {
-    test('every row starts its first group after one label column', () => {
+    test('every row opens with the indent and one dim label column', () => {
         for (const columns of WIDTHS) {
             for (const row of buildRows(makeView(), columns, 5)) {
-                expect(displayWidth(row[0]?.text ?? '')).toBe(LABEL_WIDTH);
+                expect(row[0]?.text.startsWith('  ')).toBe(true);
+                expect(row[0]?.role).toBe('dim');
+                expect(displayWidth(row[0]?.text ?? '')).toBe(PREFIX);
             }
         }
     });
 
-    test('no row is wider than the columns or ends in a separator', () => {
+    test('no row is wider than the columns at 80, 110, 144 and 200', () => {
         for (const columns of WIDTHS) {
             for (const row of buildRows(makeView(), columns, 5)) {
+                expect(displayWidth(rowText(row))).toBeLessThanOrEqual(columns);
+            }
+        }
+    });
+
+    test('the second group starts at one column in all three rows', () => {
+        const probes = ['⎇', '$', 'read'];
+        for (const columns of WIDTHS) {
+            const rows = buildRows(makeView(), columns, 5);
+            const starts = rows.map((row, index) => {
                 const text = rowText(row);
-                expect(displayWidth(text)).toBeLessThanOrEqual(columns);
-                expect(row.length === 1 || text === text.trimEnd()).toBe(true);
-                expect(text.endsWith('·')).toBe(false);
-            }
+                const at = text.indexOf(probes[index] ?? '', PREFIX);
+                return displayWidth(text.slice(0, at));
+            });
+            const [first = 0] = starts;
+            expect(first).toBeGreaterThan(PREFIX);
+            expect(starts, rows.map((item) => rowText(item)).join('|')).toEqual(
+                [first, first, first],
+            );
         }
     });
 
-    test('the tokens row keeps single spaces around the dot', () => {
-        const text = rowText(buildRows(makeView(), 200, 5)[1] ?? []);
-        expect(text).toContain('in 0 · cache r 0');
-        expect(text).not.toContain('  ·  ');
+    test('draws the version only from 144 columns', () => {
+        const at110 = rowText(buildRows(makeView(), 110, 5)[0] ?? []);
+        const at200 = rowText(buildRows(makeView(), 200, 5)[0] ?? []);
+        expect(at110).not.toContain('v2.1.332');
+        expect(at200).toContain('v2.1.332');
     });
 });
 

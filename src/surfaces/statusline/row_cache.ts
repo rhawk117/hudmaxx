@@ -1,21 +1,19 @@
 /**
- * Status line row 5: the prompt cache state and time left, lifetime, hit rate,
- * misses with the latest cause, rebuilds, tokens written and what a cold cache
- * would re-cache. Pure: everything arrives in the view, and a fact that is
- * missing drops its cell.
+ * Status line cache row: state with time left, lifetime and hit rate; tokens
+ * read and written; what a cold cache would re-cache; and from 144 columns the
+ * misses with the latest cause and the rebuilds. Pure: everything arrives in
+ * the view, and a fact that is missing is left out.
  */
 import { MARKS } from '../../palette/glyphs';
 import { formatPercent, formatTokens } from '../../render/format';
-import { labelledRow } from '../../render/groups';
-import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
 import { summarizeCache } from '../../signals/cache';
 import type { CacheView } from '../../signals/cache';
 
+import { dotted, span } from './grid';
+import type { Group } from './grid';
 import type { StatusView } from './index';
 
-const LABEL = 'cache';
-const STATE_MARK = MARKS.cache;
 const HIT_GOOD = 80;
 const HIT_FAIR = 50;
 const WARM_SHARE = 0.2;
@@ -23,17 +21,6 @@ const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 const CLOCK_DIGITS = 2;
-const GROUP_PRIORITY = 1;
-
-const PRIORITY = {
-    state: 7,
-    hit: 6,
-    misses: 5,
-    recache: 4,
-    lifetime: 3,
-    rebuilds: 2,
-    written: 1,
-} as const;
 
 function pad2(value: number): string {
     return String(value).padStart(CLOCK_DIGITS, '0');
@@ -53,34 +40,22 @@ function formatLifetime(ms: number): string {
     return `${String(minutes)}m`;
 }
 
-function stateCell(cache: CacheView): Cell | null {
+function stateFact(cache: CacheView): Cell[] | null {
     if (cache.msLeft === null || cache.ttlMs === null) {
         return null;
     }
     if (cache.msLeft === 0) {
-        return {
-            text: `${STATE_MARK} cold`,
-            priority: PRIORITY.state,
-            role: 'bad',
-        };
+        return [span(`${MARKS.cache} cold`, 'bad')];
     }
-    const isLow = cache.msLeft < cache.ttlMs * WARM_SHARE;
-    return {
-        text: `${STATE_MARK} warm ${formatCountdown(cache.msLeft)}`,
-        priority: PRIORITY.state,
-        role: isLow ? 'warn' : 'ok',
-    };
+    const role = cache.msLeft < cache.ttlMs * WARM_SHARE ? 'warn' : 'ok';
+    return [span(`${MARKS.cache} warm ${formatCountdown(cache.msLeft)}`, role)];
 }
 
-function lifetimeCell(cache: CacheView): Cell | null {
+function lifetimeFact(cache: CacheView): Cell[] | null {
     if (cache.ttlMs === null) {
         return null;
     }
-    return {
-        text: `ttl ${formatLifetime(cache.ttlMs)}`,
-        priority: PRIORITY.lifetime,
-        role: 'dim',
-    };
+    return [span('ttl ', 'dim'), span(formatLifetime(cache.ttlMs), 'text')];
 }
 
 function hitRole(percent: number): Cell['role'] {
@@ -93,76 +68,71 @@ function hitRole(percent: number): Cell['role'] {
     return 'warn';
 }
 
-function hitCell(cache: CacheView): Cell | null {
+function hitFact(cache: CacheView): Cell[] | null {
     if (cache.hitPercent === null) {
         return null;
     }
-    return {
-        text: `hit ${formatPercent(cache.hitPercent)}`,
-        priority: PRIORITY.hit,
-        role: hitRole(cache.hitPercent),
-    };
+    return [
+        span('hit ', 'dim'),
+        span(formatPercent(cache.hitPercent), hitRole(cache.hitPercent)),
+    ];
 }
 
-function missCell(cache: CacheView): Cell | null {
+function stateGroup(cache: CacheView): Group {
+    const facts = [stateFact(cache), lifetimeFact(cache), hitFact(cache)];
+    return dotted(facts.filter((fact) => fact !== null));
+}
+
+function tokenFact(word: string, tokens: number): Cell[] | null {
+    if (tokens <= 0) {
+        return null;
+    }
+    return [span(`${word} `, 'dim'), span(formatTokens(tokens), 'text')];
+}
+
+function flowGroup(view: StatusView, cache: CacheView): Group {
+    const facts = [
+        tokenFact('read', view.step.totals.cacheRead),
+        tokenFact('wrote', cache.tokensWritten),
+    ];
+    return dotted(facts.filter((fact) => fact !== null));
+}
+
+function recacheGroup(cache: CacheView): Group {
+    if (cache.recacheTokens <= 0) {
+        return [];
+    }
+    return [
+        span('if cold re-caches ', 'dim'),
+        span(formatTokens(cache.recacheTokens), 'warn'),
+    ];
+}
+
+function missGroup(cache: CacheView): Group {
     const latest = cache.misses.at(-1);
     if (latest === undefined) {
-        return null;
+        return [];
     }
-    return {
-        text: `misses ${String(cache.misses.length)} (${latest.cause})`,
-        priority: PRIORITY.misses,
-        role: 'warn',
-    };
+    return dotted([
+        [
+            span('misses ', 'dim'),
+            span(String(cache.misses.length), 'warn'),
+            span(` (${latest.cause})`, 'dim'),
+        ],
+        [span('rebuilds ', 'dim'), span(String(cache.rebuilds), 'text')],
+    ]);
 }
 
-function rebuildCell(cache: CacheView): Cell | null {
-    if (cache.misses.length === 0) {
-        return null;
-    }
-    return {
-        text: `rebuilds ${String(cache.rebuilds)}`,
-        priority: PRIORITY.rebuilds,
-        role: 'text',
-    };
-}
-
-function writtenCell(cache: CacheView): Cell | null {
-    if (cache.tokensWritten <= 0) {
-        return null;
-    }
-    return {
-        text: `written ${formatTokens(cache.tokensWritten)}`,
-        priority: PRIORITY.written,
-        role: 'text',
-    };
-}
-
-function recacheCell(cache: CacheView): Cell | null {
-    if (cache.recacheTokens <= 0) {
-        return null;
-    }
-    return {
-        text: `if cold re-caches ${formatTokens(cache.recacheTokens)}`,
-        priority: PRIORITY.recache,
-        role: 'info',
-    };
-}
-
-export function buildCacheRow(view: StatusView, columns: number): Cell[] {
+export function buildCacheRow(view: StatusView): Group[] {
     const cache = summarizeCache(view.step.requests, view.now);
-    const cells = [
-        stateCell(cache),
-        lifetimeCell(cache),
-        hitCell(cache),
-        missCell(cache),
-        rebuildCell(cache),
-        writtenCell(cache),
-        recacheCell(cache),
-    ].filter((cell): cell is Cell => cell !== null);
-    if (cells.length === 0) {
-        cells.push({ text: 'n/a', priority: 1, role: 'dim' });
+    const groups = [
+        stateGroup(cache),
+        flowGroup(view, cache),
+        recacheGroup(cache),
+        missGroup(cache),
+    ];
+    if (groups.every((group) => group.length === 0)) {
+        return [[span('n/a', 'dim')]];
     }
-    const groups: Group[] = [{ cells, priority: GROUP_PRIORITY }];
-    return labelledRow(LABEL, groups, columns);
+    return groups;
 }

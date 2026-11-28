@@ -1,9 +1,9 @@
 /**
- * Status line row 1: three spaced groups after the "model" label. Model
- * (glyph and name, id, effort, thinking, fast mode, version), git (branch
- * with its glyph, commits ahead, changed and untracked counts) and the pull request review state. Cells
- * drop one at a time by priority, the name, effort and branch last. Pure:
- * everything arrives in the view, and a fact that is missing drops its cell.
+ * Status line model row: three groups, then a fourth from 144 columns. Model
+ * (glyph and name, effort, thinking), git (branch, commits ahead, changed and
+ * untracked counts), the pull request review state, and the model id, fast
+ * mode and version. Pure: everything arrives in the view, and a fact that is
+ * missing is left out.
  */
 import {
     MARKS,
@@ -13,30 +13,13 @@ import {
 } from '../../palette/glyphs';
 import type { GlyphSet, Status } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
-import { labelledRow } from '../../render/groups';
-import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
 
+import { dotted, span, spaced } from './grid';
+import type { Group } from './grid';
 import type { StatusView } from './index';
 
-const LABEL = 'model';
 const MODEL_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/;
-
-const PRIORITY = {
-    name: 12,
-    effort: 11,
-    branch: 10,
-    ahead: 8,
-    changed: 7,
-    untracked: 6,
-    thinking: 5,
-    modelId: 4,
-    review: 3,
-    fast: 2,
-    version: 1,
-} as const;
-
-const GROUP_PRIORITY = { model: 3, git: 2, review: 1 } as const;
 
 interface ReviewLook {
     label: string;
@@ -47,7 +30,7 @@ interface ReviewLook {
 const REVIEW_LOOKS = new Map<string, ReviewLook>([
     ['APPROVED', { label: 'approved', status: 'ok', role: 'ok' }],
     ['CHANGES_REQUESTED', { label: 'changes', status: 'failed', role: 'bad' }],
-    ['REVIEW_REQUIRED', { label: 'review', status: 'waiting', role: 'warn' }],
+    ['REVIEW_REQUIRED', { label: 'pending', status: 'waiting', role: 'warn' }],
 ]);
 
 function capitalized(word: string): string {
@@ -56,7 +39,7 @@ function capitalized(word: string): string {
 
 /**
  * "claude-sonnet-5-5" reads "Sonnet 5.5"; an id of another shape is its own
- * name and gets no separate id cell.
+ * name and gets no separate id fact.
  */
 function modelName(id: string): string | null {
     const match = MODEL_ID.exec(id);
@@ -76,134 +59,124 @@ function currentModel(view: StatusView): string | null {
     return model;
 }
 
-function nameCell(id: string, glyphs: GlyphSet): Cell {
+function nameFact(id: string, glyphs: GlyphSet): Cell[] {
     const mark = toolGlyph('Agent', glyphs).glyph;
     const name = modelName(id) ?? id;
-    return { text: `${mark} ${name}`, priority: PRIORITY.name, role: 'accent' };
+    return [span(`${mark} ${name}`, 'accent')];
 }
 
-function idCell(id: string): Cell | null {
-    if (modelName(id) === null) {
-        return null;
-    }
-    return { text: id, priority: PRIORITY.modelId, role: 'dim' };
-}
-
-function effortCell(view: StatusView): Cell | null {
+function effortFact(view: StatusView): Cell[] | null {
     const { effort } = view.step;
     if (effort === null || effort === '') {
         return null;
     }
-    return {
-        text: `effort ${effort}`,
-        priority: PRIORITY.effort,
-        role: 'info',
-    };
+    return [span(effort, 'info')];
 }
 
-function thinkingCell(view: StatusView): Cell {
-    const text = view.step.isThinking ? 'thinking on' : 'thinking off';
-    const role = view.step.isThinking ? 'note' : 'dim';
-    return { text, priority: PRIORITY.thinking, role };
+function thinkingFact(view: StatusView): Cell[] {
+    if (view.step.isThinking) {
+        return [span('thinking ', 'dim'), span('on', 'note')];
+    }
+    return [span('thinking off', 'dim')];
 }
 
-function fastCell(view: StatusView): Cell | null {
+function modelGroup(view: StatusView): Group {
+    const id = currentModel(view);
+    const facts = [
+        id === null ? null : nameFact(id, view.glyphs),
+        effortFact(view),
+        thinkingFact(view),
+    ];
+    return dotted(facts.filter((fact) => fact !== null));
+}
+
+function branchFact(view: StatusView): Cell[] | null {
+    const { branch } = view.git;
+    if (branch === null || branch === '') {
+        return null;
+    }
+    return [span(`${branchGlyph(view.glyphs)} ${branch}`, 'ok')];
+}
+
+function aheadFact(ahead: number | null): Cell[] | null {
+    if (ahead === null || ahead <= 0) {
+        return null;
+    }
+    return [span(`${MARKS.ahead}${String(ahead)}`, 'text')];
+}
+
+function countFact(mark: string, count: number | null): Cell[] | null {
+    if (count === null || count <= 0) {
+        return null;
+    }
+    return [span(`${mark}${String(count)}`, 'warn')];
+}
+
+function gitGroup(view: StatusView): Group {
+    const { ahead, changed, untracked } = view.git;
+    const facts = [
+        branchFact(view),
+        aheadFact(ahead),
+        countFact(MARKS.changed, changed),
+        countFact(MARKS.untracked, untracked),
+    ];
+    return spaced(facts.filter((fact) => fact !== null));
+}
+
+function reviewGroup(view: StatusView): Group {
+    const { prState } = view.git;
+    if (prState === null) {
+        return [];
+    }
+    const look = REVIEW_LOOKS.get(prState);
+    if (look === undefined) {
+        return [span('PR ', 'dim'), span(prState.toLowerCase(), 'dim')];
+    }
+    const mark = statusGlyph(look.status, view.glyphs);
+    return [
+        span('PR ', 'dim'),
+        span(mark, look.role),
+        span(` review ${look.label}`, 'dim'),
+    ];
+}
+
+function fastFact(view: StatusView): Cell[] | null {
     const { isFastMode } = view.session;
     if (isFastMode === null) {
         return null;
     }
-    const role = isFastMode ? 'warning' : 'dim';
-    const text = isFastMode ? 'fast on' : 'fast off';
-    return { text, priority: PRIORITY.fast, role };
+    if (isFastMode) {
+        return [span('fast on', 'warning')];
+    }
+    return [span('fast off', 'dim')];
 }
 
-function versionCell(view: StatusView): Cell | null {
+function idFact(view: StatusView): Cell[] | null {
+    const id = currentModel(view);
+    if (id === null || modelName(id) === null) {
+        return null;
+    }
+    return [span(id, 'dim')];
+}
+
+function versionFact(view: StatusView): Cell[] | null {
     const { version } = view.session;
     if (version === null || version === '') {
         return null;
     }
-    return { text: `v${version}`, priority: PRIORITY.version, role: 'dim' };
+    return [span(`v${version}`, 'dim')];
 }
 
-function modelCells(view: StatusView): Cell[] {
-    const id = currentModel(view);
-    const cells = [
-        id === null ? null : nameCell(id, view.glyphs),
-        id === null ? null : idCell(id),
-        effortCell(view),
-        thinkingCell(view),
-        fastCell(view),
-        versionCell(view),
+function detailGroup(view: StatusView): Group {
+    const facts = [idFact(view), fastFact(view), versionFact(view)];
+    return dotted(facts.filter((fact) => fact !== null));
+}
+
+export function buildIdentityRow(view: StatusView): Group[] {
+    return [
+        modelGroup(view),
+        gitGroup(view),
+        reviewGroup(view),
+        detailGroup(view),
     ];
-    return cells.filter((cell): cell is Cell => cell !== null);
-}
-
-function branchCell(
-    branch: string | null,
-    isDirty: boolean | null,
-    glyphs: GlyphSet,
-): Cell | null {
-    if (branch === null || branch === '') {
-        return null;
-    }
-    const role = isDirty === true ? 'warn' : 'text';
-    const text = `${branchGlyph(glyphs)} ${branch}`;
-    return { text, priority: PRIORITY.branch, role };
-}
-
-function aheadCell(ahead: number | null): Cell | null {
-    if (ahead === null || ahead <= 0) {
-        return null;
-    }
-    const text = `${MARKS.ahead}${String(ahead)}`;
-    return { text, priority: PRIORITY.ahead, role: 'text' };
-}
-
-function countCell(
-    mark: string,
-    count: number | null,
-    priority: number,
-): Cell | null {
-    if (count === null || count <= 0) {
-        return null;
-    }
-    return { text: `${mark}${String(count)}`, priority, role: 'warn' };
-}
-
-function gitCells(view: StatusView): Cell[] {
-    const { branch, ahead, isDirty, changed, untracked } = view.git;
-    const cells = [
-        branchCell(branch, isDirty, view.glyphs),
-        aheadCell(ahead),
-        countCell(MARKS.changed, changed, PRIORITY.changed),
-        countCell(MARKS.untracked, untracked, PRIORITY.untracked),
-    ];
-    return cells.filter((cell): cell is Cell => cell !== null);
-}
-
-function reviewCell(view: StatusView): Cell | null {
-    const { prState } = view.git;
-    if (prState === null) {
-        return null;
-    }
-    const look = REVIEW_LOOKS.get(prState);
-    if (look === undefined) {
-        const text = prState.toLowerCase();
-        return { text, priority: PRIORITY.review, role: 'dim' };
-    }
-    const mark = statusGlyph(look.status, view.glyphs);
-    const text = `PR ${mark} ${look.label}`;
-    return { text, priority: PRIORITY.review, role: look.role };
-}
-
-export function buildIdentityRow(view: StatusView, columns: number): Cell[] {
-    const groups: Group[] = [
-        { cells: modelCells(view), priority: GROUP_PRIORITY.model },
-        { cells: gitCells(view), priority: GROUP_PRIORITY.git },
-        {
-            cells: [reviewCell(view)].filter((cell) => cell !== null),
-            priority: GROUP_PRIORITY.review,
-        },
-    ];
-    return labelledRow(LABEL, groups, columns);
 }

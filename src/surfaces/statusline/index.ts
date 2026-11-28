@@ -1,7 +1,8 @@
 /**
  * Status line surface: draws three rows of hudmaxx over the engine's own
  * status line. The render hook only reads state and builds the tree. Each row
- * is a builder in ROWS. The view reads the tick atom the hub ticker writes each
+ * is a labelled builder in ROWS that returns groups; grid.ts lines the groups
+ * up across the rows. The view reads the tick atom the hub ticker writes each
  * second, so the cache countdown moves without a timer here.
  */
 import type { EngineInterface, On } from 'claude-code';
@@ -25,6 +26,8 @@ import type { Theme } from '../../palette/themes';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
+import { buildGrid } from './grid';
+import type { Group } from './grid';
 import { buildCacheRow } from './row_cache';
 import { buildIdentityRow } from './row_identity';
 import { buildTokensRow } from './row_tokens';
@@ -41,7 +44,12 @@ export interface StatusView {
     now: number;
 }
 
-export type RowBuilder = (view: StatusView, columns: number) => Cell[];
+export type RowBuilder = (view: StatusView) => Group[];
+
+export interface RowSpec {
+    label: string;
+    build: RowBuilder;
+}
 
 interface StatusDeps {
     state: State;
@@ -57,10 +65,10 @@ function createDeps($: EngineInterface): StatusDeps {
     };
 }
 
-export const ROWS: readonly RowBuilder[] = [
-    buildIdentityRow,
-    buildTokensRow,
-    buildCacheRow,
+export const ROWS: readonly RowSpec[] = [
+    { label: 'model', build: buildIdentityRow },
+    { label: 'tokens', build: buildTokensRow },
+    { label: 'cache', build: buildCacheRow },
 ];
 
 export function buildRows(
@@ -68,8 +76,11 @@ export function buildRows(
     columns: number,
     maxRows: number,
 ): Cell[][] {
-    const limit = Math.max(0, Math.floor(maxRows));
-    return ROWS.slice(0, limit).map((builder) => builder(view, columns));
+    const rows = ROWS.map((row) => ({
+        label: row.label,
+        groups: row.build(view),
+    }));
+    return buildGrid(rows, columns, maxRows);
 }
 
 async function readView(

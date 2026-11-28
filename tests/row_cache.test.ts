@@ -1,13 +1,14 @@
 /**
- * Cache row: a hand-built view, checked at four widths and as the clock moves.
+ * Cache row: a hand-built view, groups read as text and checked by colour,
+ * and as the clock moves.
  */
 import { describe, expect, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
-import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import type { StatusView } from '../src/surfaces/statusline';
+import type { Group } from '../src/surfaces/statusline/grid';
 import { buildCacheRow } from '../src/surfaces/statusline/row_cache';
 
 const MINUTE_MS = 60_000;
@@ -34,7 +35,11 @@ function makeView(now: number): StatusView {
     return {
         session: { ...defaults.session, model: 'claude-sonnet-4-6' },
         turn: defaults.turn,
-        step: { ...defaults.step, requests: REQUESTS },
+        step: {
+            ...defaults.step,
+            requests: REQUESTS,
+            totals: { ...defaults.step.totals, cacheRead: 152_000 },
+        },
         measure: defaults.measure,
         git: defaults.git,
         config: DEFAULT_CONFIG,
@@ -44,51 +49,42 @@ function makeView(now: number): StatusView {
     };
 }
 
-function rowText(view: StatusView, columns: number): string {
-    return buildCacheRow(view, columns)
-        .map((cell) => cell.text)
-        .join('');
+function groupText(group: Group | undefined): string {
+    return (group ?? []).map((cell) => cell.text).join('');
+}
+
+function roleOf(group: Group | undefined, text: string): string | undefined {
+    return group?.find((cell) => cell.text.includes(text))?.role;
 }
 
 describe('buildCacheRow', () => {
-    test('shows every cell at 200 columns after the label', () => {
-        const cells = buildCacheRow(makeView(NOW), 200);
-        expect(cells[0]?.text.trim()).toBe('cache');
-        expect(cells[0]?.role).toBe('dim');
-        const text = rowText(makeView(NOW), 200);
-        expect(text).toContain('◇ warm 03:00');
-        expect(text).toContain('ttl 5m');
-        expect(text).toMatch(/hit \d+%/);
-        expect(text).toContain('misses 1 (expired)');
-        expect(text).toContain('rebuilds 1');
-        expect(text).toContain('written 85k');
-        expect(text).toMatch(/if cold re-caches \d+/);
+    test('holds the state, flow, re-cache and miss groups in order', () => {
+        const groups = buildCacheRow(makeView(NOW)).map((item) =>
+            groupText(item),
+        );
+        expect(groups[0]).toMatch(/^◇ warm 03:00 · ttl 5m · hit \d+%$/);
+        expect(groups[1]).toBe('read 152k · wrote 85k');
+        expect(groups[2]).toMatch(/^if cold re-caches \d/);
+        expect(groups[3]).toBe('misses 1 (expired) · rebuilds 1');
     });
 
-    test('fits 80, 110, 144 and 200 columns and drops facts in order', () => {
-        for (const columns of [80, 110, 144, 200]) {
-            const text = rowText(makeView(NOW), columns);
-            expect(displayWidth(text)).toBeLessThanOrEqual(columns);
-            expect(text).toContain('warm');
-            expect(text).toMatch(/hit \d+%/);
-            expect(text).toContain('misses 1');
-        }
-        const text80 = rowText(makeView(NOW), 80);
-        expect(text80).not.toContain('written');
-        expect(text80).not.toContain('rebuilds');
-        const full = rowText(makeView(NOW), 200);
-        const mid = full.length - 'written 85k'.length - 3;
-        expect(rowText(makeView(NOW), mid)).not.toContain('written');
-        expect(rowText(makeView(NOW), mid)).toContain('rebuilds');
+    test('colours the state, the hit rate and the re-cache figure', () => {
+        const [state, , recache, misses] = buildCacheRow(makeView(NOW));
+        expect(roleOf(state, 'warm')).toBe('ok');
+        expect(roleOf(state, 'ttl')).toBe('dim');
+        expect(roleOf(recache, 'if cold')).toBe('dim');
+        expect(roleOf(misses, 'misses')).toBe('dim');
+        expect(recache?.at(-1)?.role).toBe('warn');
     });
 
     test('counts down as the clock advances and goes cold at zero', () => {
-        const first = rowText(makeView(NOW), 200);
-        const later = rowText(makeView(NOW + MINUTE_MS), 200);
-        const cold = rowText(makeView(NOW + 4 * MINUTE_MS), 200);
-        expect(first).toContain('warm 03:00');
-        expect(later).toContain('warm 02:00');
-        expect(cold).toContain('◇ cold');
+        const at = (now: number): Group | undefined =>
+            buildCacheRow(makeView(now))[0];
+        expect(groupText(at(NOW))).toContain('warm 03:00');
+        expect(groupText(at(NOW + MINUTE_MS))).toContain('warm 02:00');
+        expect(groupText(at(NOW + 4 * MINUTE_MS))).toContain('◇ cold');
+        expect(roleOf(at(NOW + 2.5 * MINUTE_MS), 'warm')).toBe('warn');
+        expect(roleOf(at(NOW + 4 * MINUTE_MS), 'cold')).toBe('bad');
     });
 
     test('reads a one-hour lifetime as ttl 1h', () => {
@@ -99,19 +95,18 @@ describe('buildCacheRow', () => {
                 requests: [{ ...BASE, at: NOW, cacheWrite1h: 40_000 }],
             },
         };
-        const text = rowText(view, 200);
+        const text = groupText(buildCacheRow(view)[0]);
         expect(text).toContain('ttl 1h');
         expect(text).toContain('◇ warm 60:00');
     });
 
-    test('drops missing facts without printing null, undefined or NaN', () => {
+    test('shows n/a with nothing known', () => {
         const view: StatusView = {
             ...makeView(NOW),
             step: { ...defaults.step },
         };
-        const text = rowText(view, 200);
-        expect(text).not.toMatch(/null|undefined|NaN/);
-        expect(text).not.toContain('warm');
-        expect(text).not.toContain('re-caches');
+        expect(buildCacheRow(view).map((item) => groupText(item))).toEqual([
+            'n/a',
+        ]);
     });
 });

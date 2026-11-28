@@ -1,141 +1,109 @@
 /**
- * Status line row 2: token split, requests, API against wall time, lines
- * changed and session name. Pure: everything arrives in the view, and a fact
- * that is missing drops its cell.
+ * Status line tokens row: input, output and requests; cost per turn and per
+ * hour; lines changed; and from 144 columns api against wall time. Pure:
+ * everything arrives in the view, and a fact that is missing is left out.
  */
 import {
     formatDuration,
+    formatMoney,
     formatPercent,
     formatTokens,
 } from '../../render/format';
-import { labelledRow } from '../../render/groups';
-import type { Group } from '../../render/groups';
 import type { Cell } from '../../render/layout';
 
+import { dotted, span, spaced } from './grid';
+import type { Group } from './grid';
 import type { StatusView } from './index';
 
-const LABEL = 'tokens';
 const PERCENT = 100;
+const MS_PER_HOUR = 3_600_000;
+const MIN_SESSION_MS = 60_000;
 
-const PRIORITY = {
-    input: 24,
-    cacheRead: 23,
-    cacheWrite: 22,
-    output: 21,
-    requests: 4,
-    time: 3,
-    lines: 2,
-    name: 1,
-} as const;
-
-const GROUP_PRIORITY = {
-    tokens: 5,
-    requests: 4,
-    time: 3,
-    lines: 2,
-    name: 1,
-} as const;
-
-function inputCell(view: StatusView): Cell {
-    const text = `in ${formatTokens(view.step.totals.input)}`;
-    return { text, priority: PRIORITY.input, role: 'text' };
+function countFact(word: string, count: string): Cell[] {
+    return [span(`${word} `, 'dim'), span(count, 'text')];
 }
 
-function outputCell(view: StatusView): Cell {
-    const text = `out ${formatTokens(view.step.totals.output)}`;
-    return { text, priority: PRIORITY.output, role: 'text' };
+function tokensGroup(view: StatusView): Group {
+    const { totals, requestCount } = view.step;
+    return dotted([
+        countFact('in', formatTokens(totals.input)),
+        countFact('out', formatTokens(totals.output)),
+        countFact('req', String(requestCount)),
+    ]);
 }
 
-function cacheReadCell(view: StatusView): Cell {
-    const text = `cache r ${formatTokens(view.step.totals.cacheRead)}`;
-    return { text, priority: PRIORITY.cacheRead, role: 'info' };
-}
-
-function cacheLifetime(view: StatusView): string | null {
-    const usage = view.step.last ?? view.step.totals;
-    if (usage.cacheWrite1h > 0) {
-        return '1h';
+function sessionCost(view: StatusView): number | null {
+    const { costUsd, baselineCostUsd } = view.measure;
+    if (costUsd === null) {
+        return null;
     }
-    if (usage.cacheWrite5m > 0) {
-        return '5m';
-    }
-    return null;
+    return Math.max(0, costUsd - (baselineCostUsd ?? 0));
 }
 
-function cacheWriteCell(view: StatusView): Cell {
-    const { cacheWrite5m, cacheWrite1h } = view.step.totals;
-    let text = `cache w ${formatTokens(cacheWrite5m + cacheWrite1h)}`;
-    const lifetime = cacheLifetime(view);
-    if (lifetime !== null) {
-        text += `@${lifetime}`;
+function perTurnFact(view: StatusView, cost: number): Cell[] | null {
+    const { number } = view.turn;
+    if (number <= 0) {
+        return null;
     }
-    return { text, priority: PRIORITY.cacheWrite, role: 'note' };
+    return [span(formatMoney(cost / number), 'ok'), span('/turn', 'dim')];
 }
 
-function requestsCell(view: StatusView): Cell {
-    const text = `req ${String(view.step.requestCount)}`;
-    return { text, priority: PRIORITY.requests, role: 'dim' };
+function perHourFact(view: StatusView, cost: number): Cell[] | null {
+    const { startedAt } = view.session;
+    if (startedAt === null) {
+        return null;
+    }
+    const elapsed = view.now - startedAt;
+    if (elapsed < MIN_SESSION_MS) {
+        return null;
+    }
+    const hours = elapsed / MS_PER_HOUR;
+    return [span(formatMoney(cost / hours), 'ok'), span('/h', 'dim')];
+}
+
+function costGroup(view: StatusView): Group {
+    const cost = sessionCost(view);
+    if (cost === null) {
+        return [];
+    }
+    const facts = [perTurnFact(view, cost), perHourFact(view, cost)];
+    return dotted(facts.filter((fact) => fact !== null));
+}
+
+function linesGroup(view: StatusView): Group {
+    const { linesAdded, linesRemoved } = view.measure;
+    if (linesAdded === null || linesRemoved === null) {
+        return [];
+    }
+    return spaced([
+        [span('lines', 'dim')],
+        [span(`+${String(linesAdded)}`, 'ok')],
+        [span(`-${String(linesRemoved)}`, 'bad')],
+    ]);
 }
 
 function sharePercent(view: StatusView): string {
-    const { apiMs } = view.step;
     const wall = view.turn.totalWallMs;
     if (wall <= 0) {
         return '';
     }
-    return ` (${formatPercent((apiMs / wall) * PERCENT)})`;
+    return ` (${formatPercent((view.step.apiMs / wall) * PERCENT)})`;
 }
 
-function timeCell(view: StatusView): Cell {
+function timeGroup(view: StatusView): Group {
     const api = formatDuration(view.step.apiMs);
     const wall = formatDuration(view.turn.totalWallMs);
-    const text = `api ${api} / wall ${wall}${sharePercent(view)}`;
-    return { text, priority: PRIORITY.time, role: 'dim' };
+    return dotted([
+        countFact('api', api),
+        countFact('wall', `${wall}${sharePercent(view)}`),
+    ]);
 }
 
-function linesCell(view: StatusView): Cell | null {
-    const { linesAdded, linesRemoved } = view.measure;
-    if (linesAdded === null || linesRemoved === null) {
-        return null;
-    }
-    const text = `lines +${String(linesAdded)} -${String(linesRemoved)}`;
-    return { text, priority: PRIORITY.lines, role: 'text' };
-}
-
-function nameCell(view: StatusView): Cell | null {
-    const { sessionName } = view.session;
-    if (sessionName === null || sessionName === '') {
-        return null;
-    }
-    return {
-        text: `session ${sessionName}`,
-        priority: PRIORITY.name,
-        role: 'accent',
-    };
-}
-
-function solo(cell: Cell | null, priority: number): Group[] {
-    if (cell === null) {
-        return [];
-    }
-    return [{ cells: [cell], priority }];
-}
-
-export function buildTokensRow(view: StatusView, columns: number): Cell[] {
-    const groups: Group[] = [
-        {
-            cells: [
-                inputCell(view),
-                cacheReadCell(view),
-                cacheWriteCell(view),
-                outputCell(view),
-            ],
-            priority: GROUP_PRIORITY.tokens,
-        },
-        ...solo(requestsCell(view), GROUP_PRIORITY.requests),
-        ...solo(timeCell(view), GROUP_PRIORITY.time),
-        ...solo(linesCell(view), GROUP_PRIORITY.lines),
-        ...solo(nameCell(view), GROUP_PRIORITY.name),
+export function buildTokensRow(view: StatusView): Group[] {
+    return [
+        tokensGroup(view),
+        costGroup(view),
+        linesGroup(view),
+        timeGroup(view),
     ];
-    return labelledRow(LABEL, groups, columns);
 }
