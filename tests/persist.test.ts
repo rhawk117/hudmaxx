@@ -1,18 +1,34 @@
 /**
  * Persistence: a completed turn leaves one store key per persisted atom plus
- * the latest pointer, and scopesToPrune names the oldest scopes beyond the
- * number kept. Driven through the kit's store and clock.
+ * a stamp, all under the running session's id, and scopesToPrune names the
+ * oldest scopes beyond the number kept. Driven through the kit's store and
+ * clock.
  */
 import type { On, TurnCompleteInput } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
+import type { Engine } from 'claude-code/testing';
 
 import {
     KEEP_SCOPES,
-    LATEST_KEY,
     PERSISTED_KEYS,
+    STAMP_KEY,
     scopesToPrune,
     snapshotKey,
 } from '../src/signals/persist';
+
+type StartInput = Parameters<Engine['classic']['SessionStart']>[0];
+
+function startEvent(
+    source: 'resume' | 'clear' | 'fork',
+    id: string,
+): StartInput {
+    const event: StartInput = {
+        source,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- session_id is the engine's field name
+        session_id: id,
+    };
+    return event;
+}
 
 const COMPLETE: TurnCompleteInput = {
     answer: '',
@@ -39,6 +55,7 @@ function stubTurn(on: On): Map<string, unknown> {
     on('store.delete', () => ({ value: undefined }));
     on('turn.start', (_api, e) => ({ turnId: e.turnId }));
     on('turn.complete', () => ({ text: '' }));
+    on('session.id', () => ({ value: 'sess-a' }));
     on('state.get', () => ({ value: { value: undefined, version: 0 } }));
     return held;
 }
@@ -52,7 +69,7 @@ describe('persist', () => {
         const values = new Map<string, unknown>();
         mock.clock(on);
         mock.store(on, {
-            [LATEST_KEY]: { scope: 'old', at: 1 },
+            [snapshotKey('old', 'turn')]: { number: 2 },
             [snapshotKey('old', 'pane')]: {
                 tab: 'cache',
                 isOpen: true,
@@ -72,7 +89,7 @@ describe('persist', () => {
             values.set(event.key, event.value);
             return { value: { isSet: true, version: 1 } };
         });
-        await $.classic.SessionStart({ source: 'resume' });
+        await $.classic.SessionStart(startEvent('resume', 'old'));
         expect(values.get('pane')).toEqual({
             tab: 'cache',
             isOpen: false,
@@ -86,32 +103,29 @@ describe('persist', () => {
         });
     });
 
-    test('a completed turn writes one key per atom and the latest pointer', async ($, on) => {
+    test('a completed turn writes one key per atom under the session id and no shared pointer', async ($, on) => {
         const held = stubTurn(on);
         await $.turn.start({ text: 'hi', turnId: 't1' });
         await $.turn.complete(COMPLETE);
 
         const keys = [...held.keys()];
-        expect(keys).toContain(LATEST_KEY);
-        const pointer = held.get(LATEST_KEY) as { scope: string };
         for (const key of PERSISTED_KEYS) {
-            expect(keys).toContain(snapshotKey(pointer.scope, key));
+            expect(keys).toContain(snapshotKey('sess-a', key));
         }
+        expect(keys).toContain(snapshotKey('sess-a', STAMP_KEY));
         expect(keys).toHaveLength(PERSISTED_KEYS.length + 1);
+        expect(keys.every((key) => key.startsWith('snap/sess-a/'))).toBe(true);
     });
 
     test('scopesToPrune names the oldest scopes beyond the kept ones', () => {
-        const scopes = Array.from({ length: 22 }, (_unused, i) =>
-            (1000 + i).toString(36),
+        const scopes = Array.from(
+            { length: 22 },
+            (_unused, i) => `id-${String(i)}`,
         );
-        const keys = scopes
-            .flatMap((scope) => [
-                snapshotKey(scope, 'turn'),
-                snapshotKey(scope, 'step'),
-            ])
+        const stamps = scopes
+            .map((scope, i) => ({ scope, at: 1000 + i }))
             .reverse();
-        keys.push(LATEST_KEY);
-        expect(scopesToPrune(keys, KEEP_SCOPES)).toEqual(scopes.slice(0, 2));
-        expect(scopesToPrune(keys, 30)).toEqual([]);
+        expect(scopesToPrune(stamps, KEEP_SCOPES)).toEqual(scopes.slice(0, 2));
+        expect(scopesToPrune(stamps, 30)).toEqual([]);
     });
 });

@@ -187,6 +187,10 @@ declare module 'claude-code' {
         isPaceWarned: boolean;
     }
 
+    interface PersistState {
+        sessionId: string | null;
+    }
+
     interface TickState {
         at: number;
     }
@@ -211,6 +215,7 @@ declare module 'claude-code' {
             questions: QuestionsState;
             mermaid: Record<string, string>;
             toasts: ToastsState;
+            persist: PersistState;
             tick: TickState;
             frame: FrameState;
         };

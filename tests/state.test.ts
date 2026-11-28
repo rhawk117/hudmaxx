@@ -72,6 +72,13 @@ describe('state adapter', () => {
         expect((await state.pane.get()).tab).toBe('cache');
     });
 
+    test('persist holds no session id until one is written', async () => {
+        const state = createState(fakeDollar());
+        expect((await state.persist.get()).sessionId).toBeNull();
+        await state.persist.update(() => ({ sessionId: 's1' }));
+        expect((await state.persist.get()).sessionId).toBe('s1');
+    });
+
     test('tick reads zero before any write and returns the written time', async () => {
         const state = createState(fakeDollar());
         expect(await state.tick.get()).toEqual({ at: 0 });

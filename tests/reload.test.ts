@@ -1,7 +1,9 @@
 /**
  * Reload: a session start marked clear, resume or fork reads the persisted
- * keys of the picked scope back into state, so the turn number and the request
- * count on status line row 2 survive. A start marked startup reloads nothing.
+ * keys of one session back into state, so the turn number and the request
+ * count on status line row 2 survive: the event's own session first, else the
+ * session this window last ran, else nothing. A start marked startup reloads
+ * nothing.
  * The kit answers $.state only inside hooks, so state is a stub of its calls.
  */
 import type { On } from 'claude-code';
@@ -9,22 +11,41 @@ import { describe, expect, mock, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
-import { LATEST_KEY, pickScope, snapshotKey } from '../src/signals/persist';
+import { snapshotKey } from '../src/signals/persist';
 
 const SCOPE = 'abc';
+const OTHER = 'xyz';
 const COLUMNS = 160;
+
+type StartInput = Parameters<Engine['classic']['SessionStart']>[0];
+
+function startEvent(
+    source: 'resume' | 'clear' | 'fork',
+    id: string,
+): StartInput {
+    const event: StartInput = {
+        source,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- session_id is the engine's field name
+        session_id: id,
+    };
+    return event;
+}
 
 interface StateEvent {
     key: string;
     value: unknown;
 }
 
+const OPEN_PANE = { tab: 'cache', isOpen: true, isPlaced: true };
+
 function seed(): Record<string, unknown> {
     return {
-        [LATEST_KEY]: { scope: SCOPE, at: 1 },
         [snapshotKey(SCOPE, 'turn')]: { ...defaults.turn, number: 7 },
         [snapshotKey(SCOPE, 'step')]: { ...defaults.step, requestCount: 12 },
         [snapshotKey(SCOPE, 'replies')]: 'not an array',
+        [snapshotKey(SCOPE, 'pane')]: OPEN_PANE,
+        [snapshotKey(OTHER, 'turn')]: { ...defaults.turn, number: 40 },
+        [snapshotKey(OTHER, 'step')]: { ...defaults.step, requestCount: 99 },
     };
 }
 
@@ -71,10 +92,43 @@ async function hasRequestCell($: Engine, text: string): Promise<boolean> {
 describe('reloadSnapshot', () => {
     test('clear restores the turn number and the request count', async ($, on) => {
         const values = stubState(on);
-        await $.classic.SessionStart({ source: 'clear' });
+        await $.classic.SessionStart(startEvent('resume', SCOPE));
+        values.delete('turn');
+        values.delete('step');
+        await $.classic.SessionStart(startEvent('clear', 'new'));
         expect(values.get('turn')).toMatchObject({ number: 7 });
         expect(values.has('replies')).toBe(false);
         expect(await hasRequestCell($, '12 req')).toBe(true);
+    });
+
+    test('clear and fork leave the pane as the user left it, resume closes it', async ($, on) => {
+        const values = stubState(on);
+        await $.classic.SessionStart(startEvent('resume', SCOPE));
+        await $.classic.SessionStart(startEvent('clear', 'b'));
+        expect(values.get('pane')).toEqual(OPEN_PANE);
+        await $.classic.SessionStart(startEvent('fork', 'c'));
+        expect(values.get('pane')).toEqual(OPEN_PANE);
+        await $.classic.SessionStart(startEvent('resume', SCOPE));
+        expect(values.get('pane')).toEqual({
+            ...OPEN_PANE,
+            isOpen: false,
+            isPlaced: null,
+        });
+    });
+
+    test('resume restores that session and never the other one', async ($, on) => {
+        const values = stubState(on);
+        await $.classic.SessionStart(startEvent('resume', SCOPE));
+        expect(values.get('turn')).toMatchObject({ number: 7 });
+        expect(values.get('step')).toMatchObject({ requestCount: 12 });
+        expect(await hasRequestCell($, '12 req')).toBe(true);
+    });
+
+    test('a start with no snapshot of its own and no earlier session loads nothing', async ($, on) => {
+        const values = stubState(on);
+        await $.classic.SessionStart(startEvent('fork', 'fresh'));
+        expect(values.has('turn')).toBe(false);
+        expect(await hasRequestCell($, '0 req')).toBe(true);
     });
 
     test('startup keeps the defaults', async ($, on) => {
@@ -82,14 +136,5 @@ describe('reloadSnapshot', () => {
         await $.classic.SessionStart({ source: 'startup' });
         expect(values.has('turn')).toBe(false);
         expect(await hasRequestCell($, '0 req')).toBe(true);
-    });
-});
-
-describe('pickScope', () => {
-    test('prefers the own scope, else a well-formed pointer, else null', () => {
-        expect(pickScope('own', true, { scope: 'x' })).toBe('own');
-        expect(pickScope('own', false, { scope: 'x' })).toBe('x');
-        expect(pickScope('own', false, { scope: 3 })).toBeNull();
-        expect(pickScope('own', false, null)).toBeNull();
     });
 });

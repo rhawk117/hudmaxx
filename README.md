@@ -71,6 +71,7 @@ The session grade is the worst grade of four checks, shown in the band with the 
 
 ## Known limits
 
+- Saved figures are keyed by session id. A resume reloads that session's own figures, and /clear or a fork inside the same window carries over the figures of the session that window was just running. A fork started from a new terminal begins at zero.
 - The permission explainer draws above the prompt, under the transcript row of the waiting tool call. It does not draw in the band, because the band is not on screen while a permission dialog is open.
 - No notice is used. `$.ui.notice` drew nothing in live checks, so the mod does not call it.
 - The star marks the recommended option in the question header only. Claude Code refuses a rewrite of the dialog's option labels, so the dialog keeps its own "(Recommended)".

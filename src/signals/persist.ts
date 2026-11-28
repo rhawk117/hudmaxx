@@ -1,10 +1,12 @@
 /**
- * Persistence: after a clear, resume or fork the persisted keys of the picked
- * scope are read back into state. When a turn completes, every persisted piece of state is
- * written to the store under its own key, in this session's own scope, and a
- * latest pointer names that scope. Scopes beyond the newest few are removed.
- * The store is shared by all sessions and has no atomic update, so nothing is
- * ever rewritten as one collection.
+ * Persistence: after a clear, resume or fork the persisted keys of one session
+ * are read back into state. When a turn completes, every persisted piece of
+ * state is written to the store under its own key, in the running session's
+ * own scope. A reload reads the scope of the event's session id, else of the
+ * session this window was last running, else nothing. A fork started from a new
+ * terminal has neither, so it begins at zero. Scopes beyond the newest few are
+ * removed. The store is shared by all sessions and has no atomic update, so
+ * nothing is ever rewritten as one collection and no shared pointer is kept.
  */
 import type { Args, EngineInterface } from 'claude-code';
 
@@ -26,13 +28,17 @@ export const PERSISTED_KEYS = [
     'pane',
 ] as const;
 
-export const LATEST_KEY = 'snap-latest';
+export const STAMP_KEY = 'at';
 export const KEEP_SCOPES = 20;
 
 const SNAP_PREFIX = 'snap/';
-const RADIX = 36;
 
 export type PersistDeps = Pick<Deps, 'state' | 'store' | 'clock'>;
+
+export interface ScopeStamp {
+    scope: string;
+    at: number;
+}
 
 export function snapshotKey(scope: string, key: string): string {
     return `${SNAP_PREFIX}${scope}/${key}`;
@@ -50,17 +56,7 @@ function scopeOf(key: string): string | null {
     return rest.slice(0, slash);
 }
 
-function compareScopes(a: string, b: string): number {
-    if (a.length !== b.length) {
-        return a.length - b.length;
-    }
-    if (a < b) {
-        return -1;
-    }
-    return a > b ? 1 : 0;
-}
-
-export function scopesToPrune(keys: readonly string[], keep: number): string[] {
+function scopesIn(keys: readonly string[]): string[] {
     const found = new Set<string>();
     for (const key of keys) {
         const scope = scopeOf(key);
@@ -68,8 +64,16 @@ export function scopesToPrune(keys: readonly string[], keep: number): string[] {
             found.add(scope);
         }
     }
-    const oldestFirst = [...found].sort(compareScopes);
-    return oldestFirst.slice(0, Math.max(0, oldestFirst.length - keep));
+    return [...found];
+}
+
+export function scopesToPrune(
+    stamps: readonly ScopeStamp[],
+    keep: number,
+): string[] {
+    const oldestFirst = [...stamps].sort((a, b) => a.at - b.at);
+    const excess = Math.max(0, oldestFirst.length - keep);
+    return oldestFirst.slice(0, excess).map((stamp) => stamp.scope);
 }
 
 async function writeKeys(
@@ -85,9 +89,22 @@ async function writeKeys(
     }
 }
 
+async function readStamp(store: Store, scope: string): Promise<ScopeStamp> {
+    const at = await store.get<unknown>(snapshotKey(scope, STAMP_KEY));
+    return { scope, at: typeof at === 'number' ? at : 0 };
+}
+
 async function prune(store: Store, $: EngineInterface): Promise<void> {
     const keys = await store.list(SNAP_PREFIX);
-    const doomed = new Set(scopesToPrune(keys, KEEP_SCOPES));
+    const scopes = scopesIn(keys);
+    if (scopes.length <= KEEP_SCOPES) {
+        return;
+    }
+    const stamps: ScopeStamp[] = [];
+    for (const scope of scopes) {
+        stamps.push(await readStamp(store, scope));
+    }
+    const doomed = new Set(scopesToPrune(stamps, KEEP_SCOPES));
     for (const key of keys) {
         const scope = scopeOf(key);
         if (scope !== null && doomed.has(scope)) {
@@ -96,21 +113,31 @@ async function prune(store: Store, $: EngineInterface): Promise<void> {
     }
 }
 
-let scope: string | null = null;
+async function rememberSession(
+    deps: PersistDeps,
+    eventId: string | undefined,
+): Promise<void> {
+    if (typeof eventId === 'string' && eventId !== '') {
+        await deps.state.persist.update(() => ({ sessionId: eventId }));
+    }
+}
 
 export async function writeSnapshotWith(
     deps: PersistDeps,
     $: EngineInterface,
+    sessionId: string,
 ): Promise<void> {
-    const at = await deps.clock.now();
-    scope ??= at.toString(RADIX);
-    await writeKeys(deps, $, scope);
-    await deps.store.put(LATEST_KEY, { scope, at });
+    await writeKeys(deps, $, sessionId);
+    await guarded($, 'rememberSession', () => rememberSession(deps, sessionId));
+    await deps.store.put(
+        snapshotKey(sessionId, STAMP_KEY),
+        await deps.clock.now(),
+    );
     await prune(deps.store, $);
 }
 
 export async function writeSnapshot($: EngineInterface): Promise<void> {
-    await writeSnapshotWith(createDeps($), $);
+    await writeSnapshotWith(createDeps($), $, await $.session.id());
 }
 
 const RELOAD_SOURCES: readonly string[] = ['clear', 'resume', 'fork'];
@@ -126,34 +153,31 @@ function hasExpectedKind(stored: unknown, fallback: unknown): boolean {
     return isPlainObject(fallback) && isPlainObject(stored);
 }
 
-export function pickScope(
-    own: string,
-    // eslint-disable-next-line no-restricted-syntax -- FBT001: signature fixed by the reload interface
-    hasOwn: boolean,
-    latest: unknown,
-): string | null {
-    if (hasOwn) {
-        return own;
-    }
-    if (!isPlainObject(latest)) {
-        return null;
-    }
-    const named = latest.scope;
-    if (typeof named !== 'string' || named === '') {
-        return null;
-    }
-    return named;
+async function hasSnapshot(
+    deps: PersistDeps,
+    sessionId: string,
+): Promise<boolean> {
+    const held = await deps.store.get<unknown>(
+        snapshotKey(sessionId, PERSISTED_KEYS[0]),
+    );
+    return held !== null;
 }
 
-async function findScope(deps: PersistDeps): Promise<string | null> {
-    const own = scope ?? '';
-    let hasOwn = false;
-    if (own !== '') {
-        const held = await deps.store.get(snapshotKey(own, PERSISTED_KEYS[0]));
-        hasOwn = held !== null;
+async function findScope(
+    deps: PersistDeps,
+    eventId: string | undefined,
+): Promise<string | null> {
+    const { sessionId: last } = await deps.state.persist.get();
+    for (const candidate of [eventId, last]) {
+        if (
+            typeof candidate === 'string' &&
+            candidate !== '' &&
+            (await hasSnapshot(deps, candidate))
+        ) {
+            return candidate;
+        }
     }
-    const latest = await deps.store.get<unknown>(LATEST_KEY);
-    return pickScope(own, hasOwn, latest);
+    return null;
 }
 
 async function readKeys(
@@ -191,7 +215,8 @@ export async function reloadSnapshotWith(
     if (!RELOAD_SOURCES.includes(e.source)) {
         return;
     }
-    const picked = await findScope(deps);
+    const picked = await findScope(deps, e.session_id);
+    await rememberSession(deps, e.session_id);
     if (picked === null) {
         return;
     }

@@ -15,6 +15,7 @@ export type {
     MeasureState,
     PaneState,
     PendingPermission,
+    PersistState,
     PermissionState,
     QuestionsState,
     RateLimit,
@@ -116,6 +117,7 @@ export const defaults: HudmaxxState = {
         loopWarnedTurn: null,
         isPaceWarned: false,
     },
+    persist: { sessionId: null },
     tick: { at: 0 },
     frame: { n: 0 },
 };
@@ -143,6 +145,7 @@ const questions = atom(
 );
 const mermaid = atom({ plugin: 'hudmaxx', key: 'mermaid' }, defaults.mermaid);
 const toasts = atom({ plugin: 'hudmaxx', key: 'toasts' }, defaults.toasts);
+const persist = atom({ plugin: 'hudmaxx', key: 'persist' }, defaults.persist);
 const tick = atom({ plugin: 'hudmaxx', key: 'tick' }, defaults.tick);
 const frame = atom({ plugin: 'hudmaxx', key: 'frame' }, defaults.frame);
 
@@ -211,6 +214,10 @@ export function createState($: StateDollar): HudState {
         toasts: {
             get: () => read($, toasts),
             update: (change) => update($, toasts, change),
+        },
+        persist: {
+            get: () => read($, persist),
+            update: (change) => update($, persist, change),
         },
         tick: {
             get: () => read($, tick),
