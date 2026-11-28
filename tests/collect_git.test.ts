@@ -219,6 +219,18 @@ describe('refreshGitWith', () => {
         expect(fixture.ghCalls()).toBe(2);
     });
 
+    test('asks gh again only after the interval has passed by a millisecond', async () => {
+        let at = NOW;
+        const fixture = createFixture(REPO, () => at);
+        await refresh(fixture);
+        at += INTERVAL_MS - 1;
+        await refresh(fixture);
+        expect(fixture.ghCalls()).toBe(1);
+        at += 2;
+        await refresh(fixture);
+        expect(fixture.ghCalls()).toBe(2);
+    });
+
     test('leaves the review state null when gh fails', async () => {
         const fixture = createFixture({
             ...REPO,

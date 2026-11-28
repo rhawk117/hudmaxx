@@ -179,4 +179,27 @@ describe('registerStatusLine', () => {
         expect(await m.keepsBeneath()).toBe(false);
         await m.unmount();
     });
+
+    test('draws three rows when mounted with maxRows 3', async ($, on) => {
+        mock.clock(on);
+        on('state.get', () => ({ value: { value: undefined, version: 1 } }));
+        const m = await $.ui.mount({
+            plugin: 'hudmaxx',
+            surface: 'terminal',
+            component: 'StatusLine',
+            requestId: 'site:status-line',
+            props: {
+                text: null,
+                isManaged: false,
+                isWorking: false,
+                maxRows: 3,
+                columns: COLUMNS,
+            },
+            viewport: { columns: COLUMNS, rows: 40 },
+        });
+        for (const label of LABELS) {
+            expect(await m.find({ type: 'Text', text: label })).toBeDefined();
+        }
+        await m.unmount();
+    });
 });
