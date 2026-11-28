@@ -23,6 +23,7 @@ export const MAX_SOURCE_CHARS = 20000;
 const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
 const DIFF_LANGUAGES = new Set(['diff', 'patch']);
+const FILE_HEADER = /^(?:diff --git |index |--- |\+\+\+ )/u;
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu;
 
 export interface DiffColors {
@@ -66,8 +67,8 @@ export function isUnifiedDiff(source: string): boolean {
     return HUNK_HEADER.test(source);
 }
 
-function hunkLineColor(line: string, colors: DiffColors): string {
-    if (line.startsWith('@@')) {
+function diffLineColor(line: string, colors: DiffColors): string {
+    if (line.startsWith('@@') || FILE_HEADER.test(line)) {
         return colors.dim;
     }
     if (line.startsWith('+')) {
@@ -85,19 +86,15 @@ export function isDiffBlock(language: string, source: string): boolean {
 
 /**
  * Pure drawing of a diff: one row of coloured spans per source line, a dim
- * line number gutter first. Lines before the first hunk header are file
- * headers and draw dim.
+ * line number gutter first. Hunk and file header lines draw dim wherever
+ * they appear; a block with no hunk header still colours + and - lines.
  */
 export function diffRows(source: string, colors: DiffColors): ColoredSpan[][] {
     const trimmed = source.endsWith('\n') ? source.slice(0, -1) : source;
     const lines = trimmed.split('\n');
     const width = String(lines.length).length;
-    let inHunk = false;
     return lines.map((line, index) => {
-        if (line.startsWith('@@')) {
-            inHunk = true;
-        }
-        const lineColor = inHunk ? hunkLineColor(line, colors) : colors.dim;
+        const lineColor = diffLineColor(line, colors);
         const gutter = String(index + FIRST_LINE).padStart(width, ' ');
         return [
             { text: `${gutter} `, color: colors.dim },

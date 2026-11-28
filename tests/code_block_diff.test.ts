@@ -71,6 +71,18 @@ describe('diffRows', () => {
         expect(rows[3]?.[1]?.color).toBe('R');
     });
 
+    test('colours a diff block with no hunk header', () => {
+        const rows = diffRows('-old\n+new\n same', colors);
+        expect(rows.map((row) => row[1]?.color)).toEqual(['R', 'G', 'T']);
+    });
+
+    test('draws file headers dim after a first hunk too', () => {
+        const source =
+            '@@ -1 +1 @@\n-x\n+y\ndiff --git a/y b/y\nindex 1..2 100644\n--- a/y\n+++ b/y\n-z';
+        const colorsOut = diffRows(source, colors).map((r) => r[1]?.color);
+        expect(colorsOut).toEqual(['D', 'R', 'G', 'D', 'D', 'D', 'D', 'R']);
+    });
+
     test('pads the gutter to the widest number', () => {
         const source = Array.from({ length: 10 }, () => ' x').join('\n');
         const rows = diffRows(source, colors);
