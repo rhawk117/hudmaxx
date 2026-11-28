@@ -18,7 +18,7 @@ import type {
 } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { ColoredSpan, Ui } from '../adapter/ui';
-import { BOX, toolGlyph } from '../palette/glyphs';
+import { BOX, MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
@@ -32,7 +32,7 @@ import type { HudConfig } from '../signals/config';
 
 import { replyFooterCells } from './reply_footer';
 
-const SEPARATOR = ' · ';
+const SEPARATOR = ` ${MARKS.dot} `;
 const MAIN_AGENT = 'main';
 const CONTINUED = 'continued';
 const FALLBACK_COLUMNS = 80;

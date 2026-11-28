@@ -21,6 +21,7 @@ import type {
 } from '../../adapter/state';
 import { createUi } from '../../adapter/ui';
 import type { Ui } from '../../adapter/ui';
+import { MARKS } from '../../palette/glyphs';
 import type { GlyphSet } from '../../palette/glyphs';
 import { resolveTheme } from '../../palette/themes';
 import type { Theme } from '../../palette/themes';
@@ -43,7 +44,7 @@ const MIN_RULE = 2;
 const HEADER_SPACES = 2;
 
 export type TabMode = 'full' | 'compact';
-const TOOLS_TITLE = 'tools · live · all agents';
+const TOOLS_TITLE = `tools ${MARKS.dot} live ${MARKS.dot} all agents`;
 
 export type PaneTab = 'tools' | 'cache' | 'agents' | 'limits';
 
