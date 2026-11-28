@@ -1,6 +1,6 @@
 /**
  * Pane model: the four tabs of the tools box, their builders, the view they
- * read, the tab keys, and the two state writes. A turn start opens the box; a tab key
+ * read, the tab keys, and the two state writes. The first turn start of a session opens the box once; a tab key
  * selects its tab, and the selected tab's key closes or reopens the box. The
  * engine's docked pane is not used; the band surface draws the box.
  */
@@ -95,5 +95,10 @@ export function tabKeys(
 
 export async function openBoxOnTurnStart($: EngineInterface): Promise<void> {
     const state = createState($);
-    await state.pane.update((current) => ({ ...current, isOpen: true }));
+    await state.pane.update((current) => {
+        if (current.isPlaced !== null) {
+            return current;
+        }
+        return { ...current, isOpen: true, isPlaced: true };
+    });
 }

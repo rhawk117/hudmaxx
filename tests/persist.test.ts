@@ -50,7 +50,6 @@ interface KeyEvent {
 describe('persist', () => {
     test('a resume keeps the saved tab and the first turn start places the pane', async ($, on) => {
         const values = new Map<string, unknown>();
-        let opens = 0;
         mock.clock(on);
         mock.store(on, {
             [LATEST_KEY]: { scope: 'old', at: 1 },
@@ -64,10 +63,6 @@ describe('persist', () => {
         on('session.version', () => ({ value: { version: '1' } }));
         on('session.model', () => ({ value: 'm' }));
         on('turn.start', () => ({ turnId: 't1' }));
-        on('ui.open', () => {
-            opens += 1;
-            return { value: { isPlaced: true } };
-        });
         on('state.get', (_api, e) => {
             const { key } = e as unknown as KeyEvent;
             return { value: { value: values.get(key), version: 1 } };
@@ -78,9 +73,12 @@ describe('persist', () => {
             return { value: { isSet: true, version: 1 } };
         });
         await $.classic.SessionStart({ source: 'resume' });
-        expect(opens).toBe(0);
+        expect(values.get('pane')).toEqual({
+            tab: 'cache',
+            isOpen: false,
+            isPlaced: null,
+        });
         await $.turn.start({ text: 'hi', turnId: 't1' });
-        expect(opens).toBe(1);
         expect(values.get('pane')).toEqual({
             tab: 'cache',
             isOpen: true,
