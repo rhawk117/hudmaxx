@@ -4,9 +4,11 @@
  */
 import { describe, expect, test } from 'claude-code/testing';
 import {
+    AGENT_BAR,
     GLYPH_SETS,
     MARKS,
     TAPE_GLYPHS,
+    TREE_GLYPHS,
     UNICODE_GLYPHS,
     branchGlyph,
     isGlyphSet,
@@ -232,6 +234,20 @@ describe('isGlyphSet', () => {
 describe('TAPE_GLYPHS', () => {
     test('holds the filled, empty and tick glyphs of the thin tape', () => {
         expect(TAPE_GLYPHS).toEqual({ filled: '━', empty: '╌', marker: '╏' });
+    });
+});
+
+describe('TREE_GLYPHS and AGENT_BAR', () => {
+    test('the tree rail holds tee, corner and pipe', () => {
+        expect(TREE_GLYPHS).toEqual({
+            tee: '├─ ',
+            corner: '╰─ ',
+            pipe: '│  ',
+        });
+    });
+
+    test('the agent bar is the left three-quarter block', () => {
+        expect(AGENT_BAR).toBe('▍');
     });
 });
 

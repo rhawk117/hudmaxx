@@ -24,7 +24,7 @@ import type { HudState as State } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
 import { faceFor } from '../palette/faces';
-import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import { AGENT_BAR, MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
@@ -50,7 +50,6 @@ const PRIORITY = {
     agentCore: 9,
     prefix: 5,
 } as const;
-const AGENT_BAR = '▍';
 const AGENT_TOOL = 'Agent';
 const DEFAULT_AGENT_TYPE = 'general-purpose';
 const PLUGIN_SEPARATOR = ':';

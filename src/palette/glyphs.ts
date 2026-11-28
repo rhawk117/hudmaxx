@@ -53,6 +53,14 @@ export const TAPE_GLYPHS = {
     marker: '╏',
 } as const;
 
+export const TREE_GLYPHS = {
+    tee: '├─ ',
+    corner: '╰─ ',
+    pipe: '│  ',
+} as const;
+
+export const AGENT_BAR = '▍';
+
 export const SPARK_BLOCKS: readonly string[] = [
     '▁',
     '▂',

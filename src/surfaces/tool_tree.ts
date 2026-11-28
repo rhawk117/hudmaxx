@@ -8,7 +8,13 @@
  */
 import { faceFor } from '../palette/faces';
 import type { GlyphSet } from '../palette/glyphs';
-import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import {
+    AGENT_BAR,
+    MARKS,
+    TREE_GLYPHS,
+    statusGlyph,
+    toolGlyph,
+} from '../palette/glyphs';
 import type { ColorRole } from '../palette/themes';
 import { twinkle } from '../render/animate';
 import { formatDuration } from '../render/format';
@@ -74,11 +80,10 @@ interface Layout {
 }
 
 const PRIORITY = 1;
-const TEE = '├─ ';
-const CORNER = '╰─ ';
-const PIPE = '│  ';
+const TEE = TREE_GLYPHS.tee;
+const CORNER = TREE_GLYPHS.corner;
+const PIPE = TREE_GLYPHS.pipe;
 const BLANK = '   ';
-const BAR = '▍';
 const SEPARATOR = ` ${MARKS.dot} `;
 const GAP = 2;
 const GLYPH_WIDTH = 2;
@@ -201,7 +206,7 @@ function agentTarget(agent: TreeAgent, input: ToolTreeInput): Cell[] {
     const split = agent.name.lastIndexOf(':') + 1;
     const cells = [
         cell(face.icon, face.hue),
-        cell(` ${BAR}`, agentTypeRole(agent.type)),
+        cell(` ${AGENT_BAR}`, agentTypeRole(agent.type)),
         cell(agent.name.slice(0, split), 'dim'),
         cell(agent.name.slice(split), 'text'),
     ];
