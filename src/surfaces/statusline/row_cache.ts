@@ -12,7 +12,7 @@ import type { CacheView } from '../../signals/cache';
 
 import { dotted, span } from './grid';
 import type { Group } from './grid';
-import type { StatusView } from './index';
+import type { StatusView } from './view';
 
 const HIT_GOOD = 80;
 const HIT_FAIR = 50;

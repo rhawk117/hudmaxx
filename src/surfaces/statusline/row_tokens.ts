@@ -13,7 +13,7 @@ import type { Cell } from '../../render/layout';
 
 import { dotted, span, spaced } from './grid';
 import type { Group } from './grid';
-import type { StatusView } from './index';
+import type { StatusView } from './view';
 
 const PERCENT = 100;
 const MS_PER_HOUR = 3_600_000;

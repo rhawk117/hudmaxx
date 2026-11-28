@@ -15,41 +15,20 @@ import type {
 import { createClock } from '../../adapter/clock';
 import type { Clock } from '../../adapter/clock';
 import { createState } from '../../adapter/state';
-import type {
-    GitState,
-    HudState as State,
-    MeasureState,
-    SessionState,
-    StepState,
-    TurnState,
-} from '../../adapter/state';
+import type { HudState as State } from '../../adapter/state';
 import { createUi } from '../../adapter/ui';
 import type { Ui } from '../../adapter/ui';
-import type { GlyphSet } from '../../palette/glyphs';
 import { resolveTheme } from '../../palette/themes';
-import type { Theme } from '../../palette/themes';
 import type { Cell } from '../../render/layout';
 import type { HudConfig } from '../../signals/config';
 
 import { buildGrid } from './grid';
-import type { Group } from './grid';
 import { buildCacheRow } from './row_cache';
 import { buildIdentityRow } from './row_identity';
 import { buildTokensRow } from './row_tokens';
+import type { RowBuilder, StatusView } from './view';
 
-export interface StatusView {
-    session: SessionState;
-    turn: TurnState;
-    step: StepState;
-    measure: MeasureState;
-    git: GitState;
-    config: HudConfig;
-    theme: Theme;
-    glyphs: GlyphSet;
-    now: number;
-}
-
-export type RowBuilder = (view: StatusView) => Group[];
+export type { RowBuilder, StatusView } from './view';
 
 export interface RowSpec {
     label: string;

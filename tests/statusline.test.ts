@@ -11,7 +11,7 @@ import { LABEL_WIDTH } from '../src/render/groups';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import { ROWS, buildRows } from '../src/surfaces/statusline';
-import type { StatusView } from '../src/surfaces/statusline';
+import type { StatusView } from '../src/surfaces/statusline/view';
 
 const COLUMNS = 120;
 const WIDTHS = [80, 110, 144, 200];

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'claude-code/testing';
 import { defaults } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import type { StatusView } from '../src/surfaces/statusline';
+import type { StatusView } from '../src/surfaces/statusline/view';
 import type { Group } from '../src/surfaces/statusline/grid';
 import { buildIdentityRow } from '../src/surfaces/statusline/row_identity';
 
