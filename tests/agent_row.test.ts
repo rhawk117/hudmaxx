@@ -4,7 +4,9 @@
  */
 import { describe, expect, mock, test } from 'claude-code/testing';
 
+import { faceFor } from '../src/palette/faces';
 import { statusGlyph } from '../src/palette/glyphs';
+import { displayWidth } from '../src/render/width';
 import { agentRowCells, agentTypeRole } from '../src/surfaces/agent_row';
 import type { AgentRowView } from '../src/surfaces/agent_row';
 
@@ -38,13 +40,19 @@ describe('agentTypeRole', () => {
 describe('agentRowCells', () => {
     test('a wide row holds every cell in priority order', () => {
         const cells = agentRowCells(VIEW, 200);
-        expect(cells).toHaveLength(8);
-        expect(cells[0]?.text).toBe(statusGlyph('running', 'unicode'));
-        expect(cells[1]?.role).toBe('agentExplore');
-        expect(cells[3]?.text).toBe('1m15s');
-        expect(cells[4]?.text).toBe('haiku-4-5');
-        expect(cells[5]?.text).toBe('42%');
-        expect(cells[7]?.text).toBe('$0.03');
+        const face = faceFor(VIEW.model ?? '', 42, 'unicode').icon;
+        expect(cells.map((cell) => cell.text)).toEqual([
+            statusGlyph('running', 'unicode'),
+            face,
+            'survey the repo',
+            '≡ Read src/index.ts',
+            '1m15s',
+            'haiku-4-5',
+            '42%',
+            cells[7]?.text,
+            '$0.03',
+        ]);
+        expect(cells[2]?.role).toBe('agentExplore');
     });
 
     test('narrower rows drop the lowest priority cells first', () => {
@@ -55,6 +63,28 @@ describe('agentRowCells', () => {
         expect(at110.length).toBeGreaterThanOrEqual(at80.length);
         expect(at80.join('  ').length).toBeLessThanOrEqual(80);
         expect(at80[0]).toBe(statusGlyph('running', 'unicode'));
+    });
+
+    test('the face follows the model and the context fill', () => {
+        const nerd = { ...VIEW, glyphs: 'nerd' as const };
+        const low = agentRowCells(nerd, 200)[1];
+        const full = agentRowCells({ ...nerd, contextPercent: 97 }, 200)[1];
+        const opus = agentRowCells({ ...nerd, model: 'claude-opus-4' }, 200)[1];
+        expect(low?.text).toBe(faceFor('claude-haiku-4-5', 42, 'nerd').icon);
+        expect(low?.role).toBe('blue');
+        expect(full?.role).toBe('pink');
+        expect(opus?.text).not.toBe(low?.text);
+    });
+
+    test('no row is wider than the window at four widths', () => {
+        for (const glyphs of ['unicode', 'nerd'] as const) {
+            for (const columns of [80, 110, 144, 200]) {
+                const cells = agentRowCells({ ...VIEW, glyphs }, columns);
+                const line = cells.map((cell) => cell.text).join('  ');
+                expect(displayWidth(line)).toBeLessThanOrEqual(columns);
+                expect(cells[1]?.role).toBe('blue');
+            }
+        }
     });
 
     test('a failed agent with no tool or model keeps the rest', () => {
@@ -71,7 +101,7 @@ describe('agentRowCells', () => {
             200,
         );
         expect(cells[0]?.role).toBe('bad');
-        expect(cells).toHaveLength(4);
+        expect(cells).toHaveLength(5);
     });
 });
 

@@ -1,6 +1,6 @@
 /**
  * Agent row surface: draws each subagent as one line with a status glyph, the
- * name in its type color, the current tool, elapsed time, model, context
+ * model face, the name in its type color, the current tool, elapsed time, model, context
  * percent, a token sparkline and cost. Figures come from the row's props; the
  * current tool and target come from the agents atom.
  */
@@ -10,6 +10,7 @@ import { createState } from '../adapter/state';
 import type { AgentFacts, HudState as State } from '../adapter/state';
 import { createUi } from '../adapter/ui';
 import type { Ui } from '../adapter/ui';
+import { faceFor } from '../palette/faces';
 import { statusGlyph, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet, Status } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
@@ -28,7 +29,8 @@ const PERCENT = 100;
 const CLAUDE_PREFIX = 'claude-';
 
 const PRIORITY = {
-    status: 8,
+    status: 9,
+    face: 8,
     name: 7,
     tool: 6,
     elapsed: 5,
@@ -131,6 +133,11 @@ function toolCell(view: AgentRowView): Cell | null {
     };
 }
 
+function faceCell(view: AgentRowView): Cell {
+    const face = faceFor(view.model ?? '', view.contextPercent, view.glyphs);
+    return { text: face.icon, priority: PRIORITY.face, role: face.hue };
+}
+
 export function agentRowCells(view: AgentRowView, columns: number): Cell[] {
     const cells: Array<Cell | null> = [
         {
@@ -138,6 +145,7 @@ export function agentRowCells(view: AgentRowView, columns: number): Cell[] {
             priority: PRIORITY.status,
             role: view.status === 'failed' ? 'bad' : 'ok',
         },
+        faceCell(view),
         {
             text: truncate(view.name, TARGET_COLUMNS),
             priority: PRIORITY.name,
