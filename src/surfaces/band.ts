@@ -5,7 +5,7 @@
  * only reads state and builds the tree. When the row is too narrow the
  * agent summaries drop first, then the target is shortened.
  */
-import type { On } from 'claude-code';
+import type { ElementTable, On, RenderElement } from 'claude-code';
 
 import type { Clock } from '../adapter/clock';
 import { createDeps } from '../adapter/deps';
@@ -13,6 +13,7 @@ import type {
     AgentFacts,
     HudState as State,
     MeasureState,
+    PaneState,
     PermissionState,
     StepState,
     ToolsState,
@@ -270,43 +271,49 @@ async function readView(
     };
 }
 
+interface BandDraw {
+    view: BandView;
+    pane: PaneState;
+    cells: Cell[];
+    state: State;
+}
+
+function bandRow(table: ElementTable, draw: BandDraw): RenderElement {
+    const { view, pane, cells, state } = draw;
+    const line = table.Box({
+        flexDirection: 'row',
+        children: cells.map((cell) => {
+            const { text, ...style } = paintCell(cell, view.theme);
+            return table.Text({
+                children: [text],
+                ...style,
+                wrap: 'truncate-end',
+                inverse: cell.role.startsWith('grade'),
+            });
+        }),
+    });
+    return table.Box({
+        flexDirection: 'row',
+        columnGap: COLUMN_GAP,
+        children: pane.isOpen ? [line] : [line, ...tabKeys(table, state)],
+    });
+}
+
 export function registerBand(on: On, config: HudConfig): void {
     on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
         const { state, ui, clock } = createDeps($);
         const view = await readView(state, clock, config);
         const pane = await state.pane.get();
-        const cells = bandCells(
-            view,
-            pane.isOpen ? e.props.bodyColumns : bandWidth(e.props.bodyColumns),
-        );
+        const columns = e.props.bodyColumns;
+        const width = pane.isOpen ? columns : bandWidth(columns);
+        const cells = bandCells(view, width);
         const table = ui.elements(e);
-        const line = table.Box({
-            flexDirection: 'row',
-            children: cells.map((cell) => {
-                const { text, ...style } = paintCell(cell, view.theme);
-                return table.Text({
-                    children: [text],
-                    ...style,
-                    wrap: 'truncate-end',
-                    inverse: cell.role.startsWith('grade'),
-                });
-            }),
-        });
-        const band = table.Box({
-            flexDirection: 'row',
-            columnGap: COLUMN_GAP,
-            children: pane.isOpen ? [line] : [line, ...tabKeys(table, state)],
-        });
-        const box = toolsBoxTree(ui, e, {
-            ...view,
-            pane,
-            state,
-            columns: e.props.bodyColumns,
-        });
+        const band = bandRow(table, { view, pane, cells, state });
+        const box = toolsBoxTree(ui, e, { ...view, pane, state, columns });
         const below = table.Box({
             flexDirection: 'column',
             children: box === null ? [band] : [box, band],
         });
-        return aboveRow(table, { view, columns: e.props.bodyColumns }, below);
+        return aboveRow(table, { view, columns }, below);
     });
 }

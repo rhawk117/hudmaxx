@@ -6,13 +6,15 @@
  * expanded view stays the engine's, and the pending permission box still
  * draws under the run.
  */
-import type { On, ResolveInput } from 'claude-code';
+import type { On, RenderElement, ResolveInput } from 'claude-code';
 
 import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import type { AgentCall, AgentFacts, ToolCall } from '../adapter/state';
 import type { ColoredSpan, Ui } from '../adapter/ui';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
+import type { Theme } from '../palette/themes';
 import { paintCells } from '../render/paint';
 import type { HudConfig } from '../signals/config';
 import { pendingBox } from './tool_use';
@@ -172,48 +174,72 @@ function treeElement(ui: Ui, e: ResolveInput, lines: readonly ColoredSpan[][]) {
     return ui.elements(e).Box({ flexDirection: 'column', children });
 }
 
+async function readGroupView(
+    deps: Deps,
+    props: GroupProps,
+    glyphs: GlyphSet,
+): Promise<GroupView> {
+    const { state, clock } = deps;
+    const { feed } = await state.tools.get();
+    return {
+        calls: resolveCalls(props, feed),
+        feed,
+        agents: await state.agents.get(),
+        glyphs,
+        frame: (await state.frame.get()).n,
+        now: await clock.now(),
+    };
+}
+
+interface GroupDraw {
+    deps: Deps;
+    e: ResolveInput;
+    calls: GroupProps['calls'];
+    rows: ReturnType<typeof toolTreeRows>;
+    theme: Theme;
+    columns: number;
+    glyphs: GlyphSet;
+}
+
+async function groupBox(draw: GroupDraw): Promise<RenderElement> {
+    const { deps, e, calls, rows, theme, columns, glyphs } = draw;
+    const { state, ui, clock } = deps;
+    const paint = rows.map((cells) => paintCells(cells, theme));
+    const tree = treeElement(ui, e, paint);
+    const box = await pendingBox({
+        ui,
+        state,
+        clock,
+        e,
+        theme,
+        columns,
+        calls,
+        glyphs,
+    });
+    if (box === null) {
+        return tree;
+    }
+    return ui.elements(e).Box({
+        flexDirection: 'column',
+        children: [tree, box],
+    });
+}
+
 export function registerToolGroup(on: On, config: HudConfig): void {
     on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
         if (e.props.isExpanded) {
             return next(e);
         }
-        const { state, ui, clock } = createDeps($);
-        const { feed } = await state.tools.get();
-        const view: GroupView = {
-            calls: resolveCalls(e.props, feed),
-            feed,
-            agents: await state.agents.get(),
-            glyphs: config.glyphs,
-            frame: (await state.frame.get()).n,
-            now: await clock.now(),
-        };
+        const deps = createDeps($);
+        const { glyphs } = config;
+        const view = await readGroupView(deps, e.props, glyphs);
         const theme = resolveTheme(config.theme);
         const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
         const rows = toolTreeRows(buildTreeInput(view), columns);
         if (rows.length === 0) {
             return next(e);
         }
-        const tree = treeElement(
-            ui,
-            e,
-            rows.map((cells) => paintCells(cells, theme)),
-        );
-        const box = await pendingBox({
-            ui,
-            state,
-            clock,
-            e,
-            theme,
-            columns,
-            calls: e.props.calls,
-            glyphs: config.glyphs,
-        });
-        if (box === null) {
-            return tree;
-        }
-        return ui.elements(e).Box({
-            flexDirection: 'column',
-            children: [tree, box],
-        });
+        const { calls } = e.props;
+        return groupBox({ deps, e, calls, rows, theme, columns, glyphs });
     });
 }
