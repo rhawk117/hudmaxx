@@ -200,6 +200,22 @@ const MOUNT_PROPS = {
     isInterrupted: false,
 };
 
+describe('toolUseCells fitted to the window', () => {
+    for (const width of WIDTHS) {
+        test(`a long expanded row fits ${String(width)} columns`, () => {
+            const props = {
+                ...BASE,
+                tool: 'Bash',
+                input: { command: LONG },
+            };
+            const cells = toolUseCells(props, 'unicode', width);
+            const line = texts(cells).join(' ');
+            expect(displayWidth(line)).toBeLessThanOrEqual(width);
+            expect(line.startsWith('>_ Bash')).toBe(true);
+        });
+    }
+});
+
 describe('registerToolUse', () => {
     test('the expanded row starts with the glyph, name and target', async ($) => {
         const m = await $.ui.mount({

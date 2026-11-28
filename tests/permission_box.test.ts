@@ -3,16 +3,14 @@
  * holdsPending rule, then the box drawn by a probe hook and mounted through
  * the kit, which validates the tree and finds the texts.
  */
-import { describe, expect, test } from 'claude-code/testing';
+import { describe, expect, mock, test } from 'claude-code/testing';
 import type { FoundElement } from 'claude-code/testing';
 
-import { createUi } from '../src/adapter/ui';
 import { toolGlyph } from '../src/palette/glyphs';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import {
     holdsPending,
-    permissionBox,
     permissionRows,
     permissionTitle,
 } from '../src/surfaces/permission_box';
@@ -213,12 +211,31 @@ describe('holdsPending', () => {
 
 describe('permissionBox mounted', () => {
     test('draws a red single border box and an absolute header, texts found', async ($, on) => {
-        on('ui.render', { component: 'ToolUse' }, ($, e) => {
-            const ui = createUi($);
-            const theme = resolveTheme('tokyo-night');
-            const columns = e.viewport?.columns ?? 0;
-            return permissionBox({ ui, e, view: VIEW, theme, columns });
-        });
+        mock.clock(on);
+        on('state.get', () => ({
+            value: {
+                value: {
+                    pending: {
+                        toolUseId: 't1',
+                        tool: VIEW.tool,
+                        touches: [...VIEW.touches],
+                        usesNetwork: VIEW.usesNetwork,
+                        risk: VIEW.risk,
+                        agentId: null,
+                        open: true,
+                        summary: VIEW.summary,
+                        reason: VIEW.reason,
+                        rule: VIEW.rule,
+                        askedAt: NOW,
+                        seenCount: VIEW.seenCount,
+                        seenLastAt: VIEW.seenLastAt,
+                        agentName: VIEW.agentName,
+                    },
+                    approvals: 0,
+                },
+                version: 1,
+            },
+        }));
         for (const columns of WIDTHS) {
             const m = await $.ui.mount({
                 plugin: 'hudmaxx',
@@ -237,7 +254,9 @@ describe('permissionBox mounted', () => {
                 viewport: { columns, rows: 30 },
             });
             const root = (await m.drawn()) as unknown as FoundElement;
-            const kids = root.children as FoundElement[];
+            const [row, box] = root.children as FoundElement[];
+            expect(row).toBeDefined();
+            const kids = box?.children as FoundElement[];
             expect(kids).toHaveLength(2);
             expect(kids[0]?.props.borderStyle).toBe('single');
             expect(kids[0]?.props.borderColor).toBe(

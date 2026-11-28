@@ -92,18 +92,31 @@ function markCell(props: ToolUseProps, glyphs: GlyphSet): RowCell {
     };
 }
 
-export function toolUseCells(props: ToolUseProps, glyphs: GlyphSet): Cell[] {
+/**
+ * The cells of the expanded row, cut to the window like the compact row: the
+ * target is shortened first, then whole cells go lowest priority first.
+ */
+export function toolUseCells(
+    props: ToolUseProps,
+    glyphs: GlyphSet,
+    columns: number = FALLBACK_COLUMNS,
+): RowCell[] {
     const look = toolGlyph(props.tool, glyphs);
-    const cells: Cell[] = [
+    const cells: RowCell[] = [
         { text: look.glyph, priority: PRIORITY.glyph, role: look.role },
         { text: props.tool, priority: PRIORITY.name, role: look.role },
     ];
     const target = toolTarget(props.tool, props.input, TARGET_COLUMNS);
     if (target !== '') {
-        cells.push({ text: target, priority: PRIORITY.target, role: 'text' });
+        cells.push({
+            text: target,
+            priority: PRIORITY.target,
+            role: 'text',
+            flexible: true,
+        });
     }
     cells.push(markCell(props, glyphs));
-    return cells;
+    return fitSegments(fitFlexible(cells, columns), columns, ' ');
 }
 
 export interface AgentLook {
@@ -374,7 +387,8 @@ export function registerToolUse(on: On, config: HudConfig): void {
         }
         const ui = createUi($);
         const theme = resolveTheme(config.theme);
-        const cells = toolUseCells(e.props, config.glyphs);
+        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
+        const cells = toolUseCells(e.props, config.glyphs, columns);
         const table = ui.elements(e);
         const engine = await next(e);
         return table.Box({
