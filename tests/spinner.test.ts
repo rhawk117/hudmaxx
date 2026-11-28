@@ -175,13 +175,58 @@ describe('spinnerSpans animation', () => {
         expect(b).toEqual(a);
     });
 
-    test('shows no tokens without a turn start and prints m:ss', () => {
+    test('prints elapsed time as m:ss', () => {
         expect(formatElapsed(23000)).toBe('0:23');
         expect(formatElapsed(605000)).toBe('10:05');
     });
 });
 
 describe('registerSpinner', () => {
+    test('shows token figure 0 with no turn start though the session total is above zero', async ($, on) => {
+        mock.clock(on);
+        on('state.get', (_api, e) => {
+            const key = (e as unknown as { key: string }).key;
+            const held: Record<string, unknown> = {
+                ...defaults,
+                step: {
+                    ...defaults.step,
+                    requests: [
+                        {
+                            ...defaults.step.totals,
+                            at: 5000,
+                            model: null,
+                            apiMs: 100,
+                            agentId: null,
+                            output: 8800,
+                        },
+                    ],
+                },
+            };
+            const value = held[key];
+            return { value: { value, version: 1 } };
+        });
+        const m = await $.ui.mount({
+            plugin: 'hudmaxx',
+            surface: 'terminal',
+            component: 'Spinner',
+            requestId: 'spinner-no-turn',
+            props: {
+                word: 'Sauteing',
+                message: null,
+                suffix: '…',
+                mode: 'tool-use',
+            },
+            viewport: { columns: 110, rows: 20 },
+        });
+        await m.drawn();
+        expect(
+            await m.find({ type: 'Text', text: /running a tool/ }),
+        ).toBeDefined();
+        expect(await m.find({ type: 'Text', text: /↓/ })).toBeUndefined();
+        expect(await m.find({ type: 'Text', text: /8\.8k/ })).toBeUndefined();
+        await m.unmount();
+    });
+
     test('draws the row without the engine', async ($, on) => {
         mock.clock(on);
         on('state.get', (_api, e) => {
