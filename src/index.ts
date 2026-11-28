@@ -43,7 +43,7 @@ import { registerAskQuestion } from './surfaces/ask_question';
 import { registerBand } from './surfaces/band';
 import { registerAgentRow } from './surfaces/agent_row';
 import { registerCodeBlock } from './surfaces/code_block';
-import { openPaneOnTurnStart, registerPane } from './surfaces/pane';
+import { openBoxOnTurnStart } from './surfaces/pane';
 import { registerReplyCard } from './surfaces/reply_card';
 import { registerSpinner } from './surfaces/spinner';
 import { registerStatusLine } from './surfaces/statusline';
@@ -88,7 +88,7 @@ function registerTurnEvents(on: On, config: HudConfig): void {
     on('turn.start', async ($, e, next) => {
         await guarded($, 'recordTurnStart', () => recordTurnStart($, e));
         await guarded($, 'resetToolLoop', () => resetToolLoop($));
-        await guarded($, 'openPaneOnTurnStart', () => openPaneOnTurnStart($));
+        await guarded($, 'openBoxOnTurnStart', () => openBoxOnTurnStart($));
         return next(e);
     });
     on('turn.complete', async ($, e, next) => {
@@ -203,7 +203,6 @@ export function register(on: On, options: unknown): void {
     registerToolGroup(on, config);
     registerToolUse(on, config);
     registerAgentRow(on, config);
-    registerPane(on, config);
     registerReplyCard(on, config);
     registerCodeBlock(on, config);
     registerAskQuestion(on, config);

@@ -40,7 +40,8 @@ import type { HealthInput } from '../signals/health';
 import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../signals/pace';
 import type { Pace } from '../signals/pace';
 import { agentTypeRole } from './agent_row';
-import { PANE_TABS, showTab } from './pane/index';
+import { PANE_TABS, tabKeys } from './pane';
+import { toolsBoxTree } from './tools_box';
 
 const COLUMN_GAP = 2;
 const HOTKEY_SEPARATOR = ': ';
@@ -294,6 +295,7 @@ export function registerBand(on: On, config: HudConfig): void {
     on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
         const { state, ui, clock } = createDeps($);
         const view = await readView(state, clock, config);
+        const pane = await state.pane.get();
         const cells = bandCells(view, bandWidth(e.props.bodyColumns));
         const table = ui.elements(e);
         const line = table.Box({
@@ -307,21 +309,20 @@ export function registerBand(on: On, config: HudConfig): void {
                 }),
             ),
         });
-        const keys = PANE_TABS.map((info) =>
-            table.Button({
-                key: info.key,
-                label: info.label,
-                hotkey: info.key,
-                plain: true,
-                dimColor: true,
-                onPress: () => showTab({ state, ui }, info.tab),
-            }),
-        );
         const band = table.Box({
             flexDirection: 'row',
             columnGap: COLUMN_GAP,
-            children: [line, ...keys],
+            children: [line, ...tabKeys(table, state)],
         });
-        return aboveRow(table, { view, columns: e.props.bodyColumns }, band);
+        const box = toolsBoxTree(ui, e, {
+            ...view,
+            pane,
+            columns: e.props.bodyColumns,
+        });
+        const below = table.Box({
+            flexDirection: 'column',
+            children: box === null ? [band] : [box, band],
+        });
+        return aboveRow(table, { view, columns: e.props.bodyColumns }, below);
     });
 }

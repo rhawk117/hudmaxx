@@ -5,8 +5,11 @@
  * the Tools tab draws its own aligned table of the turn's last calls. Pure:
  * a view and a width in, rows of cells out, every row exactly `width` wide.
  */
-import type { ToolCall } from '../adapter/state';
+import type { AgentFacts, ToolCall, TurnState } from '../adapter/state';
+import type { Ui } from '../adapter/ui';
+import type { ResolveInput, RenderElement } from 'claude-code';
 import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import { TWINKLE_FRAMES } from '../palette/sparkle';
 import type { ColorRole } from '../palette/themes';
 import { formatDuration } from '../render/format';
 import { plainBottom, tableRows, titledTop } from '../render/frame';
@@ -18,12 +21,12 @@ import { agentTypeRole } from './agent_row';
 import { PANE_TABS, TABS } from './pane';
 import type { PaneTab, PaneView } from './pane';
 
-const RUNNING_MARK = '✦';
+const RUNNING_MARK = TWINKLE_FRAMES[0] ?? '';
 const MAIN_AGENT = 'main';
 const EMPTY_LABEL = 'no tool calls this turn';
 const NO_DURATION = '-';
 const LAST_CALLS = 6;
-const BODY_ROWS = 14;
+const BODY_ROWS = 10;
 const GAP_WIDTH = 2;
 const SIDE_WIDTH = 4;
 const MIN_TARGET = 16;
@@ -52,6 +55,16 @@ const COLUMNS: TableColumn[] = [
     { header: '', priority: 6, align: 'left' },
 ];
 
+export interface ToolsBoxView extends PaneView {
+    turn: number;
+}
+
+export interface BoxSource extends Omit<ToolsBoxView, 'turn' | 'agents'> {
+    turn: TurnState;
+    agents: readonly AgentFacts[];
+    columns: number;
+}
+
 function cell(text: string, role: ColorRole): Cell {
     return { text, priority: PRIORITY, role };
 }
@@ -71,13 +84,12 @@ function formatElapsed(ms: number): string {
     return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
 }
 
-function turnCalls(feed: readonly ToolCall[]): ToolCall[] {
-    const turn = Math.max(...feed.map((call) => call.turn));
+function turnCalls(feed: readonly ToolCall[], turn: number): ToolCall[] {
     return feed.filter((call) => call.turn === turn);
 }
 
 function agentOf(
-    view: PaneView,
+    view: ToolsBoxView,
     call: ToolCall,
 ): { name: string; role: ColorRole } {
     const agent = view.agents.find((entry) => entry.id === call.agentId);
@@ -97,7 +109,7 @@ function durationText(call: ToolCall, now: number): string {
     return formatDuration(call.durationMs);
 }
 
-function glyphCell(view: PaneView, call: ToolCall): Cell {
+function glyphCell(view: ToolsBoxView, call: ToolCall): Cell {
     if (call.status === 'running') {
         return cell(`${RUNNING_MARK} `, 'warn');
     }
@@ -105,7 +117,7 @@ function glyphCell(view: PaneView, call: ToolCall): Cell {
     return cell(`${glyph.glyph} `, glyph.role);
 }
 
-function markCell(view: PaneView, call: ToolCall): Cell {
+function markCell(view: ToolsBoxView, call: ToolCall): Cell {
     if (call.status === 'running') {
         return cell('', 'dim');
     }
@@ -113,7 +125,7 @@ function markCell(view: PaneView, call: ToolCall): Cell {
     return cell(statusGlyph(call.status, view.glyphs), role);
 }
 
-function rawRow(view: PaneView, call: ToolCall, start: number): Cell[] {
+function rawRow(view: ToolsBoxView, call: ToolCall, start: number): Cell[] {
     const agent = agentOf(view, call);
     const elapsed = call.sinceTurnMs ?? call.at - start;
     const glyph = toolGlyph(call.tool, view.glyphs);
@@ -201,11 +213,11 @@ function errorRow(
     return [cell(' '.repeat(indent), 'dim'), cell(text, 'bad')];
 }
 
-function toolsRows(view: PaneView, inner: number): Cell[][] {
-    if (view.tools.feed.length === 0) {
+function toolsRows(view: ToolsBoxView, inner: number): Cell[][] {
+    const turn = turnCalls(view.tools.feed, view.turn);
+    if (turn.length === 0) {
         return [[cell(EMPTY_LABEL, 'dim')]];
     }
-    const turn = turnCalls(view.tools.feed);
     const start = Math.min(...turn.map((call) => call.at));
     const calls = turn.slice(-LAST_CALLS);
     const raw = calls.map((call) => rawRow(view, call, start));
@@ -222,10 +234,10 @@ function toolsRows(view: PaneView, inner: number): Cell[][] {
         const error = call === undefined ? null : errorRow(call, indent, inner);
         return error === null ? [row] : [row, error];
     });
-    return [header, ...lines];
+    return [header, ...lines].slice(0, BODY_ROWS);
 }
 
-function bodyRows(view: PaneView, inner: number): Cell[][] {
+function bodyRows(view: ToolsBoxView, inner: number): Cell[][] {
     const tab = view.pane.tab;
     if (tab === 'tools') {
         return toolsRows(view, inner);
@@ -275,10 +287,39 @@ function tabCells(selected: PaneTab): Cell[] {
     return cells;
 }
 
-export function toolsBox(view: PaneView, width: number): Cell[][] {
+export function toolsBox(view: ToolsBoxView, width: number): Cell[][] {
     const tab = view.pane.tab;
     const inner = Math.max(0, width - SIDE_WIDTH);
     const top = titledTop([cell(titleOf(tab), 'text')], tabCells(tab), width);
     const body = bodyRows(view, inner).map((cells) => boxRow(cells, inner));
     return [top, ...body, plainBottom(width)];
+}
+
+/**
+ * The box as a tree: one row Box per line of cells, or null while the box is
+ * closed. `view` is a band view plus the pane state.
+ */
+export function toolsBoxTree(
+    ui: Ui,
+    e: ResolveInput,
+    view: BoxSource,
+): RenderElement | null {
+    if (!view.pane.isOpen) {
+        return null;
+    }
+    const boxView = {
+        ...view,
+        agents: [...view.agents],
+        turn: view.turn.number,
+    };
+    const rows = toolsBox(boxView, view.columns).map((cells) =>
+        ui.line(
+            e,
+            cells.map((entry) => ({
+                text: entry.text,
+                color: view.theme.colors[entry.role],
+            })),
+        ),
+    );
+    return ui.elements(e).Box({ flexDirection: 'column', children: rows });
 }

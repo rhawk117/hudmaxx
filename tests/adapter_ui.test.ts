@@ -1,5 +1,5 @@
 /**
- * UI adapter: constructors, panes, and toasts are all reachable
+ * UI adapter: constructors, toasts and the log are all reachable
  * through createUi, driven by a recording stand-in for the API object.
  */
 import type { EngineInterface, RenderElement } from 'claude-code';
@@ -22,10 +22,6 @@ function createHost(calls: string[]): UiHost {
             ['Box']: (props: object) => element('Box', props),
             ['Text']: (props: object) => element('Text', props),
         }),
-        open: (args: { id: string }) => {
-            calls.push(`open:${args.id}`);
-            return Promise.resolve({ isPlaced: true as const });
-        },
         toast: (text: string) => {
             calls.push(`toast:${text}`);
         },
@@ -38,13 +34,11 @@ function createHost(calls: string[]): UiHost {
 }
 
 describe('createUi', () => {
-    test('opens a pane, and shows a toast through the adapter', async () => {
+    test('shows a toast through the adapter', () => {
         const calls: string[] = [];
         const ui = createUi(createHost(calls));
-        const result = await ui.openPane({ id: 'hud', title: 'Hud' });
         ui.toast('hello');
-        expect(result.isPlaced).toBe(true);
-        expect(calls).toEqual(['open:hud', 'toast:hello']);
+        expect(calls).toEqual(['toast:hello']);
     });
 
     test('logs one control-free line to the debug log only', () => {

@@ -10,8 +10,9 @@ import { resolveTheme } from '../src/palette/themes';
 import type { Cell } from '../src/render/layout';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import type { PaneTab, PaneView } from '../src/surfaces/pane';
+import type { PaneTab } from '../src/surfaces/pane';
 import { toolsBox } from '../src/surfaces/tools_box';
+import type { ToolsBoxView } from '../src/surfaces/tools_box';
 
 const WIDTHS = [80, 110, 144, 200];
 const TABS: PaneTab[] = ['tools', 'cache', 'agents', 'limits'];
@@ -34,8 +35,9 @@ function call(over: Partial<ToolCall>): ToolCall {
     };
 }
 
-function viewOf(tab: PaneTab, feed: ToolCall[]): PaneView {
+function viewOf(tab: PaneTab, feed: ToolCall[], turn = 1): ToolsBoxView {
     return {
+        turn,
         tools: { ...defaults.tools, feed },
         step: defaults.step,
         agents: defaults.agents,
@@ -137,6 +139,13 @@ describe('toolsBox', () => {
         expect(text).not.toContain('target-2');
         expect(text).toContain('target-3');
         expect(text).toContain('target-8');
+    });
+
+    test('a current turn with no calls yet does not show the previous turn', () => {
+        const rows = toolsBox(viewOf('tools', MIXED, 2), 110);
+        expect(rows).toHaveLength(3);
+        expect(lines(rows)[1]).toContain('no tool calls this turn');
+        expect(lines(rows).join('\n')).not.toContain('bun test');
     });
 
     test('a turn with no calls shows one dim line', () => {

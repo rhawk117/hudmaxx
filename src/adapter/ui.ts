@@ -6,12 +6,10 @@
 import type {
     ElementTable,
     EngineInterface,
-    PaneOpenArgs,
     RenderChildren,
     RenderElement,
     ResolveInput,
     ToastOptions,
-    UiOpenResult,
 } from 'claude-code';
 
 import { stripControl } from '../render/clean';
@@ -27,7 +25,6 @@ export interface Ui {
     elements: (e: ResolveInput) => ElementTable;
     line: (e: ResolveInput, spans: readonly ColoredSpan[]) => RenderElement;
     oneLine: (e: ResolveInput, spans: readonly ColoredSpan[]) => RenderElement;
-    openPane: (args: PaneOpenArgs) => Promise<UiOpenResult>;
     toast: (text: string, options?: ToastOptions) => void;
     log: (text: string) => void;
 }
@@ -90,10 +87,6 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
         return buildLine(e, spans, 'truncate-end');
     }
 
-    function openPane(args: PaneOpenArgs): Promise<UiOpenResult> {
-        return $.ui.open(args);
-    }
-
     function toast(text: string, options?: ToastOptions): void {
         $.ui.toast(stripControl(text), options);
     }
@@ -102,5 +95,5 @@ export function createUi($: Pick<EngineInterface, 'ui'>): Ui {
         $.ui.log(stripControl(text), { to: 'debug' });
     }
 
-    return { elements, line, oneLine, openPane, toast, log };
+    return { elements, line, oneLine, toast, log };
 }
