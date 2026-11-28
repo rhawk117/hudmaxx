@@ -1,11 +1,15 @@
 /**
- * Code block surface: a diff or patch block draws through the Code element
- * with the diff format, and a ts block keeps the source format.
+ * Code block surface: a diff block draws as coloured text rows, and a ts
+ * block keeps the engine Code element.
  */
 import { describe, expect, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 
-import { isDiffLanguage, isUnifiedDiff } from '../src/surfaces/code_block';
+import {
+    diffRows,
+    isDiffLanguage,
+    isUnifiedDiff,
+} from '../src/surfaces/code_block';
 
 const DIFF_SOURCE =
     '@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 2;\n const b = 2;';
@@ -46,37 +50,63 @@ async function mountBlock($: Engine, language: string, source: string) {
     });
 }
 
+describe('diffRows', () => {
+    const colors = { text: 'T', dim: 'D', ok: 'G', bad: 'R' };
+
+    test('colours added green, removed red, hunk header and gutter dim', () => {
+        const rows = diffRows(DIFF_SOURCE, colors);
+        const colorOf = (row: number) => rows[row]?.[1]?.color;
+        expect(colorOf(0)).toBe('D');
+        expect(colorOf(1)).toBe('R');
+        expect(colorOf(2)).toBe('G');
+        expect(colorOf(3)).toBe('T');
+        expect(rows[1]?.[0]).toEqual({ text: '2 ', color: 'D' });
+    });
+
+    test('draws file headers before the first hunk dim', () => {
+        const rows = diffRows('--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n', colors);
+        expect(rows).toHaveLength(5);
+        expect(rows[0]?.[1]?.color).toBe('D');
+        expect(rows[1]?.[1]?.color).toBe('D');
+        expect(rows[3]?.[1]?.color).toBe('R');
+    });
+
+    test('pads the gutter to the widest number', () => {
+        const source = Array.from({ length: 10 }, () => ' x').join('\n');
+        const rows = diffRows(source, colors);
+        expect(rows[0]?.[0]?.text).toBe(' 1 ');
+        expect(rows[9]?.[0]?.text).toBe('10 ');
+    });
+});
+
 describe('registerCodeBlock diff', () => {
-    test('draws a diff block in the diff format', async ($) => {
+    test('draws a diff block as coloured rows, no Code element', async ($) => {
         const m = await mountBlock($, 'diff', DIFF_SOURCE);
-        const code = await m.find({ type: 'Code' });
-        expect(code).toMatchObject({ props: { format: 'diff' } });
+        expect(await m.find({ type: 'Code' })).toBeUndefined();
+        expect(
+            await m.find({ type: 'Text', text: '-const a = 1;' }),
+        ).toBeDefined();
+        expect(
+            await m.find({ type: 'Text', text: '+const a = 2;' }),
+        ).toBeDefined();
         await m.drawn();
         await m.unmount();
     });
 
-    test('draws a patch block in the diff format', async ($) => {
-        const m = await mountBlock($, 'patch', DIFF_SOURCE);
-        const code = await m.find({ type: 'Code' });
-        expect(code).toMatchObject({ props: { format: 'diff' } });
-        await m.drawn();
-        await m.unmount();
+    test('draws a patch block and an untagged unified diff the same way', async ($) => {
+        const patch = await mountBlock($, 'patch', DIFF_SOURCE);
+        expect(await patch.find({ type: 'Code' })).toBeUndefined();
+        await patch.drawn();
+        await patch.unmount();
+        const text = await mountBlock($, 'text', DIFF_SOURCE);
+        expect(await text.find({ type: 'Code' })).toBeUndefined();
+        await text.drawn();
+        await text.unmount();
     });
 
-    test('draws a headerless diff block as source, language kept', async ($) => {
-        const m = await mountBlock($, 'diff', '-old\n+new');
-        const code = await m.find({ type: 'Code' });
-        expect(code).toMatchObject({
-            props: { format: 'source', language: 'diff' },
-        });
-        await m.drawn();
-        await m.unmount();
-    });
-
-    test('leaves a ts block in the source format', async ($) => {
+    test('leaves a ts block to the Code element', async ($) => {
         const m = await mountBlock($, 'ts', 'const a = 1;');
-        const code = await m.find({ type: 'Code' });
-        expect(code).toMatchObject({ props: { format: 'source' } });
+        expect(await m.find({ type: 'Code' })).toBeDefined();
         await m.drawn();
         await m.unmount();
     });

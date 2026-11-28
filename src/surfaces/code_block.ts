@@ -14,6 +14,7 @@ import { MARKS } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { renderMermaid } from '../render/mermaid';
+import type { ColoredSpan } from '../adapter/ui';
 import type { HudConfig } from '../signals/config';
 import { MERMAID_LANGUAGE, mermaidKey } from '../signals/fingerprint';
 
@@ -23,6 +24,13 @@ const PATH_SEPARATOR = ':';
 const FIRST_LINE = 1;
 const DIFF_LANGUAGES = new Set(['diff', 'patch']);
 const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu;
+
+export interface DiffColors {
+    text: string;
+    dim: string;
+    ok: string;
+    bad: string;
+}
 
 interface CodeDeps {
     state: State;
@@ -56,6 +64,49 @@ export function isDiffLanguage(language: string): boolean {
 
 export function isUnifiedDiff(source: string): boolean {
     return HUNK_HEADER.test(source);
+}
+
+function hunkLineColor(line: string, colors: DiffColors): string {
+    if (line.startsWith('@@')) {
+        return colors.dim;
+    }
+    if (line.startsWith('+')) {
+        return colors.ok;
+    }
+    if (line.startsWith('-')) {
+        return colors.bad;
+    }
+    return colors.text;
+}
+
+export function isDiffBlock(language: string, source: string): boolean {
+    return isDiffLanguage(language) || isUnifiedDiff(source);
+}
+
+/**
+ * Pure drawing of a diff: one row of coloured spans per source line, a dim
+ * line number gutter first. Lines before the first hunk header are file
+ * headers and draw dim.
+ */
+export function diffRows(source: string, colors: DiffColors): ColoredSpan[][] {
+    const trimmed = source.endsWith('\n') ? source.slice(0, -1) : source;
+    const lines = trimmed.split('\n');
+    const width = String(lines.length).length;
+    let inHunk = false;
+    return lines.map((line, index) => {
+        if (line.startsWith('@@')) {
+            inHunk = true;
+        }
+        const lineColor = inHunk ? hunkLineColor(line, colors) : colors.dim;
+        const gutter = String(index + FIRST_LINE).padStart(width, ' ');
+        return [
+            { text: `${gutter} `, color: colors.dim },
+            {
+                text: line === '' ? ' ' : line,
+                color: lineColor,
+            },
+        ];
+    });
 }
 
 function splitLanguage(info: string): { language: string; label: string } {
@@ -126,23 +177,29 @@ export function registerCodeBlock(on: On, config: HudConfig): void {
         const elements = ui.elements(e);
         const { language, label } = splitLanguage(props.language);
         const header = codeHeader(label, props.source);
-        const isDiff = isDiffLanguage(language) && isUnifiedDiff(props.source);
         const labelEnd = label.length;
+        const headerLine = ui.line(e, [
+            { text: header.slice(0, labelEnd), color: theme.colors.accent },
+            { text: header.slice(labelEnd), color: theme.colors.dim },
+        ]);
+        if (isDiffBlock(language, props.source)) {
+            const rows = diffRows(props.source, theme.colors).map((spans) =>
+                ui.oneLine(e, spans),
+            );
+            return elements.Box({
+                flexDirection: 'column',
+                children: [headerLine, ...rows],
+            });
+        }
         return elements.Box({
             flexDirection: 'column',
             children: [
-                ui.line(e, [
-                    {
-                        text: header.slice(0, labelEnd),
-                        color: theme.colors.accent,
-                    },
-                    { text: header.slice(labelEnd), color: theme.colors.dim },
-                ]),
+                headerLine,
                 elements.Code({
                     source: props.source,
                     language,
                     startLine: FIRST_LINE,
-                    format: isDiff ? 'diff' : 'source',
+                    format: 'source',
                 }),
             ],
         });
