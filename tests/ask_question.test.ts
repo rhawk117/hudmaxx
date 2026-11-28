@@ -23,6 +23,7 @@ import {
 import type { AskView } from '../src/surfaces/ask_question';
 
 const NOW = 100_000;
+const NARROW_COLUMNS = 24;
 const BORDER_ROWS = 2;
 const TEXT_ROWS = HEADER_MAX_ROWS - BORDER_ROWS;
 const LONG_TEXT =
@@ -66,7 +67,6 @@ const REQUEST: RequestSample = {
 
 const VIEW: AskView = {
     questions: parseQuestions(RAW),
-    active: null,
     asked: {
         count: 2,
         recent: [
@@ -133,7 +133,6 @@ describe('questionHeaderRows', () => {
         ]) {
             expect(rows.some((row) => row.startsWith(label))).toBe(true);
         }
-        expect(rows.some((row) => row.startsWith('live'))).toBe(false);
     });
 
     test('puts the cache hint on the cache row, never on its own', () => {
@@ -146,9 +145,8 @@ describe('questionHeaderRows', () => {
     });
 
     test('drops the hint and keeps the countdown when the rows run out', () => {
-        const crowded = lines({
+        const view: AskView = {
             ...VIEW,
-            active: 0,
             asked: {
                 count: 2,
                 recent: [
@@ -167,19 +165,12 @@ describe('questionHeaderRows', () => {
                 RAW[1],
                 RAW[1],
             ]),
-        });
+        };
+        const crowded = lines(view, NARROW_COLUMNS);
         expect(counted(crowded)).toBeLessThanOrEqual(TEXT_ROWS);
         const cache = crowded.find((row) => row.startsWith('cache')) ?? '';
         expect(cache).toMatch(/◇ warm \d+:\d\d$/u);
         expect(crowded.join('')).not.toContain('answer before');
-        expect(crowded.some((row) => row.startsWith('live'))).toBe(true);
-    });
-
-    test('names the active question and counts a past answer', () => {
-        const rows = lines({ ...VIEW, active: 1 });
-        expect(rows[0]).toBe('◆ decision 3 · question 2 of 2');
-        expect(rows.find((row) => row.startsWith('live'))).toContain('Q1 ●');
-        expect(rows.find((row) => row.startsWith('live'))).toContain('Q2 ○');
     });
 
     test('titles one question as 1 question', () => {
@@ -227,7 +218,7 @@ describe('questionHeaderRows', () => {
             },
         };
         const rows = lines(bare);
-        for (const label of ['blocks', '★ pick', 'trade', 'history', 'live']) {
+        for (const label of ['blocks', '★ pick', 'trade', 'history']) {
             expect(rows.some((row) => row.startsWith(label))).toBe(false);
         }
         expect(rows.find((row) => row.startsWith('cache'))).toContain('◇ cold');
