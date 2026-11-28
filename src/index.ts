@@ -42,6 +42,7 @@ import { startFrames, stopFrames } from './signals/animate';
 import { startTicker } from './signals/ticker';
 import { registerAskQuestion } from './surfaces/ask_question';
 import { registerBand } from './surfaces/band';
+import { registerAgentMessage } from './surfaces/agent_message';
 import { registerAgentRow } from './surfaces/agent_row';
 import { registerCodeBlock } from './surfaces/code_block';
 import { openBoxOnTurnStart } from './surfaces/pane';
@@ -218,6 +219,7 @@ export function register(on: On, options: unknown): void {
     registerToolUse(on, config);
     registerAgentRow(on, config);
     registerReplyCard(on, config);
+    registerAgentMessage(on, config);
     registerCodeBlock(on, config);
     registerAskQuestion(on, config);
     registerSpinner(on, config);
