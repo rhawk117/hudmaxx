@@ -155,6 +155,7 @@ declare module 'claude-code' {
         untracked: number | null;
         prState: string | null;
         prNumber: number | null;
+        prCheckedAt: number | null;
     }
 
     interface ToolsState {

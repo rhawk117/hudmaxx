@@ -12,7 +12,7 @@ import { describe, expect, test } from 'claude-code/testing';
 import type { ProcessResult } from '../src/adapter/process';
 import type { Vcs } from '../src/adapter/vcs';
 import { refreshGitWith } from '../src/signals/collect_git';
-import type { GitDeps, PrThrottle } from '../src/signals/collect_git';
+import type { GitDeps } from '../src/signals/collect_git';
 import { createFakeState } from './support/fake_state';
 
 const COMPLETE: TurnCompleteInput = {
@@ -64,7 +64,6 @@ const COPY: VcsWorkingCopy = {
 
 interface Fixture {
     deps: GitDeps;
-    throttle: PrThrottle;
     ghCalls: () => number;
     timeouts: () => Array<number | undefined>;
     logs: () => string[];
@@ -107,7 +106,6 @@ function createFixture(repo: Repo, clockAt: () => number = () => NOW): Fixture {
     } as unknown as GitDeps;
     return {
         deps,
-        throttle: { lastAt: null },
         ghCalls: () => ghCalls,
         timeouts: () => timeouts,
         logs: () => logs,
@@ -121,7 +119,7 @@ async function settle(): Promise<void> {
 }
 
 async function refresh(fixture: Fixture): Promise<void> {
-    await refreshGitWith(fixture.deps, fixture.throttle);
+    await refreshGitWith(fixture.deps);
     await settle();
 }
 
@@ -192,6 +190,7 @@ describe('refreshGitWith', () => {
             untracked: 1,
             prState: 'APPROVED',
             prNumber: 41,
+            prCheckedAt: NOW,
         });
     });
 
@@ -267,6 +266,7 @@ describe('refreshGitWith', () => {
             untracked: 1,
             prState: 'APPROVED',
             prNumber: 41,
+            prCheckedAt: NOW,
         }));
         await refresh(outside);
         expect((await outside.deps.state.git.get()).branch).toBeNull();

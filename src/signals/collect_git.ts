@@ -13,10 +13,6 @@ import type { Processes } from '../adapter/process';
 
 export type GitDeps = Pick<Deps, 'state' | 'vcs' | 'process' | 'clock' | 'ui'>;
 
-export interface PrThrottle {
-    lastAt: number | null;
-}
-
 const GIT_TIMEOUT_MS = 2000;
 const GIT_BUDGET_MS = 4000;
 
@@ -38,8 +34,6 @@ async function startBudget(clock: Deps['clock']): Promise<GitBudget> {
 
 const PR_INTERVAL_MS = 60_000;
 const GIT_ENV: Record<string, string> = { ['GIT_OPTIONAL_LOCKS']: '0' };
-
-const throttle: PrThrottle = { lastAt: null };
 
 function describeFailure(error: unknown): string {
     if (error instanceof Error) {
@@ -166,15 +160,16 @@ async function refreshReviewState(
     await deps.state.git.update((current) => ({ ...current, ...facts }));
 }
 
-async function isReviewDue(
-    deps: GitDeps,
-    throttle: PrThrottle,
-): Promise<boolean> {
+async function isReviewDue(deps: GitDeps): Promise<boolean> {
     const now = await deps.clock.now();
-    if (throttle.lastAt !== null && now - throttle.lastAt < PR_INTERVAL_MS) {
+    const { prCheckedAt } = await deps.state.git.get();
+    if (prCheckedAt !== null && now - prCheckedAt < PR_INTERVAL_MS) {
         return false;
     }
-    throttle.lastAt = now;
+    await deps.state.git.update((current) => ({
+        ...current,
+        prCheckedAt: now,
+    }));
     return true;
 }
 
@@ -192,13 +187,11 @@ async function clearGit(deps: GitDeps): Promise<void> {
         untracked: null,
         prState: null,
         prNumber: null,
+        prCheckedAt: null,
     }));
 }
 
-export async function refreshGitWith(
-    deps: GitDeps,
-    throttle: PrThrottle,
-): Promise<void> {
+export async function refreshGitWith(deps: GitDeps): Promise<void> {
     const copy = await deps.vcs.detect('.');
     if (copy === null) {
         await clearGit(deps);
@@ -216,7 +209,7 @@ export async function refreshGitWith(
         changed,
         untracked,
     }));
-    if (await isReviewDue(deps, throttle)) {
+    if (await isReviewDue(deps)) {
         refreshReviewState(deps, budget).catch((error: unknown) => {
             deps.ui.log(
                 `hudmaxx refreshReviewState: ${describeFailure(error)}`,
@@ -226,5 +219,5 @@ export async function refreshGitWith(
 }
 
 export async function refreshGit($: EngineInterface): Promise<void> {
-    await refreshGitWith(createDeps($), throttle);
+    await refreshGitWith(createDeps($));
 }
