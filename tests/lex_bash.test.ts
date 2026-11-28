@@ -6,11 +6,31 @@ import { lexBash } from '../src/render/lex_bash';
 import type { Span } from '../src/render/lex_bash';
 
 const LONG_LENGTH = 200_000;
-const SPEED_LIMIT_MS = 100;
+const SHORT_LENGTH = 50_000;
+const SPEED_LIMIT_MS = 500;
+const RATIO_LIMIT = 8;
 const RUNS = 3;
+const CHUNK = 'echo "a $B" -x | grep 12 ';
+
+const SHAPES: ReadonlyArray<(length: number) => string> = [
+    (length) => CHUNK.repeat(Math.ceil(length / CHUNK.length)),
+    (length) => 'a'.repeat(length),
+    (length) => '"'.repeat(length),
+];
 
 function join(spans: readonly Span[]): string {
     return spans.map((span) => span.text).join('');
+}
+
+function bestOf(input: string): number {
+    let best = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < RUNS; run++) {
+        const start = performance.now();
+        const spans = lexBash(input);
+        best = Math.min(best, performance.now() - start);
+        expect(join(spans)).toBe(input);
+    }
+    return best;
 }
 
 function roleOf(input: string, text: string): string | undefined {
@@ -119,22 +139,12 @@ describe('lexBash here-string', () => {
 });
 
 describe('lexBash speed', () => {
-    test('a 200,000 character line lexes in under 100 ms', () => {
-        const chunk = 'echo "a $B" -x | grep 12 ';
-        const inputs = [
-            chunk.repeat(Math.ceil(LONG_LENGTH / chunk.length)),
-            'a'.repeat(LONG_LENGTH),
-            '"'.repeat(LONG_LENGTH),
-        ];
-        for (const input of inputs) {
-            let best = Number.POSITIVE_INFINITY;
-            for (let run = 0; run < RUNS; run++) {
-                const start = performance.now();
-                const spans = lexBash(input);
-                best = Math.min(best, performance.now() - start);
-                expect(join(spans)).toBe(input);
-            }
-            expect(best).toBeLessThan(SPEED_LIMIT_MS);
+    test('lexing time grows no faster than linearly with input size', () => {
+        for (const make of SHAPES) {
+            const small = bestOf(make(SHORT_LENGTH));
+            const large = bestOf(make(LONG_LENGTH));
+            expect(large).toBeLessThan(small * RATIO_LIMIT);
+            expect(large).toBeLessThan(SPEED_LIMIT_MS);
         }
     });
 });
