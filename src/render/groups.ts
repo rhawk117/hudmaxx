@@ -4,8 +4,7 @@
  */
 import { MARKS } from '../palette/glyphs';
 
-import { fitSegments } from './layout';
-import type { Cell, Segment } from './layout';
+import type { Cell } from './layout';
 import { displayWidth, padEnd, truncate } from './width';
 
 export interface Group {
@@ -17,10 +16,6 @@ export const LABEL_WIDTH = 8;
 
 const CELL_SEPARATOR = ` ${MARKS.dot} `;
 const GROUP_GAP = '   ';
-
-interface SizedGroup extends Segment {
-    group: Group;
-}
 
 function cellsWidth(cells: readonly Cell[]): number {
     return displayWidth(cells.map((cell) => cell.text).join(''));
@@ -39,52 +34,6 @@ function joinedCells(cells: readonly Cell[]): Cell[] {
         joined.push(cell);
     }
     return joined;
-}
-
-function sizeGroup(group: Group): SizedGroup {
-    const text = joinedCells(group.cells)
-        .map((cell) => cell.text)
-        .join('');
-    return { text, priority: group.priority, group };
-}
-
-function highestPriority(groups: readonly Group[]): Group | null {
-    let best: Group | null = null;
-    for (const group of groups) {
-        if (best === null || group.priority > best.priority) {
-            best = group;
-        }
-    }
-    return best;
-}
-
-function fitCells(group: Group, columns: number): Group[] {
-    const cells = fitSegments(group.cells, columns, CELL_SEPARATOR);
-    if (cells.length === 0) {
-        return [];
-    }
-    return [{ cells, priority: group.priority }];
-}
-
-/**
- * Drops whole groups, lowest priority first (rightmost among equals), and
- * only when one group is left and still too wide drops its cells the same way.
- */
-export function fitGroups(groups: readonly Group[], columns: number): Group[] {
-    const filled = groups.filter((group) => group.cells.length > 0);
-    const sized = fitSegments(
-        filled.map((group) => sizeGroup(group)),
-        columns,
-        GROUP_GAP,
-    );
-    if (sized.length > 0) {
-        return sized.map((entry) => entry.group);
-    }
-    const last = highestPriority(filled);
-    if (last === null) {
-        return [];
-    }
-    return fitCells(last, columns);
 }
 
 export function groupCells(groups: readonly Group[]): Cell[] {
