@@ -13,7 +13,7 @@ import { displayWidth } from '../../render/width';
 import { durationSpan, toolStats, toolTotals } from '../../signals/tool_stats';
 import type { ToolCall } from '../../adapter/state';
 
-import type { PaneView, TabBuilder } from './index';
+import type { PaneView, TabBuilder } from './view';
 import { feedRows } from './tools_feed';
 
 const EMPTY_LABEL = 'no tool calls yet';

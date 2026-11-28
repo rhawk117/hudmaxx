@@ -16,7 +16,7 @@ import { padEnd } from '../../render/width';
 import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../../signals/pace';
 import type { Pace } from '../../signals/pace';
 
-import type { PaneView, TabBuilder } from './index';
+import type { PaneView, TabBuilder } from './view';
 
 const PERCENT_MAX = 100;
 const BAR_MIN = 4;

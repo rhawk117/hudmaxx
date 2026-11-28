@@ -12,7 +12,7 @@ import type { Cell } from '../../render/layout';
 import { truncate } from '../../render/width';
 
 import { agentTypeRole } from '../agent_row';
-import type { PaneView, TabBuilder } from './index';
+import type { PaneView, TabBuilder } from './view';
 
 const CELL_GAP = ' ';
 const NO_AGENTS = 'no agents yet';

@@ -15,7 +15,7 @@ import { displayWidth, truncate } from '../../render/width';
 import type { ToolCall } from '../../adapter/state';
 import { agentTypeRole } from '../agent_row';
 
-import type { PaneView } from './index';
+import type { PaneView } from './view';
 
 const MAIN_AGENT = 'main';
 const NO_DURATION = '-';

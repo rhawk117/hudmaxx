@@ -7,31 +7,15 @@
 import type { ElementTable, EngineInterface, RenderElement } from 'claude-code';
 
 import { createState } from '../../adapter/state';
-import type {
-    AgentFacts,
-    HudState as State,
-    MeasureState,
-    PaneState,
-    StepState,
-    ToolsState,
-} from '../../adapter/state';
-import type { GlyphSet } from '../../palette/glyphs';
-import type { Theme } from '../../palette/themes';
-import type { Cell } from '../../render/layout';
-import type { HudConfig } from '../../signals/config';
+import type { HudState as State } from '../../adapter/state';
 
 import { agentsTab } from './tab_agents';
 import { cacheTab } from './tab_cache';
 import { limitsTab } from './tab_limits';
 import { toolsTab } from './tab_tools';
+import type { PaneTab, PaneTabInfo, TabBuilder } from './view';
 
-export type PaneTab = 'tools' | 'cache' | 'agents' | 'limits';
-
-export interface PaneTabInfo {
-    tab: PaneTab;
-    key: string;
-    label: string;
-}
+export type { PaneTab, PaneTabInfo, PaneView, TabBuilder } from './view';
 
 export const PANE_TABS: readonly PaneTabInfo[] = [
     { tab: 'tools', key: '1', label: 'Tools' },
@@ -39,24 +23,6 @@ export const PANE_TABS: readonly PaneTabInfo[] = [
     { tab: 'agents', key: '3', label: 'Agents' },
     { tab: 'limits', key: '4', label: 'Limits' },
 ];
-
-export interface PaneView {
-    tools: ToolsState;
-    step: StepState;
-    agents: AgentFacts[];
-    measure: MeasureState;
-    pane: PaneState;
-    config: HudConfig;
-    theme: Theme;
-    glyphs: GlyphSet;
-    now: number;
-}
-
-export type TabBuilder = (
-    view: PaneView,
-    columns: number,
-    rows: number,
-) => Cell[][];
 
 export const TABS: Record<PaneTab, TabBuilder> = {
     tools: toolsTab,

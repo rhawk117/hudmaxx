@@ -20,7 +20,7 @@ import { displayWidth, padEnd, truncate } from '../../render/width';
 import { summarizeCache } from '../../signals/cache';
 import type { CacheMiss, CacheView } from '../../signals/cache';
 
-import type { PaneView, TabBuilder } from './index';
+import type { PaneView, TabBuilder } from './view';
 
 const GAP = '   ';
 const FACT_SEPARATOR = ` ${MARKS.dot} `;

@@ -11,7 +11,7 @@ import { GAUGE_GLYPHS } from '../src/palette/glyphs';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import type { PaneView } from '../src/surfaces/pane';
+import type { PaneView } from '../src/surfaces/pane/view';
 import { limitsRows, usageBar } from '../src/surfaces/pane/tab_limits';
 
 const WIDTHS = [71, 156];

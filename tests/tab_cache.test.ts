@@ -9,7 +9,7 @@ import type { RequestSample } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { DEFAULT_CONFIG } from '../src/signals/config';
-import type { PaneView } from '../src/surfaces/pane';
+import type { PaneView } from '../src/surfaces/pane/view';
 import { cacheRows } from '../src/surfaces/pane/tab_cache';
 
 const WIDTHS = [71, 156];

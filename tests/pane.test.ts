@@ -11,7 +11,7 @@ import type { PaneState } from '../src/adapter/state';
 import { resolveTheme } from '../src/palette/themes';
 import { DEFAULT_CONFIG } from '../src/signals/config';
 import { PANE_TABS, TABS, tabKeys } from '../src/surfaces/pane';
-import type { PaneView } from '../src/surfaces/pane';
+import type { PaneView } from '../src/surfaces/pane/view';
 
 const VIEW: PaneView = {
     tools: defaults.tools,
