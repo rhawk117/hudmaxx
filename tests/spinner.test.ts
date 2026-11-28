@@ -1,14 +1,14 @@
 /**
- * Spinner surface: the activity word per mode, the agent cells newest first
- * and dropped from the right, widths at four window sizes, and the site
- * mounted through the kit.
+ * Spinner surface: the one-row spinner: word per mode, figures, agents newest first and
+ * dropped from the right, widths at four window sizes, and the site mounted
+ * through the kit.
  */
 import { describe, expect, mock, test } from 'claude-code/testing';
 
+import { defaults } from '../src/adapter/state';
 import type { AgentFacts } from '../src/adapter/state';
 import { displayWidth } from '../src/render/width';
-import { activityWord, spinnerAgentCells } from '../src/surfaces/spinner';
-import type { SpinnerMode } from '../src/surfaces/spinner';
+import { spinnerSpans, spinnerWord } from '../src/surfaces/spinner';
 
 function agent(
     id: string,
@@ -36,81 +36,109 @@ const AGENTS = [
 
 const WIDTHS = [80, 110, 144, 200];
 
-describe('activityWord', () => {
-    test('names each mode in plain words behind the mark', () => {
-        const modes: SpinnerMode[] = [
+const BASE = {
+    glyphs: 'unicode',
+    elapsedMs: 42000,
+    outputTokens: 8800,
+} as const;
+
+function rowText(spans: ReadonlyArray<{ text: string }>): string {
+    return spans.map((span) => span.text).join('');
+}
+
+describe('spinnerWord', () => {
+    test('names each mode in plain words and falls back to working', () => {
+        const modes = [
             'requesting',
             'thinking',
             'responding',
             'tool-input',
             'tool-use',
+            'mystery',
         ];
-        expect(modes.map((mode) => activityWord(mode))).toEqual([
-            '✦ sending',
-            '✦ thinking',
-            '✦ writing',
-            '✦ preparing a tool',
-            '✦ running a tool',
+        expect(modes.map((mode) => spinnerWord(mode))).toEqual([
+            'sending',
+            'thinking',
+            'writing',
+            'preparing a tool',
+            'running a tool',
+            'working',
         ]);
     });
 });
 
-describe('spinnerAgentCells', () => {
-    test('lists running agents newest first and skips finished ones', () => {
-        const cells = spinnerAgentCells({
-            mode: 'tool-use',
+describe('spinnerSpans', () => {
+    test('puts mark, word, figures and agents on one row', () => {
+        const spans = spinnerSpans({
+            ...BASE,
+            mode: 'thinking',
             agents: AGENTS,
-            glyphs: 'unicode',
             columns: 200,
         });
-        expect(cells.map((cell) => cell.text.split(' ')[1])).toEqual([
-            'new',
-            'mid',
-            'old',
-        ]);
-        expect(cells[0]?.role).toBe('agentExplore');
+        const text = rowText(spans);
+        expect(text).toContain('✦ thinking');
+        expect(text).toContain('42.0s');
+        expect(text).toContain('↓ 8.8k');
+        expect(text.indexOf('agent new')).toBeLessThan(
+            text.indexOf('agent old'),
+        );
+        expect(text).not.toContain('agent done');
+        expect(text).not.toContain('\n');
+    });
+
+    test('draws working for an unknown mode', () => {
+        const spans = spinnerSpans({
+            ...BASE,
+            mode: 'mystery',
+            agents: [],
+            columns: 80,
+        });
+        expect(rowText(spans)).toContain('✦ working');
     });
 
     test('drops agents from the right as the width shrinks', () => {
-        const at200 = spinnerAgentCells({
+        const at200 = spinnerSpans({
+            ...BASE,
             mode: 'tool-use',
             agents: AGENTS,
-            glyphs: 'unicode',
             columns: 200,
         });
-        const at110 = spinnerAgentCells({
+        const at110 = spinnerSpans({
+            ...BASE,
             mode: 'tool-use',
             agents: AGENTS,
-            glyphs: 'unicode',
             columns: 110,
         });
         expect(at110.length).toBeLessThan(at200.length);
-        expect(at110[0]?.text).toBe(at200[0]?.text);
+        expect(at110[4]?.text).toBe(at200[4]?.text);
     });
 
     for (const columns of WIDTHS) {
-        test(`the row fits at ${String(columns)} columns`, () => {
-            const mode: SpinnerMode = 'tool-input';
-            const cells = spinnerAgentCells({
-                mode,
-                agents: AGENTS,
+        test(`the whole row fits at ${String(columns)} columns`, () => {
+            const spans = spinnerSpans({
+                ...BASE,
                 glyphs: 'nerd',
+                mode: 'tool-input',
+                agents: AGENTS,
                 columns,
             });
-            const text = cells.map((cell) => cell.text).join('  ');
-            const total =
-                displayWidth(activityWord(mode)) + 40 + 2 + displayWidth(text);
-            expect(total).toBeLessThanOrEqual(columns);
+            expect(displayWidth(rowText(spans))).toBeLessThanOrEqual(columns);
         });
     }
 });
 
 describe('registerSpinner', () => {
-    test('draws the activity word through the engine row', async ($, on) => {
+    test('draws the row without the engine', async ($, on) => {
         mock.clock(on);
-        on('state.get', () => ({
-            value: { value: [agent('a1', 1000, null)], version: 1 },
-        }));
+        on('state.get', (_api, e) => {
+            const key = (e as unknown as { key: string }).key;
+            const held: Record<string, unknown> = {
+                ...defaults,
+                agents: [agent('a1', 1000, null)],
+            };
+            const value = held[key];
+            return { value: { value, version: 1 } };
+        });
         const m = await $.ui.mount({
             plugin: 'hudmaxx',
             surface: 'terminal',

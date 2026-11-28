@@ -1,50 +1,59 @@
 /**
- * Spinner surface: replaces the engine's verb with a word for what Claude is
- * doing, keeps the engine's timer and token figures, and names each running
- * subagent after them with its current tool call. The render hook only reads
- * state; layout lives in pure functions.
+ * Spinner surface: draws the whole spinner as one hudmaxx row, the mark and
+ * the activity word, the turn's elapsed time and output tokens, then each
+ * running subagent with its current tool call. The engine's own glyph, verb
+ * and figures are not drawn. The render hook only reads state; layout lives
+ * in pure functions.
  */
 import type { On } from 'claude-code';
 
 import { createDeps } from '../adapter/deps';
 import type { AgentFacts } from '../adapter/state';
-import { toolGlyph } from '../palette/glyphs';
+import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
+import type { ColorRole } from '../palette/themes';
+import { formatDuration, formatTokens } from '../render/format';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
 import type { HudConfig } from '../signals/config';
 import { agentTypeRole } from './agent_row';
 
-export type SpinnerMode =
-    'requesting' | 'responding' | 'thinking' | 'tool-input' | 'tool-use';
-
 const MARK = '✦';
-const SEPARATOR = '  ';
-const LEAD = '  ';
+const LEAD = ' ';
+const FIGURE_GAP = '  ·  ';
+const GROUP_GAP = '    ';
+const AGENT_GAP = '  ';
 const FALLBACK_COLUMNS = 80;
-const ENGINE_RESERVE = 40;
 const NAME_COLUMNS = 20;
 const TARGET_COLUMNS = 24;
+const UNKNOWN_WORD = 'working';
 
-const WORDS: Readonly<Record<SpinnerMode, string>> = {
-    requesting: 'sending',
-    thinking: 'thinking',
-    responding: 'writing',
-    'tool-input': 'preparing a tool',
-    'tool-use': 'running a tool',
-};
+const WORDS: ReadonlyMap<string, string> = new Map([
+    ['requesting', 'sending'],
+    ['thinking', 'thinking'],
+    ['responding', 'writing'],
+    ['tool-input', 'preparing a tool'],
+    ['tool-use', 'running a tool'],
+]);
+
+export interface SpinnerSpan {
+    text: string;
+    role: ColorRole;
+}
 
 export interface SpinnerView {
-    mode: SpinnerMode;
+    mode: string;
     agents: readonly AgentFacts[];
     glyphs: GlyphSet;
     columns: number;
+    elapsedMs: number | null;
+    outputTokens: number;
 }
 
-export function activityWord(mode: SpinnerMode): string {
-    return `${MARK} ${WORDS[mode]}`;
+export function spinnerWord(mode: string): string {
+    return WORDS.get(mode) ?? UNKNOWN_WORD;
 }
 
 function agentCell(
@@ -69,50 +78,78 @@ function agentCell(
     };
 }
 
+function headSpans(view: SpinnerView): SpinnerSpan[] {
+    const spans: SpinnerSpan[] = [
+        { text: LEAD + MARK, role: 'accent' },
+        { text: ` ${spinnerWord(view.mode)}`, role: 'text' },
+    ];
+    if (view.elapsedMs !== null) {
+        spans.push({
+            text: FIGURE_GAP + formatDuration(view.elapsedMs),
+            role: 'dim',
+        });
+    }
+    if (view.outputTokens > 0) {
+        const figure = `${MARKS.behind} ${formatTokens(view.outputTokens)}`;
+        spans.push({ text: FIGURE_GAP + figure, role: 'dim' });
+    }
+    return spans;
+}
+
+function spansWidth(spans: readonly SpinnerSpan[]): number {
+    return displayWidth(spans.map((span) => span.text).join(''));
+}
+
 /**
- * Running agents, newest first. Earlier agents get the higher priority, so
- * fitSegments drops from the right when the width cannot hold them all.
+ * The whole spinner row as colored spans. Running agents come newest first
+ * and are dropped from the right until the whole row, head included, fits.
  */
-export function spinnerAgentCells(view: SpinnerView): Cell[] {
+export function spinnerSpans(view: SpinnerView): SpinnerSpan[] {
+    const head = headSpans(view);
     const running = view.agents
         .filter((agent) => agent.endedAt === null)
         .sort((a, b) => b.startedAt - a.startedAt);
     const cells = running.map((agent, index) =>
         agentCell(agent, view.glyphs, running.length - index),
     );
-    const used = displayWidth(activityWord(view.mode)) + ENGINE_RESERVE;
-    const budget = view.columns - used - displayWidth(LEAD);
-    return fitSegments(cells, budget, SEPARATOR);
+    const budget = view.columns - spansWidth(head) - displayWidth(GROUP_GAP);
+    const kept = fitSegments(cells, budget, AGENT_GAP);
+    const spans = [...head];
+    kept.forEach((cell, index) => {
+        const gap = index === 0 ? GROUP_GAP : AGENT_GAP;
+        spans.push({ text: gap + cell.text, role: cell.role });
+    });
+    return spans;
 }
 
 export function registerSpinner(on: On, config: HudConfig): void {
-    on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
-        const { state, ui } = createDeps($);
+    on('ui.render', { component: 'Spinner' }, async ($, e) => {
+        const { state, ui, clock } = createDeps($);
+        const turn = await state.turn.get();
+        const tick = await state.tick.get();
+        const step = await state.step.get();
         const agents = await state.agents.get();
-        const mode: SpinnerMode = e.props.mode;
-        const columns = e.viewport?.columns ?? FALLBACK_COLUMNS;
-        const cells = spinnerAgentCells({
-            mode,
+        const wallNow = await clock.now();
+        const now = tick.at > 0 ? tick.at : wallNow;
+        const since = turn.startedAt;
+        const outputTokens = step.requests
+            .filter((r) => r.agentId === null && r.at >= (since ?? 0))
+            .reduce((sum, r) => sum + r.output, 0);
+        const spans = spinnerSpans({
+            mode: e.props.mode,
             agents,
-            columns,
             glyphs: config.glyphs,
+            columns: e.viewport?.columns ?? FALLBACK_COLUMNS,
+            elapsedMs: since === null ? null : Math.max(0, now - since),
+            outputTokens,
         });
-        const engine = await next({
-            ...e,
-            props: { ...e.props, word: activityWord(mode), message: null },
-        });
-        if (cells.length === 0) {
-            return engine;
-        }
         const theme = resolveTheme(config.theme);
-        const elements = ui.elements(e);
-        const spans = cells.map((cell, index) => ({
-            text: (index > 0 ? SEPARATOR : LEAD) + cell.text,
-            color: theme.colors[cell.role],
-        }));
-        return elements.Box({
-            flexDirection: 'row',
-            children: [engine, ui.oneLine(e, spans)],
-        });
+        return ui.oneLine(
+            e,
+            spans.map((span) => ({
+                text: span.text,
+                color: theme.colors[span.role],
+            })),
+        );
     });
 }
