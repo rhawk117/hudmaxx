@@ -42,5 +42,6 @@ export function createFakeState(): HudState {
         mermaid: createSlot<'mermaid'>(fresh.mermaid),
         toasts: createSlot<'toasts'>(fresh.toasts),
         tick: createSlot<'tick'>(fresh.tick),
+        frame: createSlot<'frame'>(fresh.frame),
     };
 }

@@ -190,6 +190,10 @@ declare module 'claude-code' {
         at: number;
     }
 
+    interface FrameState {
+        n: number;
+    }
+
     interface PluginState {
         hudmaxx: {
             session: SessionState;
@@ -207,6 +211,7 @@ declare module 'claude-code' {
             mermaid: Record<string, string>;
             toasts: ToastsState;
             tick: TickState;
+            frame: FrameState;
         };
     }
 }

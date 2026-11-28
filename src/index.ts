@@ -38,6 +38,7 @@ import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
 import { reloadSnapshot, writeSnapshot } from './signals/persist';
+import { startFrames, stopFrames } from './signals/animate';
 import { startTicker } from './signals/ticker';
 import { registerAskQuestion } from './surfaces/ask_question';
 import { registerBand } from './surfaces/band';
@@ -70,6 +71,13 @@ function registerSessionEvents(on: On, config: HudConfig): void {
     }).catch(($, e, next) => next(e));
 }
 
+function registerSessionEnd(on: On): void {
+    on('session.end', async ($, e, next) => {
+        stopFrames();
+        return next(e);
+    }).catch(($, e, next) => next(e));
+}
+
 function registerMeasureEvents(on: On): void {
     on('session.measure', async ($, e, next) => {
         await guarded($, 'recordMeasure', () => recordMeasure($, e));
@@ -89,9 +97,14 @@ function registerTurnEvents(on: On, config: HudConfig): void {
         await guarded($, 'recordTurnStart', () => recordTurnStart($, e));
         await guarded($, 'resetToolLoop', () => resetToolLoop($));
         await guarded($, 'openBoxOnTurnStart', () => openBoxOnTurnStart($));
+        await guarded($, 'startFrames', () => {
+            startFrames($);
+            return Promise.resolve();
+        });
         return next(e);
     });
     on('turn.complete', async ($, e, next) => {
+        stopFrames();
         await guarded($, 'recordTurnComplete', () => recordTurnComplete($, e));
         await guarded($, 'clearPermission', () => clearPermission($));
         await guarded($, 'sampleUsage', () => sampleUsage($, e));
@@ -191,6 +204,7 @@ function registerAgentEvents(on: On): void {
 export function register(on: On, options: unknown): void {
     const config = parseConfig(options);
     registerSessionEvents(on, config);
+    registerSessionEnd(on);
     registerMeasureEvents(on);
     registerStepEvents(on);
     registerAppendEvents(on);

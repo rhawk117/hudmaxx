@@ -11,6 +11,7 @@ export type {
     AgentFacts,
     GitState,
     AutoCompact,
+    FrameState,
     MeasureState,
     PaneState,
     PendingPermission,
@@ -115,6 +116,7 @@ export const defaults: HudmaxxState = {
         isPaceWarned: false,
     },
     tick: { at: 0 },
+    frame: { n: 0 },
 };
 
 const session = atom({ plugin: 'hudmaxx', key: 'session' }, defaults.session);
@@ -141,6 +143,7 @@ const questions = atom(
 const mermaid = atom({ plugin: 'hudmaxx', key: 'mermaid' }, defaults.mermaid);
 const toasts = atom({ plugin: 'hudmaxx', key: 'toasts' }, defaults.toasts);
 const tick = atom({ plugin: 'hudmaxx', key: 'tick' }, defaults.tick);
+const frame = atom({ plugin: 'hudmaxx', key: 'frame' }, defaults.frame);
 
 export interface Slot<T> {
     get(): Promise<T>;
@@ -211,6 +214,10 @@ export function createState($: StateDollar): HudState {
         tick: {
             get: () => read($, tick),
             update: (change) => update($, tick, change),
+        },
+        frame: {
+            get: () => read($, frame),
+            update: (change) => update($, frame, change),
         },
     };
 }
