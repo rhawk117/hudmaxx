@@ -46,7 +46,7 @@ const INTERVAL_MS = 60_000;
 const REPO: Repo = {
     isInside: true,
     status: ' M a\n M b\n M c\n?? d\n',
-    gh: { exitCode: 0, stdout: '{"reviewDecision":"APPROVED"}' },
+    gh: { exitCode: 0, stdout: '{"reviewDecision":"APPROVED","number":41}' },
 };
 
 type VcsWorkingCopy = NonNullable<Awaited<ReturnType<Vcs['detect']>>>;
@@ -161,6 +161,7 @@ describe('refreshGitWith', () => {
             changed: 3,
             untracked: 1,
             prState: 'APPROVED',
+            prNumber: 41,
         });
     });
 
@@ -198,6 +199,7 @@ describe('refreshGitWith', () => {
         const git = await fixture.deps.state.git.get();
         expect(git.branch).toBe('main');
         expect(git.prState).toBeNull();
+        expect(git.prNumber).toBeNull();
     });
 
     test('logs a gh answer that cannot be read and keeps the other facts', async () => {
@@ -208,6 +210,7 @@ describe('refreshGitWith', () => {
         await refresh(fixture);
         const git = await fixture.deps.state.git.get();
         expect(git.prState).toBeNull();
+        expect(git.prNumber).toBeNull();
         expect(git.branch).toBe('main');
         expect(fixture.logs()).toHaveLength(1);
     });
@@ -233,6 +236,7 @@ describe('refreshGitWith', () => {
             changed: 3,
             untracked: 1,
             prState: 'APPROVED',
+            prNumber: 41,
         }));
         await refresh(outside);
         expect((await outside.deps.state.git.get()).branch).toBeNull();

@@ -28,6 +28,7 @@ function makeView(): StatusView {
             changed: 3,
             untracked: 1,
             prState: 'REVIEW_REQUIRED',
+            prNumber: 41,
         },
         config: DEFAULT_CONFIG,
         theme: resolveTheme(DEFAULT_CONFIG.theme),
@@ -50,7 +51,7 @@ describe('buildIdentityRow', () => {
         expect(groups.map((item) => groupText(item))).toEqual([
             '◆ Sonnet 5.5 · high · thinking on',
             '⎇ feat/hud ↑2 ~3 +1',
-            'PR … review pending',
+            'PR #41 … review pending',
             'claude-sonnet-5-5 · fast on · v2.1.332',
         ]);
     });
@@ -68,6 +69,14 @@ describe('buildIdentityRow', () => {
         const groups = buildIdentityRow(makeView());
         const bold = groups.flat().filter((cell) => cell.bold === true);
         expect(bold.map((cell) => cell.text)).toEqual(['◆ Sonnet 5.5']);
+    });
+
+    test('shows the review state alone when there is no pull request number', () => {
+        const view = makeView();
+        const bare = { ...view, git: { ...view.git, prNumber: null } };
+        expect(groupText(buildIdentityRow(bare)[2])).toBe(
+            'PR … review pending',
+        );
     });
 
     test('colours the review mark by the review state', () => {

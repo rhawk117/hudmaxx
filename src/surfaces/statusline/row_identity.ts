@@ -123,18 +123,34 @@ function gitGroup(view: StatusView): Group {
     return spaced(facts.filter((fact) => fact !== null));
 }
 
-function reviewGroup(view: StatusView): Group {
-    const { prState } = view.git;
-    if (prState === null) {
+function prLead(prNumber: number | null): Cell[] {
+    if (prNumber === null) {
         return [];
+    }
+    return [span(`#${String(prNumber)} `, 'text')];
+}
+
+function reviewGroup(view: StatusView): Group {
+    const { prState, prNumber } = view.git;
+    const lead = prLead(prNumber);
+    if (prState === null && prNumber === null) {
+        return [];
+    }
+    if (prState === null) {
+        return [span('PR ', 'dim'), ...lead];
     }
     const look = REVIEW_LOOKS.get(prState);
     if (look === undefined) {
-        return [span('PR ', 'dim'), span(prState.toLowerCase(), 'dim')];
+        return [
+            span('PR ', 'dim'),
+            ...lead,
+            span(prState.toLowerCase(), 'dim'),
+        ];
     }
     const mark = statusGlyph(look.status, view.glyphs);
     return [
         span('PR ', 'dim'),
+        ...lead,
         span(mark, look.role),
         span(` review ${look.label}`, 'dim'),
     ];

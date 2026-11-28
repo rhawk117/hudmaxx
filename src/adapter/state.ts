@@ -98,6 +98,7 @@ export const defaults: HudmaxxState = {
         changed: null,
         untracked: null,
         prState: null,
+        prNumber: null,
     },
     tools: { feed: [], fingerprints: {}, loop: null },
     agents: [],

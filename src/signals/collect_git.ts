@@ -76,32 +76,45 @@ async function readStatus(processes: Processes): Promise<StatusFacts> {
     return { changed, untracked, isDirty: changed + untracked > 0 };
 }
 
-async function readReviewState(processes: Processes): Promise<string | null> {
+interface PrFacts {
+    prState: string | null;
+    prNumber: number | null;
+}
+
+const NO_PR: PrFacts = { prState: null, prNumber: null };
+
+async function readReviewState(processes: Processes): Promise<PrFacts> {
     const result = await processes.run('gh', [
         'pr',
         'view',
         '--json',
-        'reviewDecision',
+        'reviewDecision,number',
     ]);
     if (result?.code !== 0) {
-        return null;
+        return NO_PR;
     }
-    const parsed = JSON.parse(result.stdout) as { reviewDecision?: unknown };
-    const decision = parsed.reviewDecision;
-    if (typeof decision !== 'string' || decision === '') {
-        return null;
-    }
-    return decision;
+    const parsed = JSON.parse(result.stdout) as {
+        reviewDecision?: unknown;
+        number?: unknown;
+    };
+    const { reviewDecision, number } = parsed;
+    return {
+        prState:
+            typeof reviewDecision === 'string' && reviewDecision !== ''
+                ? reviewDecision
+                : null,
+        prNumber: typeof number === 'number' ? number : null,
+    };
 }
 
 async function refreshReviewState(deps: GitDeps): Promise<void> {
-    let prState: string | null = null;
+    let facts = NO_PR;
     try {
-        prState = await readReviewState(deps.process);
+        facts = await readReviewState(deps.process);
     } catch (error) {
         deps.ui.log(`hudmaxx readReviewState: ${describeFailure(error)}`);
     }
-    await deps.state.git.update((current) => ({ ...current, prState }));
+    await deps.state.git.update((current) => ({ ...current, ...facts }));
 }
 
 async function isReviewDue(
@@ -129,6 +142,7 @@ async function clearGit(deps: GitDeps): Promise<void> {
         changed: null,
         untracked: null,
         prState: null,
+        prNumber: null,
     }));
 }
 

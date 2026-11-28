@@ -143,6 +143,7 @@ declare module 'claude-code' {
         changed: number | null;
         untracked: number | null;
         prState: string | null;
+        prNumber: number | null;
     }
 
     interface ToolsState {
