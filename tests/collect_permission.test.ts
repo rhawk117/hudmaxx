@@ -211,6 +211,24 @@ describe('collectPermission verdicts', () => {
     });
 });
 
+describe('collectPermission turn end', () => {
+    test('a turn that completes clears a pending permission', async ($, on) => {
+        const seen = stubState(on);
+        on('tool.check', () => ASK);
+        on('turn.complete', () => ({ text: '' }));
+        await ask($);
+        expect(seen.latest()?.pending).not.toBeNull();
+        await $.turn.complete({
+            answer: '',
+            durationMs: 1,
+            isAborted: false,
+            turnId: 't1',
+            reason: 'answer',
+        });
+        expect(seen.latest()?.pending).toBeNull();
+    });
+});
+
 describe('collectPermission settle', () => {
     test('an open record whose call ran is cleared and counted once', async ($, on) => {
         const seen = stubState(on);

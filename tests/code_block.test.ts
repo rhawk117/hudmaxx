@@ -103,6 +103,14 @@ describe('registerCodeBlock', () => {
         await m.unmount();
     });
 
+    test('numbers the drawn code from line 1', async ($) => {
+        const m = await mountBlock($, 'ts', 'const a = 1;\nconst b = 2;');
+        const code = await m.find({ type: 'Code' });
+        expect(code?.props.startLine).toBe(1);
+        await m.drawn();
+        await m.unmount();
+    });
+
     test('shows the path in the header when the language carries one', async ($) => {
         const m = await mountBlock($, 'ts:src/a.ts', 'x');
         expect(await m.find({ type: 'Text', text: 'src/a.ts' })).toBeDefined();
