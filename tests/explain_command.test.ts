@@ -9,6 +9,17 @@ const PATH_KEY = 'file_path';
 const NOTEBOOK_KEY = 'notebook_path';
 
 describe('explainCommand', () => {
+    test('a 400,000-character command is explained fast and stays high risk', () => {
+        const filler = 'echo hello '.repeat(36_364);
+        const started = performance.now();
+        const flat = explainCommand(`${'a'.repeat(400_000)}; rm -rf ./build`);
+        const long = explainCommand(`${filler}; rm -rf ./build`);
+        const elapsed = performance.now() - started;
+        expect(flat.risk).toBe('high');
+        expect(long.risk).toBe('high');
+        expect(elapsed).toBeLessThan(100);
+    });
+
     test('read-only command is low risk', () => {
         const facts = explainCommand('ls -la src/signals');
         expect(facts.risk).toBe('low');

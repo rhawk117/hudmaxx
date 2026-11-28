@@ -28,6 +28,8 @@ type Rule = readonly [RegExp, string];
 type Verdict = Pick<CommandFacts, 'reason' | 'risk'>;
 
 const MAX_TOUCHES = 6;
+const MAX_RAW_SCAN = 4096;
+const MAX_TAIL_HITS = 64;
 const RISK_ORDER: readonly Risk[] = ['low', 'medium', 'high'];
 
 // One match per separator or word; quotes and escapes stay inside the word.
@@ -136,16 +138,14 @@ function stripPrefix(words: readonly string[]): string[] {
     return start === -1 ? [] : words.slice(start);
 }
 
-function isKnown(word: string): boolean {
-    const name = baseName(word);
-    return FILE_COMMANDS.has(name) || OTHER_KNOWN.test(name);
-}
-
 function unwrap(words: readonly string[]): string[] {
     let core = stripPrefix(words);
     while (WRAPPERS.has(core[0] ?? '')) {
         const rest = core.slice(1);
-        const known = rest.findIndex((word) => isKnown(word));
+        const known = rest.findIndex((word) => {
+            const name = baseName(word);
+            return FILE_COMMANDS.has(name) || OTHER_KNOWN.test(name);
+        });
         const start =
             known === -1
                 ? rest.findIndex(
@@ -155,10 +155,6 @@ function unwrap(words: readonly string[]): string[] {
         core = start === -1 ? [] : stripPrefix(rest.slice(start));
     }
     return core;
-}
-
-function redirectTarget(word: string): string {
-    return REDIRECT.exec(word)?.[1] ?? '';
 }
 
 function parse(segment: Segment): Parsed {
@@ -171,7 +167,7 @@ function parse(segment: Segment): Parsed {
         args,
         targets: segment.words
             .filter((word) => REDIRECT.test(word))
-            .map((word) => redirectTarget(word))
+            .map((word) => REDIRECT.exec(word)?.[1] ?? '')
             .filter((target) => target !== '' && !target.startsWith('&')),
         piped: segment.piped,
     };
@@ -196,12 +192,23 @@ function firstMatch(rules: readonly Rule[], ...lines: string[]): string | null {
     const rule = rules.find(([pattern]) =>
         lines.some((line) => pattern.test(line)),
     );
-    return rule === undefined ? null : rule[1];
+    return rule?.[1] ?? null;
+}
+
+// NOTE:: beyond MAX_RAW_SCAN only these high-risk starters are inspected.
+const TAIL_HITS =
+    /(?<![^\s;|&(])(?:sudo|rm|dd|shred|mkfs\S*|git|find|chmod|chown)\s[^\n;|&]{0,4096}/g;
+
+function rawSuffixes(command: string): string[] {
+    const tail = command.slice(MAX_RAW_SCAN).match(TAIL_HITS) ?? [];
+    const head = command.slice(0, MAX_RAW_SCAN).matchAll(RAW_SUFFIX);
+    return [...head]
+        .map((m) => m[1] ?? '')
+        .concat(tail.slice(0, MAX_TAIL_HITS));
 }
 
 function rawVerdict(command: string): Verdict {
-    const suffixes = [...command.matchAll(RAW_SUFFIX)].map((m) => m[1] ?? '');
-    const reason = firstMatch(HIGH_RULES, ...suffixes);
+    const reason = firstMatch(HIGH_RULES, ...rawSuffixes(command));
     if (reason === null) {
         return { risk: 'low', reason: 'read-only' };
     }
@@ -230,9 +237,8 @@ function mediumReason(parsed: Parsed): string | null {
     return firstMatch(WRITE_RULES, parsed.line);
 }
 
-function usesNetworkIn(parsed: Parsed): boolean {
-    const text = parsed.line;
-    return NETWORK.test(text) || INSTALL.test(text) || URL.test(text);
+function usesNetworkIn({ line }: Parsed): boolean {
+    return NETWORK.test(line) || INSTALL.test(line) || URL.test(line);
 }
 
 function looksLikePath(word: string): boolean {
@@ -280,7 +286,7 @@ function raiseRisk(facts: CommandFacts, verdict: Verdict): void {
 }
 
 export function explainCommand(command: string): CommandFacts {
-    const parsedList = splitCommand(command)
+    const parsedList = splitCommand(command.slice(0, MAX_RAW_SCAN))
         .flatMap((segment) => expandShell(segment))
         .map((segment) => parse(segment));
     const touches = new Set<string>();
@@ -302,10 +308,7 @@ export function explainCommand(command: string): CommandFacts {
 }
 
 function stringField(input: unknown, key: string): string | null {
-    if (typeof input !== 'object' || input === null) {
-        return null;
-    }
-    const value: unknown = Reflect.get(input, key);
+    const value: unknown = Reflect.get(Object(input), key);
     return typeof value === 'string' ? value : null;
 }
 
