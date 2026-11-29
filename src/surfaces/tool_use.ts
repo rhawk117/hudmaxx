@@ -393,7 +393,7 @@ export async function pendingBox(
     });
 }
 
-interface ViewArgs {
+export interface ViewArgs {
     state: State;
     clock: Clock;
     props: ToolUseProps;
@@ -405,7 +405,7 @@ interface ViewArgs {
  * Frames since the call began, from the recorded start and the clock; the
  * frame atom is read so the row redraws while the animation plays.
  */
-async function loadFrameOf(args: ViewArgs): Promise<number | null> {
+export async function loadFrameOf(args: ViewArgs): Promise<number | null> {
     const { state, clock, props, spawnId } = args;
     if (props.tool !== SKILL_TOOL) {
         return null;

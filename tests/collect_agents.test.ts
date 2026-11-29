@@ -4,8 +4,12 @@
  * cleared afterwards, and a report sets its end time. The spawn result reaches
  * the caller unchanged. Writes are captured through a stub of the state write.
  */
-import type { AgentFacts, Args, On } from 'claude-code';
+import type { AgentFacts, Args, On, ToolCall } from 'claude-code';
 import { describe, expect, test } from 'claude-code/testing';
+
+import { finishAgentToolWith } from '../src/signals/collect_agents';
+import type { AgentsDeps } from '../src/signals/collect_agents';
+import { createFakeState } from './support/fake_state';
 
 const START = 5_000;
 const AGENT_ID = 'agent-1';
@@ -54,6 +58,89 @@ function stubAgents(on: On): {
     });
     return { latest: () => latest, during: () => during };
 }
+
+const CALL_ID = 'call-1';
+const CALL_TIME = 2_000;
+
+function agentWithRunningCall(): AgentFacts {
+    return {
+        id: AGENT_ID,
+        name: 'scout',
+        type: 'Explore',
+        model: AGENT_MODEL,
+        startedAt: START,
+        endedAt: null,
+        currentTool: 'Bash',
+        currentTarget: 'false',
+        recent: [
+            {
+                id: CALL_ID,
+                tool: 'Bash',
+                target: 'false',
+                state: 'running',
+                startedAt: START,
+                durationMs: null,
+            },
+        ],
+    };
+}
+
+function feedEntry(status: ToolCall['status']): ToolCall {
+    return {
+        id: CALL_ID,
+        at: START,
+        turn: 1,
+        agentId: AGENT_ID,
+        tool: 'Bash',
+        target: 'false',
+        result: '',
+        sinceTurnMs: null,
+        durationMs: CALL_TIME,
+        status,
+        error: status === 'failed' ? 'exit 1' : null,
+        fingerprint: 'Bash:false',
+    };
+}
+
+async function finishWithFeed(
+    status: ToolCall['status'],
+): Promise<AgentFacts | undefined> {
+    const deps: AgentsDeps = {
+        state: createFakeState(),
+        clock: {
+            now: () => Promise.resolve(START + CALL_TIME),
+            every: () => () => undefined,
+            after: () => () => undefined,
+        },
+    };
+    await deps.state.agents.update(() => [agentWithRunningCall()]);
+    await deps.state.tools.update((tools) => ({
+        ...tools,
+        feed: [feedEntry(status)],
+    }));
+    const call = {
+        agentId: AGENT_ID,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- tool_use_id is the engine's field name
+        tool_use_id: CALL_ID,
+    } as unknown as Args<'tool.call'>;
+    await finishAgentToolWith(deps, call);
+    const agents = await deps.state.agents.get();
+    return agents[0];
+}
+
+describe('finishAgentToolWith', () => {
+    test('marks the call failed when its feed entry failed', async () => {
+        const agent = await finishWithFeed('failed');
+        expect(agent?.recent?.[0]?.state).toBe('failed');
+        expect(agent?.recent?.[0]?.durationMs).toBe(CALL_TIME);
+        expect(agent?.currentTool).toBeNull();
+    });
+
+    test('marks the call done when its feed entry succeeded', async () => {
+        const agent = await finishWithFeed('ok');
+        expect(agent?.recent?.[0]?.state).toBe('done');
+    });
+});
 
 describe('collectAgents', () => {
     test('records a spawned agent and passes the result through', async ($, on) => {
