@@ -12,7 +12,7 @@ import type { ResolveInput, RenderElement } from 'claude-code';
 import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
 import { TWINKLE_FRAMES } from '../palette/sparkle';
 import type { ColorRole } from '../palette/themes';
-import { formatDuration } from '../render/format';
+import { formatDuration, formatElapsed } from '../render/format';
 import { plainBottom, tableRows } from '../render/frame';
 import type { TableColumn } from '../render/frame';
 import type { Cell } from '../render/layout';
@@ -23,6 +23,7 @@ import { agentTypeRole } from './agent_row';
 import { boxTop, hiddenTabKeys } from './box_top';
 import { TABS } from './pane';
 import type { PaneView } from './pane';
+import { cellsWidth } from '../render/layout';
 
 const RUNNING_MARK = TWINKLE_FRAMES[0] ?? '';
 const MAIN_AGENT = 'main';
@@ -33,9 +34,6 @@ const BODY_ROWS = 10;
 const GAP_WIDTH = 2;
 const SIDE_WIDTH = 4;
 const MIN_TARGET = 16;
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const SECOND_DIGITS = 2;
 const GLYPH_WIDTH = 2;
 const PRIORITY = 1;
 
@@ -71,21 +69,6 @@ export interface BoxSource extends Omit<ToolsBoxView, 'turn' | 'agents'> {
 
 function cell(text: string, role: ColorRole): Cell {
     return { text, priority: PRIORITY, role };
-}
-
-function textOf(cells: readonly Cell[]): string {
-    return cells.map((entry) => entry.text).join('');
-}
-
-function cellsWidth(cells: readonly Cell[]): number {
-    return displayWidth(textOf(cells));
-}
-
-function formatElapsed(ms: number): string {
-    const totalSeconds = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
-    const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
-    const seconds = String(totalSeconds % SECONDS_PER_MINUTE);
-    return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
 }
 
 function turnCalls(feed: readonly ToolCall[], turn: number): ToolCall[] {

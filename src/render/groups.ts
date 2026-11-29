@@ -5,7 +5,8 @@
 import { MARKS } from '../palette/glyphs';
 
 import type { Cell } from './layout';
-import { displayWidth, padEnd, truncate } from './width';
+import { padEnd, truncate } from './width';
+import { cellsWidth } from './layout';
 
 export interface Group {
     cells: Cell[];
@@ -16,10 +17,6 @@ export const LABEL_WIDTH = 8;
 
 const CELL_SEPARATOR = ` ${MARKS.dot} `;
 const GROUP_GAP = '   ';
-
-function cellsWidth(cells: readonly Cell[]): number {
-    return displayWidth(cells.map((cell) => cell.text).join(''));
-}
 
 function separatorCell(text: string): Cell {
     return { text, priority: 0, role: 'dim' };

@@ -14,9 +14,9 @@ import { formatPercent, formatResetTime, formatTokens } from '../render/format';
 import { zoneRole } from '../render/gauge';
 import type { Cell } from '../render/layout';
 import { paintCells } from '../render/paint';
-import { displayWidth } from '../render/width';
 import type { HudConfig } from '../signals/config';
 import { COMPACT_AT_PERCENT } from '../signals/context';
+import { cellsWidth } from '../render/layout';
 
 export interface UsageView {
     measure: MeasureState;
@@ -212,10 +212,6 @@ function joinGroups(groups: readonly Cell[][]): Cell[] {
     return cells;
 }
 
-function rowWidth(cells: readonly Cell[]): number {
-    return displayWidth(cells.map((entry) => entry.text).join(''));
-}
-
 function buildRow(view: UsageView, count: number, sizes: TapeSizes): Cell[] {
     const groups = [
         contextGroup(view, sizes.context),
@@ -233,7 +229,7 @@ function contextAlone(view: UsageView, columns: number): Cell[] {
     let row = buildRow(view, 1, { context: 0, limit: 0 });
     for (let width = smallest - 1; width >= 0; width -= 1) {
         row = buildRow(view, 1, { context: width, limit: 0 });
-        if (rowWidth(row) <= columns) {
+        if (cellsWidth(row) <= columns) {
             break;
         }
     }
@@ -249,7 +245,7 @@ export function buildUsageRow(view: UsageView, columns: number): Cell[] {
     for (const count of GROUP_COUNTS) {
         for (const sizes of SIZES) {
             const row = buildRow(view, count, sizes);
-            if (rowWidth(row) <= columns) {
+            if (cellsWidth(row) <= columns) {
                 return row;
             }
         }

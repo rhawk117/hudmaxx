@@ -17,6 +17,16 @@ export interface Cell extends Segment {
     italic?: boolean;
 }
 
+/** The cells' text joined, as the engine draws the row. */
+export function cellsText(cells: readonly Segment[]): string {
+    return cells.map((cell) => cell.text).join('');
+}
+
+/** Columns the joined cells take; measured joined so a joiner at a boundary counts once. */
+export function cellsWidth(cells: readonly Segment[]): number {
+    return displayWidth(cellsText(cells));
+}
+
 function rowWidth(segments: readonly Segment[], separator: string): number {
     const texts = segments.map((segment) => segment.text);
     return displayWidth(texts.join(separator));

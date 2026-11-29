@@ -15,7 +15,7 @@ import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { ColorRole } from '../palette/themes';
-import { formatTokens } from '../render/format';
+import { formatElapsed, formatTokens } from '../render/format';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
@@ -32,9 +32,6 @@ const NAME_COLUMNS = 20;
 const TARGET_COLUMNS = 24;
 const UNKNOWN_WORD = 'working';
 const THINKING_MODE = 'thinking';
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const SECOND_DIGITS = 2;
 
 const WORDS: ReadonlyMap<string, string> = new Map([
     ['requesting', 'sending'],
@@ -83,14 +80,6 @@ function agentCell(
         priority,
         role: agentTypeRole(agent.type),
     };
-}
-
-/** Elapsed time as m:ss, for example 0:23. */
-export function formatElapsed(ms: number): string {
-    const totalSeconds = Math.floor(ms / MS_PER_SECOND);
-    const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
-    const seconds = String(totalSeconds % SECONDS_PER_MINUTE);
-    return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
 }
 
 function wordSpans(view: SpinnerView): SpinnerSpan[] {

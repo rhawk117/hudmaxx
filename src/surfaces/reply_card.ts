@@ -34,6 +34,7 @@ import type { HudConfig } from '../signals/config';
 
 import { replyFooterCells } from './reply_footer';
 import { drawSummary } from './thinking';
+import { formatElapsed } from '../render/format';
 
 const SEPARATOR = ` ${MARKS.dot} `;
 const MAIN_AGENT = 'main';
@@ -42,9 +43,6 @@ const FALLBACK_COLUMNS = 80;
 const BODY_PAD = 1;
 const PADDED_SIDES = 2;
 const BORDER_SIDES = 2;
-const SECONDS_WIDTH = 2;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
 const TAIL_FRAME = 9;
 const CORNERS = new RegExp(`^${BOX.topLeft}|${BOX.topRight}$`, 'u');
 const LABELS = { note: 'Note', warning: 'Warning' } as const;
@@ -97,13 +95,6 @@ function agentNameOf(
 export interface ReplyHeader {
     title: Cell[];
     tail: Cell[];
-}
-
-function elapsedText(ms: number): string {
-    const total = Math.max(0, Math.floor(ms / MS_PER_SECOND));
-    const minutes = String(Math.floor(total / SECONDS_PER_MINUTE));
-    const seconds = String(total % SECONDS_PER_MINUTE);
-    return `${minutes}:${seconds.padStart(SECONDS_WIDTH, '0')}`;
 }
 
 function optionalCell(
@@ -161,7 +152,7 @@ export function replyHeaderCells(
     if (view.stats === null || view.turn === null) {
         return { title: [agent], tail: [] };
     }
-    const elapsed = elapsedText(view.stats.apiMs);
+    const elapsed = formatElapsed(view.stats.apiMs);
     const tail: Cell[] = [{ text: elapsed, priority: 1, role: 'dim' }];
     const room = columns - TAIL_FRAME - displayWidth(elapsed);
     const fitted = fitSegments(

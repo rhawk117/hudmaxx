@@ -16,6 +16,14 @@ const SUB_CENT_DIGITS = 3;
 const CENT_DIGITS = 2;
 const PAD_WIDTH = 2;
 
+/** Elapsed time as m:ss, for example 0:23; a negative span reads 0:00. */
+export function formatElapsed(ms: number): string {
+    const total = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
+    const minutes = String(Math.floor(total / SECONDS_PER_MINUTE));
+    const seconds = String(total % SECONDS_PER_MINUTE);
+    return `${minutes}:${seconds.padStart(PAD_WIDTH, '0')}`;
+}
+
 const clockFormat = new Intl.DateTimeFormat('en-US', {
     timeZone: TIME_ZONE,
     hourCycle: 'h23',

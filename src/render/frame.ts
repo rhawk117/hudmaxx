@@ -6,7 +6,7 @@
 import { BOX } from '../palette/glyphs';
 import type { ColorRole } from '../palette/themes';
 
-import { fitSegments } from './layout';
+import { cellsWidth, fitSegments } from './layout';
 import type { Cell } from './layout';
 import { displayWidth, padEnd, padStart, truncate } from './width';
 
@@ -30,14 +30,6 @@ const MIN_PLAIN = 2;
 
 function frameCell(text: string): Cell {
     return { text, priority: FRAME_PRIORITY, role: BORDER_ROLE };
-}
-
-function cellsWidth(cells: readonly Cell[]): number {
-    let total = 0;
-    for (const cell of cells) {
-        total += displayWidth(cell.text);
-    }
-    return total;
 }
 
 /**

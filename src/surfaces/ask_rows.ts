@@ -13,7 +13,7 @@ import type {
 import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import type { ColorRole, Theme } from '../palette/themes';
-import { formatDuration } from '../render/format';
+import { formatDuration, formatElapsed } from '../render/format';
 import { LABEL_WIDTH, labelledRow } from '../render/groups';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
@@ -23,9 +23,6 @@ import { closestAnswer } from '../signals/question_match';
 
 const MIN_WHY = 8;
 const PRIORITY = { first: 3, second: 2, last: 1 } as const;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
-const SECOND_DIGITS = 2;
 
 const SENTENCE_BREAK = /(?<=[.;!])\s+/u;
 const COST_WORDS =
@@ -184,13 +181,6 @@ function historyRow(ctx: RowContext): Cell[] {
     return factRow(ctx, { label: 'history', cells: [cell(shown, 'text')] });
 }
 
-function countdown(ms: number): string {
-    const seconds = Math.floor(ms / MS_PER_SECOND);
-    const minutes = String(Math.floor(seconds / SECONDS_PER_MINUTE));
-    const rest = String(seconds % SECONDS_PER_MINUTE);
-    return `${minutes}:${rest.padStart(SECOND_DIGITS, '0')}`;
-}
-
 function cacheRow(ctx: RowContext): Cell[] {
     const { msLeft } = summarizeCache(ctx.view.step.requests, ctx.view.now);
     if (msLeft === null) {
@@ -202,7 +192,7 @@ function cacheRow(ctx: RowContext): Cell[] {
             cells: [cell(`${MARKS.cache} cold`, 'bad')],
         });
     }
-    const warm = `${MARKS.cache} warm ${countdown(msLeft)}`;
+    const warm = `${MARKS.cache} warm ${formatElapsed(msLeft)}`;
     const cells = [cell(warm, 'ok')];
     let hintRows = 1;
     if (ctx.plan.hint) {

@@ -18,7 +18,7 @@ import {
 } from '../palette/glyphs';
 import type { ColorRole } from '../palette/themes';
 import { twinkle } from '../render/animate';
-import { formatDuration } from '../render/format';
+import { formatDuration, formatElapsed } from '../render/format';
 import { plainBottom, titledTop } from '../render/frame';
 import type { Cell } from '../render/layout';
 import { stripControl } from '../render/clean';
@@ -27,6 +27,7 @@ import type { SpanRole } from '../render/lex_bash';
 import { displayWidth, padEnd, truncate } from '../render/width';
 
 import { agentTypeRole } from './agent_row';
+import { cellsText, cellsWidth } from '../render/layout';
 
 export type TreeState = 'running' | 'ok' | 'failed';
 
@@ -93,9 +94,6 @@ const GAP = 2;
 const GLYPH_WIDTH = 2;
 const MIN_TARGET = 12;
 const SIDE_WIDTH = 4;
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const SECOND_DIGITS = 2;
 const AGENT_TOOL = 'Agent';
 const BASH_TOOL = 'Bash';
 const ELLIPSIS = '…';
@@ -124,14 +122,6 @@ function cell(text: string, role: ColorRole): Cell {
     return { text: stripControl(text), priority: PRIORITY, role };
 }
 
-function textOf(cells: readonly Cell[]): string {
-    return cells.map((entry) => entry.text).join('');
-}
-
-function cellsWidth(cells: readonly Cell[]): number {
-    return displayWidth(textOf(cells));
-}
-
 /**
  * The command as coloured cells: cut to MAX_COMMAND, then lexed. Joining the
  * cell texts gives back the cut command, each control character a space.
@@ -153,7 +143,7 @@ function clipCells(cells: readonly Cell[], budget: number): Cell[] {
     if (cellsWidth(cells) <= room) {
         return [...cells];
     }
-    const cut = truncate(textOf(cells), room);
+    const cut = truncate(cellsText(cells), room);
     if (cut === '') {
         return [];
     }
@@ -181,13 +171,6 @@ function fillCells(cells: readonly Cell[], size: number): Cell[] {
         return clipped;
     }
     return [...clipped, cell(' '.repeat(short), 'text')];
-}
-
-function formatElapsed(ms: number): string {
-    const total = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
-    const minutes = Math.floor(total / SECONDS_PER_MINUTE);
-    const seconds = String(total % SECONDS_PER_MINUTE);
-    return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
 }
 
 function countCalls(calls: readonly TreeCall[]): {

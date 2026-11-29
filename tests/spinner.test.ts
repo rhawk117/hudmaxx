@@ -7,12 +7,9 @@ import { describe, expect, mock, test } from 'claude-code/testing';
 
 import { defaults } from '../src/adapter/state';
 import type { AgentFacts } from '../src/adapter/state';
+import { formatElapsed } from '../src/render/format';
 import { displayWidth } from '../src/render/width';
-import {
-    formatElapsed,
-    spinnerSpans,
-    spinnerWord,
-} from '../src/surfaces/spinner';
+import { spinnerSpans, spinnerWord } from '../src/surfaces/spinner';
 
 function agent(
     id: string,
@@ -178,6 +175,7 @@ describe('spinnerSpans animation', () => {
     test('prints elapsed time as m:ss', () => {
         expect(formatElapsed(23000)).toBe('0:23');
         expect(formatElapsed(605000)).toBe('10:05');
+        expect(formatElapsed(-500)).toBe('0:00');
     });
 });
 

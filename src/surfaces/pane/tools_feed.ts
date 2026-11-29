@@ -7,7 +7,7 @@
  */
 import { MARKS, statusGlyph, toolGlyph } from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
-import { formatDuration } from '../../render/format';
+import { formatDuration, formatElapsed } from '../../render/format';
 import { tableRows } from '../../render/frame';
 import type { TableColumn } from '../../render/frame';
 import type { Cell } from '../../render/layout';
@@ -22,9 +22,6 @@ const NO_DURATION = '-';
 const GAP_WIDTH = 2;
 const GLYPH_INDENT = 2;
 const MIN_TARGET = 16;
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const SECOND_DIGITS = 2;
 
 const TIME = 0;
 const AGENT = 1;
@@ -56,13 +53,6 @@ function turnStarts(feed: readonly ToolCall[]): Map<number, number> {
         }
     }
     return starts;
-}
-
-function formatElapsed(ms: number): string {
-    const totalSeconds = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
-    const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
-    const seconds = String(totalSeconds % SECONDS_PER_MINUTE);
-    return `${String(minutes)}:${seconds.padStart(SECOND_DIGITS, '0')}`;
 }
 
 function agentOf(

@@ -319,7 +319,7 @@ function plainCells(view: StandaloneView): RowCell[] {
     return cells;
 }
 
-function cellsWidth(cells: readonly RowCell[]): number {
+function gappedWidth(cells: readonly RowCell[]): number {
     let total = 0;
     for (const [index, cell] of cells.entries()) {
         const gap = index === 0 || cell.glued === true ? 0 : 1;
@@ -335,7 +335,7 @@ function fitFlexible(cells: readonly RowCell[], columns: number): RowCell[] {
         return [...cells];
     }
     const rest = cells.filter((cell) => cell !== flex);
-    const room = columns - cellsWidth(rest) - 1;
+    const room = columns - gappedWidth(rest) - 1;
     if (room < MIN_TARGET_COLUMNS) {
         return rest;
     }

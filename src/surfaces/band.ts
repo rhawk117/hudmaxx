@@ -24,10 +24,10 @@ import { MARKS, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
-import { formatDuration } from '../render/format';
+import { formatDuration, formatElapsed } from '../render/format';
 import { fitRow, groupCells, withTail } from '../render/groups';
 import type { Group } from '../render/groups';
-import { displayWidth, truncate } from '../render/width';
+import { truncate } from '../render/width';
 import { aboveRow } from './usage_row';
 import type { Cell } from '../render/layout';
 import { paintCell } from '../render/paint';
@@ -42,14 +42,13 @@ import { agentTypeRole } from './agent_row';
 import { bandWidth } from './box_top';
 import { tabKeys } from './pane';
 import { toolsBoxTree } from './tools_box';
+import { cellsWidth } from '../render/layout';
 
 const COLUMN_GAP = 2;
 
 const FIVE_HOUR = 'five_hour';
 const SEVEN_DAY = 'seven_day';
 const GROUP_GAP_WIDTH = 3;
-const SECONDS_PER_MINUTE = 60;
-const MS_PER_SECOND = 1000;
 
 const PRIORITY = {
     badge: 5,
@@ -61,7 +60,6 @@ const PRIORITY = {
 
 const MAX_AGENT_CELLS = 3;
 const TARGET_COLUMNS = 24;
-const PAD = 2;
 const MIN_TARGET = 8;
 const TARGET_STEP = 4;
 
@@ -87,11 +85,7 @@ function elapsedCell(view: BandView): Cell {
     const { turn, now } = view;
     const running = turn.isRunning && turn.startedAt !== null;
     const ms = running ? now - (turn.startedAt ?? now) : (turn.lastWallMs ?? 0);
-    const seconds = Math.floor(Math.max(0, ms) / MS_PER_SECOND);
-    const minutes = Math.floor(seconds / SECONDS_PER_MINUTE);
-    const rest = String(seconds % SECONDS_PER_MINUTE).padStart(PAD, '0');
-    const text = `${String(minutes)}:${rest}`;
-    return { text, priority: PRIORITY.elapsed, role: 'dim' };
+    return { text: formatElapsed(ms), priority: PRIORITY.elapsed, role: 'dim' };
 }
 
 function newestRunning(feed: readonly ToolCall[]): ToolCall | null {
@@ -238,7 +232,7 @@ export function bandCells(view: BandView, columns: number): Cell[] {
     const tails = healthTail(view);
     let row: Cell[] = [];
     for (const tail of tails) {
-        const width = displayWidth(tail.map((cell) => cell.text).join(''));
+        const width = cellsWidth(tail);
         const head = fitHead(view, columns - width - GROUP_GAP_WIDTH);
         row = withTail(head, tail, columns);
         if (hasActivity(head)) {
