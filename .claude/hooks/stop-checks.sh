@@ -4,7 +4,7 @@
 # A clean tree, a missing toolchain or a second stop attempt in a row (stop_hook_active) exits 0.
 set -uo pipefail
 
-# shellcheck source=common.sh
+# shellcheck source=SCRIPTDIR/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 readonly OUTPUT_LINES=40

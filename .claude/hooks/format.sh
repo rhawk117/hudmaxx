@@ -3,7 +3,7 @@
 # Exit 2 with Prettier's or the linter's remaining errors on stderr so Claude fixes them; unsupported files exit 0 quietly.
 set -uo pipefail
 
-# shellcheck source=common.sh
+# shellcheck source=SCRIPTDIR/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 readonly PRETTIER_CACHE=".cache/prettier/cache.json"

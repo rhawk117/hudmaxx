@@ -3,7 +3,7 @@
 # Suppression lines before and after the edit are compared, so keeping or moving an existing one does not ask.
 set -uo pipefail
 
-# shellcheck source=common.sh
+# shellcheck source=SCRIPTDIR/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 readonly DIRECTIVE='(eslint|oxlint)-disable|eslint[[:space:]]+[@a-z]|@ts-(ignore|expect-error|nocheck)|prettier-ignore|markdownlint-(disable|configure-file)|shellcheck[[:space:]]+disable|zizmor:[[:space:]]*ignore|(v8|c8|istanbul)[[:space:]]+ignore'
