@@ -9,9 +9,9 @@
         "node": ">=24"
     },
     "scripts": {
-        "lint": "oxlint src tests types && eslint src tests types",
+        "lint": "prek run --all-files --group lint",
         "typecheck": "tsc -p .",
-        "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+        "format": "prek run --all-files --group format",
         "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
         "test": "claude plugin test ."
     },
