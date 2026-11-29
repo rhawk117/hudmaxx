@@ -19,5 +19,6 @@ lint: ## Run the prek lint hooks on all files
 typecheck: ## Run tsc for typechecking
 	$(BUN) run typecheck
 
-test: ## Run the plugin tests (claude plugin test .)
+test: ## Run the plugin tests (claude plugin test .) and the shell-script tests (bun test)
 	$(BUN) run test
+	$(BUN) run test:scripts

@@ -132,6 +132,9 @@ jobs:
               with:
                   claude-code-version: ${{ env.CLAUDE_CODE_VERSION }}
 
+            - name: Run Shell Script Tests
+              run: bun run test:scripts
+
     workflow-narrator:
         name: 🔉 Workflow Narrator
         needs: [labeler, quality-checks, plugin-checks]

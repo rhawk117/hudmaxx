@@ -5,12 +5,12 @@ paths:
 ---
 
 <scope>
-Governs test files and test support code when Claude reads, writes or edits them: every `*.test.ts` file in `tests/` and the helpers in `tests/support/`. The TypeScript conventions in `.claude/rules/typescript.md` also apply to these files; this file adds what is specific to tests. Tests run under `claude plugin test .` (`make test`, `bun run test`).
+Governs test files and test support code when Claude reads, writes or edits them: every `*.test.ts` file in `tests/` and the helpers in `tests/support/`. The TypeScript conventions in `.claude/rules/typescript.md` also apply to these files; this file adds what is specific to tests. Tests run under `claude plugin test .` (`make test`, `bun run test`). A second suite, the shell-script tests in `.github/tests/*.spec.ts`, runs under `bun test` (`bun run test:scripts`); `make test` runs both. Those specs import `node:test` or `bun:test` helpers instead of `claude-code/testing`, because they spawn the repository's shell scripts and the plugin runner does not collect them.
 </scope>
 
 <conventions>
-1. Must put each test file in `tests/` as `tests/<module>.test.ts` and shared fakes and helpers in `tests/support/`, because `claude plugin test .` collects tests from `tests/` and a test anywhere else never runs.
-2. Must import the test API from `claude-code/testing`, as in `import { describe, expect, test } from 'claude-code/testing'`, because that module is what `claude plugin test` provides and no other runner is installed.
+1. Must put each plugin test file in `tests/` as `tests/<module>.test.ts` and shared fakes and helpers in `tests/support/`, because `claude plugin test .` collects tests from `tests/` and a test anywhere else never runs. The one exception is the shell-script suite, whose `*.spec.ts` files live in `.github/tests/` and run under `bun test`.
+2. Must import the test API from `claude-code/testing` in plugin tests, as in `import { describe, expect, test } from 'claude-code/testing'`, because that module is what `claude plugin test` provides. The shell-script suite in `.github/tests/` is the exception and uses `node:test` with `bun test`.
 3. Must test behavior through a module's exported API, never private members or internal calls, because a test that breaks when the implementation changes but the behavior does not is noise.
 4. Must keep arrangement in helper functions so each test body reads as one scenario and one expectation, and must name a helper for the outcome it proves, because the reader should see what is being tested before how it is set up.
 5. Must pass fakes into the code under test through its parameters instead of replacing modules, because injected fakes keep the dependency visible in the code under test.
@@ -83,7 +83,7 @@ for (const { name, input, expected } of cases) {
 - A test that reads a private field through bracket access or asserts how many times an internal helper was called; assert on the returned or observable result.
 - A module-level variable that several tests mutate; build it per test.
 - A partial fake cast with `as unknown as` to the real type; write a fake that implements the interface.
-- A test file outside `tests/`; `claude plugin test .` never collects it.
+- A plugin test file outside `tests/`; `claude plugin test .` never collects it. Shell-script specs belong in `.github/tests/`, where `bun run test:scripts` runs them.
 - When an existing test already breaks a convention, apply the conventions to the tests being written or changed, and name the others in the reply without rewriting them.
 
 </anti_patterns>
