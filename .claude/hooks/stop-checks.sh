@@ -4,15 +4,13 @@
 # A clean tree, a missing toolchain or a second stop attempt in a row (stop_hook_active) exits 0.
 set -uo pipefail
 
-readonly PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 readonly OUTPUT_LINES=40
 
 stop_hook_active() {
   jq -e '.stop_hook_active == true' >/dev/null 2>&1
-}
-
-toolchain_ready() {
-  command -v bun >/dev/null 2>&1 && [[ -d node_modules ]]
 }
 
 changed_files() {

@@ -3,7 +3,9 @@
 # Suppression lines before and after the edit are compared, so keeping or moving an existing one does not ask.
 set -uo pipefail
 
-readonly PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 readonly DIRECTIVE='(eslint|oxlint)-disable|eslint[[:space:]]+[@a-z]|@ts-(ignore|expect-error|nocheck)|prettier-ignore|markdownlint-(disable|configure-file)|shellcheck[[:space:]]+disable|zizmor:[[:space:]]*ignore|(v8|c8|istanbul)[[:space:]]+ignore'
 # Comment openers: // and /* for TypeScript and JavaScript, # for shell and YAML, <!-- for Markdown.
 readonly SUPPRESSION="(//|/\\*+|#|<!--)[[:space:]]*($DIRECTIVE)"
@@ -31,10 +33,7 @@ main() {
   payload=$(cat)
   file_path=$(jq -er '.tool_input.file_path // empty' <<<"$payload" 2>/dev/null) || exit 0
 
-  case "$file_path" in
-    "$PROJECT_DIR"/*) ;;
-    *) exit 0 ;;
-  esac
+  in_project "$file_path" || exit 0
 
   case "$file_path" in
     *.ts | *.mts | *.cts | *.js | *.mjs | *.cjs | *.sh | *.bash | *.yml | *.yaml | *.md) ;;

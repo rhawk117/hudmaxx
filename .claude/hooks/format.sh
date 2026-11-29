@@ -3,16 +3,14 @@
 # Exit 2 with Prettier's or the linter's remaining errors on stderr so Claude fixes them; unsupported files exit 0 quietly.
 set -uo pipefail
 
-readonly PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
+# shellcheck source=common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
 readonly PRETTIER_CACHE=".cache/prettier/cache.json"
 readonly ESLINT_CACHE=".cache/eslint/"
 
 edited_file() {
   jq -er '.tool_input.file_path // empty' 2>/dev/null
-}
-
-toolchain_ready() {
-  command -v bun >/dev/null 2>&1 && [[ -d node_modules ]]
 }
 
 run_prettier() {
@@ -41,10 +39,7 @@ main() {
   file_path=$(edited_file) || exit 0
   [[ -f "$file_path" ]] || exit 0
 
-  case "$file_path" in
-    "$PROJECT_DIR"/*) ;;
-    *) exit 0 ;;
-  esac
+  in_project "$file_path" || exit 0
 
   case "$file_path" in
     *.ts | *.js | *.mjs | *.json | *.jsonc | *.md | *.yml | *.yaml) ;;
