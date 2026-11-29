@@ -2,7 +2,7 @@
  * Entry module of the hudmaxx mod. Claude Code calls register once when the
  * plugin loads.
  */
-import type { On } from 'claude-code';
+import type { Args, EngineInterface, On } from 'claude-code';
 
 import { guarded } from './adapter/guard';
 import {
@@ -34,6 +34,7 @@ import {
     finishToolCall,
     resetToolLoop,
 } from './signals/collect_tools';
+import type { Started, ToolOutcome } from './signals/collect_tools';
 import { recordTurnComplete, recordTurnStart } from './signals/collect_turn';
 import { parseConfig } from './signals/config';
 import type { HudConfig } from './signals/config';
@@ -139,6 +140,22 @@ function registerStepEvents(on: On): void {
     });
 }
 
+interface FinishedCall {
+    readonly e: Args<'tool.call'>;
+    readonly open: Started | null;
+    readonly outcome: ToolOutcome;
+}
+
+async function finishCall(
+    $: EngineInterface,
+    call: FinishedCall,
+): Promise<void> {
+    const { e, open, outcome } = call;
+    await guarded($, 'finishToolCall', () => finishToolCall($, open, outcome));
+    await guarded($, 'settlePermission', () => settlePermission($, e, outcome));
+    await guarded($, 'finishAgentTool', () => finishAgentTool($, e));
+}
+
 function registerToolEvents(on: On, config: HudConfig): void {
     on('tool.call', async ($, e, next) => {
         const open = await guarded($, 'beginToolCall', () =>
@@ -150,24 +167,14 @@ function registerToolEvents(on: On, config: HudConfig): void {
         try {
             reply = await next(e);
         } catch (error) {
-            const outcome = { kind: 'failure', error } as const;
-            await guarded($, 'finishToolCall', () =>
-                finishToolCall($, open, outcome),
-            );
-            await guarded($, 'settlePermission', () =>
-                settlePermission($, e, outcome),
-            );
-            await guarded($, 'finishAgentTool', () => finishAgentTool($, e));
+            await finishCall($, {
+                e,
+                open,
+                outcome: { kind: 'failure', error },
+            });
             throw error;
         }
-        const outcome = { kind: 'reply', reply } as const;
-        await guarded($, 'finishToolCall', () =>
-            finishToolCall($, open, outcome),
-        );
-        await guarded($, 'settlePermission', () =>
-            settlePermission($, e, outcome),
-        );
-        await guarded($, 'finishAgentTool', () => finishAgentTool($, e));
+        await finishCall($, { e, open, outcome: { kind: 'reply', reply } });
         await guarded($, 'recordAnswers', () => recordAnswers($, e, reply));
         return reply;
     }).catch(($, e, next) => next(e));
