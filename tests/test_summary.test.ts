@@ -1,0 +1,125 @@
+/**
+ * The `claude plugin test` report parser and its Markdown summary.
+ */
+import { describe, expect, test } from 'claude-code/testing';
+
+import {
+    parseClaudeTestOutput,
+    type RecognisedReport,
+} from '../.github/actions/test-suite/claude_test_report';
+import { renderSummary } from '../.github/actions/test-suite/summary_markdown';
+import { FAILING_RUN, PASSING_RUN } from './support/claude_test_output';
+
+function recognised(text: string): RecognisedReport {
+    const report = parseClaudeTestOutput(text);
+    if (report.kind !== 'recognised') {
+        throw new Error('expected a recognised report');
+    }
+    return report;
+}
+
+describe('parseClaudeTestOutput', () => {
+    test('reads per-file and per-test results of a passing run', () => {
+        const report = recognised(PASSING_RUN);
+        expect(report.files.map((entry) => entry.file)).toEqual([
+            'tests/activity.test.ts',
+            'tests/adapter_ui.test.ts',
+        ]);
+        expect(report.files[1]?.tests).toEqual([
+            {
+                name: 'createUi > shows a toast through the adapter',
+                passed: true,
+            },
+            {
+                name: 'truncate > returns an empty string for no columns',
+                passed: true,
+            },
+        ]);
+        expect(report.failures).toEqual([]);
+    });
+
+    test('reads the runner totals line values', () => {
+        expect(recognised(PASSING_RUN).reported).toEqual({
+            pass: 740,
+            fail: 0,
+            tests: 740,
+            files: 95,
+            durationSeconds: 28.09,
+        });
+    });
+
+    test('counts totals from the parsed tests', () => {
+        expect(recognised(PASSING_RUN).totals).toEqual({
+            pass: 4,
+            fail: 0,
+            tests: 4,
+            files: 2,
+            durationSeconds: 28.09,
+        });
+    });
+
+    test('names a failure with its file, test and message', () => {
+        const report = recognised(FAILING_RUN);
+        expect(report.failures).toHaveLength(1);
+        expect(report.failures[0]?.file).toBe('tests/explain_command.test.ts');
+        expect(report.failures[0]?.test).toBe(
+            'explainCommand > a 400,000-character command is explained fast and stays high risk',
+        );
+        expect(report.failures[0]?.message).toContain('Expected: < 100');
+        expect(report.failures[0]?.message).not.toContain('(pass)');
+        expect(report.reported.fail).toBe(1);
+        expect(report.totals.fail).toBe(1);
+    });
+
+    test('keeps passing tests that follow a failure in the same file', () => {
+        const entry = recognised(FAILING_RUN).files[1];
+        expect(entry?.tests.map((item) => item.passed)).toEqual([false, true]);
+    });
+
+    test('reads a duration printed in milliseconds', () => {
+        const report = recognised(
+            'a.test.ts:\n(pass) x [1ms]\n\n 1 pass\n 0 fail\nRan 1 test across 1 file. [250.00ms]\n',
+        );
+        expect(report.reported.durationSeconds).toBe(0.25);
+    });
+
+    test('returns unrecognised for output that is not a test run', () => {
+        expect(parseClaudeTestOutput('Error: plugin not found')).toEqual({
+            kind: 'unrecognised',
+        });
+        expect(parseClaudeTestOutput('')).toEqual({ kind: 'unrecognised' });
+    });
+});
+
+describe('renderSummary', () => {
+    test('a passing run gets a totals line and no failure table', () => {
+        const markdown = renderSummary(parseClaudeTestOutput(PASSING_RUN));
+        expect(markdown).toContain('claude plugin test passed 740 tests');
+        expect(markdown).toContain('**Duration** 28.09s');
+        expect(markdown).not.toContain('Failing tests');
+    });
+
+    test('a failing run lists each failing test in a table', () => {
+        const markdown = renderSummary(parseClaudeTestOutput(FAILING_RUN));
+        expect(markdown).toContain('1 failed');
+        expect(markdown).toContain('| File | Test | Message |');
+        expect(markdown).toContain(
+            '| `tests/explain_command.test.ts` | explainCommand > a 400,000-character command is explained fast and stays high risk | AssertionError: expect(received).toBeLessThan() |',
+        );
+    });
+
+    test('table cells escape pipes', () => {
+        const markdown = renderSummary(
+            parseClaudeTestOutput(
+                'a.test.ts:\n(fail) a | b [1ms]\n  boom\n\n 0 pass\n 1 fail\nRan 1 test across 1 file. [1.00s]\n',
+            ),
+        );
+        expect(markdown).toContain('a \\| b');
+    });
+
+    test('unrecognised output renders a warning', () => {
+        expect(renderSummary({ kind: 'unrecognised' })).toContain(
+            'not recognised',
+        );
+    });
+});
