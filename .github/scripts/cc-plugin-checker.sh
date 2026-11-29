@@ -21,18 +21,11 @@ validate_plugin() {
   echo "::endgroup::"
 }
 
-test_plugin() {
-  echo "::group::Test plugin"
-  claude plugin test .
-  echo "::endgroup::"
-}
-
 main() {
   [[ $# -eq 1 ]] || usage
   cd "$(git rev-parse --show-toplevel)"
   install_claude_code "$1"
   validate_plugin
-  test_plugin
 }
 
 main "$@"
