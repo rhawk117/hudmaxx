@@ -22,7 +22,13 @@ import type { Deps } from '../adapter/deps';
 import type { HudState as State } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
 import { faceFor } from '../palette/faces';
-import { AGENT_BAR, MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import {
+    AGENT_BAR,
+    MARKS,
+    statusGlyph,
+    statusRole,
+    toolGlyph,
+} from '../palette/glyphs';
 import type { GlyphSet } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
@@ -88,11 +94,10 @@ function markCell(props: ToolUseProps, glyphs: GlyphSet): RowCell {
             role: 'warn',
         };
     }
-    const roles = { failed: 'bad', running: 'warn', ok: 'ok' } as const;
     return {
         text: statusGlyph(status, glyphs),
         priority: PRIORITY.mark,
-        role: roles[status],
+        role: statusRole(status),
     };
 }
 

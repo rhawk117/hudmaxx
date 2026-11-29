@@ -9,7 +9,7 @@ import type { On } from 'claude-code';
 import { createDeps } from '../adapter/deps';
 import type { AgentFacts } from '../adapter/state';
 import { faceFor } from '../palette/faces';
-import { statusGlyph, toolGlyph } from '../palette/glyphs';
+import { statusGlyph, statusRole, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet, Status } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
 import type { ColorRole } from '../palette/themes';
@@ -130,7 +130,7 @@ export function agentRowCells(view: AgentRowView, columns: number): Cell[] {
         {
             text: statusGlyph(view.status, view.glyphs),
             priority: PRIORITY.status,
-            role: view.status === 'failed' ? 'bad' : 'ok',
+            role: statusRole(view.status),
         },
         faceCell(view),
         {

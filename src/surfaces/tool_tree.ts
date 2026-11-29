@@ -14,6 +14,7 @@ import {
     MARKS,
     TREE_GLYPHS,
     statusGlyph,
+    statusRole,
     toolGlyph,
 } from '../palette/glyphs';
 import type { ColorRole } from '../palette/themes';
@@ -231,8 +232,7 @@ function markCell(call: TreeCall, input: ToolTreeInput): Cell {
     if (call.state === 'running') {
         return cell('', 'dim');
     }
-    const role: ColorRole = call.state === 'failed' ? 'bad' : 'ok';
-    return cell(statusGlyph(call.state, input.glyphs), role);
+    return cell(statusGlyph(call.state, input.glyphs), statusRole(call.state));
 }
 
 function agentTarget(agent: TreeAgent, input: ToolTreeInput): Cell[] {

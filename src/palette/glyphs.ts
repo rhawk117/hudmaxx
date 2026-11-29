@@ -267,3 +267,16 @@ export function branchGlyph(set: GlyphSet): string {
 export function statusGlyph(status: Status, set: GlyphSet): string {
     return GLYPH_SETS[set].status[status];
 }
+
+const STATUS_ROLES: Readonly<Record<Status, ColorRole>> = {
+    running: 'warn',
+    ok: 'ok',
+    failed: 'bad',
+    idle: 'dim',
+    waiting: 'warn',
+};
+
+/** The colour role a status mark is painted in, the same on every surface. */
+export function statusRole(status: Status): ColorRole {
+    return STATUS_ROLES[status];
+}

@@ -9,7 +9,7 @@ import type { AgentFacts, ToolCall, TurnState } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
 import type { HudState } from '../adapter/state';
 import type { ResolveInput, RenderElement } from 'claude-code';
-import { MARKS, statusGlyph, toolGlyph } from '../palette/glyphs';
+import { MARKS, statusGlyph, statusRole, toolGlyph } from '../palette/glyphs';
 import { TWINKLE_FRAMES } from '../palette/sparkle';
 import type { ColorRole } from '../palette/themes';
 import { formatDuration, formatElapsed } from '../render/format';
@@ -108,8 +108,7 @@ function markCell(view: ToolsBoxView, call: ToolCall): Cell {
     if (call.status === 'running') {
         return cell('', 'dim');
     }
-    const role: ColorRole = call.status === 'failed' ? 'bad' : 'ok';
-    return cell(statusGlyph(call.status, view.glyphs), role);
+    return cell(statusGlyph(call.status, view.glyphs), statusRole(call.status));
 }
 
 function rawRow(view: ToolsBoxView, call: ToolCall, start: number): Cell[] {

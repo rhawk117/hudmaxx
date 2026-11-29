@@ -5,7 +5,12 @@
  * a running call draws in the accent color. Narrow panes drop whole columns
  * (result, then agent, then time). Pure: the view comes in, rows of cells go out.
  */
-import { MARKS, statusGlyph, toolGlyph } from '../../palette/glyphs';
+import {
+    MARKS,
+    statusGlyph,
+    statusRole,
+    toolGlyph,
+} from '../../palette/glyphs';
 import type { ColorRole } from '../../palette/themes';
 import { formatDuration, formatElapsed } from '../../render/format';
 import { tableRows } from '../../render/frame';
@@ -66,14 +71,9 @@ function agentOf(
     return { name: agent.name, role: agentTypeRole(agent.type) };
 }
 
-function statusRole(call: ToolCall): ColorRole {
-    if (call.status === 'failed') {
-        return 'bad';
-    }
-    if (call.status === 'running') {
-        return 'accent';
-    }
-    return 'ok';
+/** NOTE:: the feed paints a running call in the accent hue, not the shared warn role. */
+function feedStatusRole(call: ToolCall): ColorRole {
+    return call.status === 'running' ? 'accent' : statusRole(call.status);
 }
 
 function durationText(call: ToolCall, now: number): string {
@@ -109,7 +109,7 @@ function rawRow(view: PaneView, call: ToolCall, start: number): Cell[] {
         cell(call.target, tint('text')),
         cell(resultText(call), tint('dim')),
         cell(durationText(call, view.now), tint('dim')),
-        cell(statusGlyph(call.status, view.glyphs), statusRole(call)),
+        cell(statusGlyph(call.status, view.glyphs), feedStatusRole(call)),
     ];
 }
 
