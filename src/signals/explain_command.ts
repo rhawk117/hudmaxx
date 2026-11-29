@@ -14,7 +14,7 @@ import {
     SHELLS,
     SHORT_FLAGS,
     simpleCommands,
-} from './explain_long';
+} from './shell_split';
 import { TOOL } from './tool_names';
 
 export type Risk = 'low' | 'medium' | 'high';

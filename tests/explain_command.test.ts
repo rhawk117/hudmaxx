@@ -239,6 +239,18 @@ describe('explainCommand at any length', () => {
         expect(explainCommand(long)).toEqual(explainCommand(pipe));
     });
 
+    test('a hash inside a word does not hide the command after it', () => {
+        expect(explainCommand('echo "a"#; rm -rf /').risk).toBe('high');
+    });
+
+    test('a heredoc body fed to a shell is still explained', () => {
+        expect(explainCommand('bash <<EOF\nrm -rf /\nEOF').risk).toBe('high');
+    });
+
+    test('a comment is not read as a command', () => {
+        expect(explainCommand('ls # rm -rf /').risk).toBe('low');
+    });
+
     test('over the ceiling rates high and says it was not analysed', () => {
         const facts = explainCommand('a'.repeat(1_000_001));
         expect(facts.risk).toBe('high');

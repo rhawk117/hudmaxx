@@ -1,10 +1,15 @@
 /**
- * Splits a shell command of any length into simple commands and their words
- * in one forward pass, so the explainer reads each simple command's own words
- * and needs no length window. Quoted text is also kept whole for a raw read.
- * A repeated simple command is read once; its key joins its words with NUL,
- * so a command holding a NUL byte is read in full instead.
+ * Splits a shell command of any length into simple commands and their words,
+ * reading the shared shell tokens, so the explainer reads each simple
+ * command's own words and needs no length window. Quoted text is also kept
+ * whole for a raw read. A heredoc body is read as commands too, so a script
+ * fed to a shell is still explained. A repeated simple command is read once;
+ * its key joins its words with NUL, so a command holding a NUL byte is read in
+ * full instead.
  */
+import { scanShell } from '../render/shell_tokens';
+import type { TokenKind } from '../render/shell_tokens';
+
 export interface Parsed {
     words: string[];
     line: string;
@@ -22,23 +27,24 @@ export interface ShellCommands {
 
 type Segment = Pick<Parsed, 'words' | 'piped'>;
 
-interface Lexer {
+interface Reader {
     segments: Segment[];
     quoted: string[];
     words: string[];
     word: string | null;
     piped: boolean;
+    /** The last character of the token before, for a redirect's ampersand. */
+    before: string;
 }
 
-const ESCAPE_WIDTH = 2;
-// NOTE:: plain spaces between specials split words natively, the cheap path.
-const SPECIAL = /[^\S ]|['"\\;|&()`]/g;
-const DOUBLE_ESCAPED: ReadonlySet<string> = new Set('\n"$\\`');
+const PAIR = 2;
 const SEPARATORS: ReadonlySet<string> = new Set(';|()`\n');
 const BARE_REDIRECT = /^\d*>>?$/;
 const REDIRECT = /^(?:\d*|&)>>?(.*)$/;
 const DURATION = /^\d+(?:\.\d+)?[smhd]?$/;
 const ASSIGNMENT = /^\w+=/;
+const BARE_ESCAPE = /\\([\s\S]|$)/g;
+const DOUBLE_ESCAPE = /\\([\n"$\\`])/g;
 export const SHORT_FLAGS = /^-\w*$/;
 
 const PREFIXES = new Set('sudo env nohup time command exec'.split(' '));
@@ -55,18 +61,18 @@ export function baseName(word: string): string {
     return word.slice(word.lastIndexOf('/') + 1);
 }
 
-function appendText(lexer: Lexer, text: string): void {
+function appendText(reader: Reader, text: string): void {
     if (text !== '') {
-        lexer.word = (lexer.word ?? '') + text;
+        reader.word = (reader.word ?? '') + text;
     }
 }
 
-function endWord(lexer: Lexer): void {
-    const { word, words } = lexer;
+function endWord(reader: Reader): void {
+    const { word, words } = reader;
     if (word === null) {
         return;
     }
-    lexer.word = null;
+    reader.word = null;
     const last = words.at(-1) ?? '';
     const operator = last.endsWith('>') && BARE_REDIRECT.test(last);
     if (operator && !word.startsWith('&')) {
@@ -76,143 +82,119 @@ function endWord(lexer: Lexer): void {
     words.push(word);
 }
 
-function endSegment(lexer: Lexer, separator: string): void {
-    endWord(lexer);
-    if (lexer.words.length > 0) {
-        lexer.segments.push({ words: lexer.words, piped: lexer.piped });
+function endSegment(reader: Reader, separator: string): void {
+    endWord(reader);
+    if (reader.words.length > 0) {
+        reader.segments.push({ words: reader.words, piped: reader.piped });
     }
-    lexer.words = [];
-    lexer.piped = separator === '|';
+    reader.words = [];
+    reader.piped = separator === '|';
 }
 
-function indexOrEnd(text: string, search: string, from: number): number {
-    const found = text.indexOf(search, from);
-    return found === -1 ? text.length : found;
+function unescapeLine(_match: string, next: string): string {
+    return next === '\n' ? '' : next;
 }
 
-function unescaped(next: string): string {
-    const kept = next === '\n' ? '' : next;
-    return DOUBLE_ESCAPED.has(next) ? kept : `\\${next}`;
+/** A quoted string joins the word unquoted and is kept whole for a raw read. */
+function readQuoted(
+    reader: Reader,
+    text: string,
+    { isDouble }: { isDouble: boolean },
+): void {
+    const close = text.length > 1 && text.endsWith(isDouble ? '"' : "'");
+    const body = text.slice(1, close ? -1 : text.length);
+    const value = isDouble
+        ? body.replaceAll(DOUBLE_ESCAPE, unescapeLine)
+        : body;
+    reader.word = (reader.word ?? '') + value;
+    reader.quoted.push(body);
 }
 
-function readDouble(command: string, index: number, lexer: Lexer): number {
-    let text = '';
-    let from = index + 1;
-    let quote = indexOrEnd(command, '"', from);
-    let slash = indexOrEnd(command, '\\', from);
-    while (slash < quote) {
-        text +=
-            command.slice(from, slash) + unescaped(command.charAt(slash + 1));
-        from = slash + ESCAPE_WIDTH;
-        if (quote < from) {
-            quote = indexOrEnd(command, '"', from);
-        }
-        slash = indexOrEnd(command, '\\', from);
-    }
-    lexer.word = (lexer.word ?? '') + text + command.slice(from, quote);
-    lexer.quoted.push(command.slice(index + 1, quote));
-    return quote + 1;
-}
-
-function readQuoted(command: string, index: number, lexer: Lexer): number {
-    if (command.charAt(index) === '"') {
-        return readDouble(command, index, lexer);
-    }
-    const close = indexOrEnd(command, "'", index + 1);
-    const body = command.slice(index + 1, close);
-    lexer.word = (lexer.word ?? '') + body;
-    lexer.quoted.push(body);
-    return close + 1;
-}
-
-function readWords(lexer: Lexer, text: string): void {
-    const pieces = text.split(' ');
-    const last = pieces.length - 1;
-    appendText(lexer, pieces[0] ?? '');
-    if (last > 0) {
-        endWord(lexer);
-        pushWords(lexer, pieces.slice(1, last), text);
-        appendText(lexer, pieces[last] ?? '');
-    }
-}
-
-function pushWords(lexer: Lexer, pieces: string[], text: string): void {
-    // NOTE:: with no '>' near them no word merges, so words are pushed as is.
-    const slow =
-        text.includes('>') || lexer.words.at(-1)?.endsWith('>') === true;
-    if (slow) {
-        for (const piece of pieces) {
-            appendText(lexer, piece);
-            endWord(lexer);
-        }
-        return;
-    }
-    const kept = text.includes('  ')
-        ? pieces.filter((piece) => piece !== '')
-        : pieces;
-    if (kept.length > lexer.words.length) {
-        lexer.words = lexer.words.concat(kept);
-        return;
-    }
-    for (const piece of kept) {
-        lexer.words.push(piece);
-    }
-}
-
-function separatorAt(command: string, index: number): string | null {
-    const pair = command.slice(index, index + ESCAPE_WIDTH);
+function separatorAt(
+    text: string,
+    index: number,
+    before: string,
+): string | null {
+    const pair = text.slice(index, index + PAIR);
     if (pair === '&&' || pair === '||') {
         return pair;
     }
-    const char = command.charAt(index);
+    const char = text.charAt(index);
     if (char !== '&') {
         return SEPARATORS.has(char) ? char : null;
     }
-    const redirect = command.charAt(index - 1) === '>' || pair === '&>';
+    const redirect = before === '>' || pair === '&>';
     return redirect ? null : char;
 }
 
-function readSpecial(command: string, index: number, lexer: Lexer): number {
-    const char = command.charAt(index);
-    if (char === '\\') {
-        const next = command.charAt(index + 1);
-        appendText(lexer, next === '\n' ? '' : next);
-        return index + ESCAPE_WIDTH;
+/** An operator run splits commands at its separators; a redirect joins the word. */
+function readOperator(reader: Reader, text: string): void {
+    let index = 0;
+    while (index < text.length) {
+        const before = index === 0 ? reader.before : text.charAt(index - 1);
+        const separator = separatorAt(text, index, before);
+        if (separator === null) {
+            appendText(reader, text.charAt(index));
+            index += 1;
+        } else {
+            endSegment(reader, separator);
+            index += separator.length;
+        }
     }
-    if (char === "'" || char === '"') {
-        return readQuoted(command, index, lexer);
-    }
-    const separator = separatorAt(command, index);
-    if (separator !== null) {
-        endSegment(lexer, separator);
-        return index + separator.length;
-    }
-    if (char === '&') {
-        appendText(lexer, char);
-    } else {
-        endWord(lexer);
-    }
-    return index + 1;
 }
 
-function lex(command: string): Lexer {
-    const lexer: Lexer = {
+/** What one token does to the words, given its kind and its text. */
+function readToken(reader: Reader, kind: TokenKind, text: string): void {
+    switch (kind) {
+        case 'newline':
+            endSegment(reader, '\n');
+            return;
+        case 'comment':
+            return;
+        case 'heredocBody':
+            readShell(reader, text);
+            return;
+        case 'single':
+        case 'double':
+            readQuoted(reader, text, { isDouble: kind === 'double' });
+            return;
+        case 'operator':
+            readOperator(reader, text);
+            return;
+        default:
+            appendText(
+                reader,
+                text.includes('\\')
+                    ? text.replaceAll(BARE_ESCAPE, unescapeLine)
+                    : text,
+            );
+    }
+}
+
+function readShell(reader: Reader, src: string): void {
+    scanShell(src, (kind, from, to) => {
+        // NOTE:: a blank only ends the word, the hot path, so it slices nothing
+        if (kind === 'blank') {
+            endWord(reader);
+        } else {
+            readToken(reader, kind, src.slice(from, to));
+        }
+        reader.before = src.charAt(to - 1);
+    });
+}
+
+function read(command: string): Reader {
+    const reader: Reader = {
         segments: [],
         quoted: [],
         words: [],
         word: null,
         piped: false,
+        before: '',
     };
-    let index = 0;
-    while (index < command.length) {
-        SPECIAL.lastIndex = index;
-        const stop = SPECIAL.exec(command)?.index ?? command.length;
-        readWords(lexer, command.slice(index, stop));
-        index =
-            stop < command.length ? readSpecial(command, stop, lexer) : stop;
-    }
-    endSegment(lexer, '');
-    return lexer;
+    readShell(reader, command);
+    endSegment(reader, '');
+    return reader;
 }
 
 export function firstIndex(
@@ -328,7 +310,7 @@ function isRepeat(
 }
 
 export function simpleCommands(command: string): ShellCommands {
-    const { segments, quoted } = lex(command);
+    const { segments, quoted } = read(command);
     const seen = command.includes('\0') ? null : new Set<string>();
     const commands = segments
         .filter(
