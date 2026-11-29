@@ -40,8 +40,10 @@ runs:
               CLAUDE_CODE_VERSION: ${{ inputs.claude-code-version }}
               SCRIPT_PATH: ${{ github.action_path }}/claude_ci.ts
           run: |
-              version="${CLAUDE_CODE_VERSION:-$(claude --version)}"
-              bun "$SCRIPT_PATH" summarize --log "$LOG_FILE" --claude-version "$version"
+              version="${CLAUDE_CODE_VERSION:-$(claude --version 2>/dev/null || echo unknown)}"
+              if ! bun "$SCRIPT_PATH" summarize --log "$LOG_FILE" --claude-version "$version"; then
+                echo "::warning title=Test summary failed::Could not summarize the test run for Claude Code $version; the job result is unchanged."
+              fi
 
         - if: ${{ !cancelled() && steps.claude.outputs.log-file != '' }}
           name: Upload Test Log
