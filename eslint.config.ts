@@ -158,7 +158,7 @@ const config: Linter.Config[] = defineConfig(
         ],
     },
     {
-        files: ['**/*.ts', '**/*.mjs'],
+        files: ['**/*.ts', '**/*.mts', '**/*.mjs'],
         extends: [
             js.configs.recommended,
             tseslint.configs.strictTypeChecked,
@@ -258,6 +258,20 @@ const config: Linter.Config[] = defineConfig(
             'sonarjs/expression-complexity': ['error', { max: 3 }],
             // Maintainer decision: pylint max-branches from mightymodels' ruff.toml, approximated by cognitive complexity.
             'sonarjs/cognitive-complexity': ['error', 8],
+        },
+    },
+    {
+        // NAM-22: the declarations mirror the snake_case fields of the GitHub REST payloads.
+        files: ['**/*.d.mts'],
+        rules: {
+            '@typescript-eslint/naming-convention': [
+                'error',
+                ...namingConvention,
+                {
+                    selector: 'typeProperty',
+                    format: ['strictCamelCase', 'snake_case'],
+                },
+            ],
         },
     },
     oxlint.buildFromOxlintConfigFile('./.oxlintrc.json'),
