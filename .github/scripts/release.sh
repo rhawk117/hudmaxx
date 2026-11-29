@@ -54,20 +54,20 @@ validate_release_context() {
   esac
 }
 
-package_version() {
-  jq -er '.version | strings' "$PACKAGE_MANIFEST"
+manifest_version() {
+  jq -er '.version | strings' "$1"
 }
 
 validate_current_release() {
   log::step "Validate Current Release"
 
-  release_version=$(package_version)
+  release_version=$(manifest_version "$PACKAGE_MANIFEST")
   release_tag="v${release_version}"
 
-  local manifest_version
-  manifest_version=$(jq -er '.version | strings' "$PLUGIN_MANIFEST")
+  local plugin_version
+  plugin_version=$(manifest_version "$PLUGIN_MANIFEST")
 
-  [[ "$manifest_version" == "$release_version" ]] ||
+  [[ "$plugin_version" == "$release_version" ]] ||
     panic "Plugin manifest and package versions differ."
 
   git show-ref --verify --quiet "refs/tags/$release_tag" ||
@@ -83,7 +83,7 @@ bump_release() {
 
   bun pm version "$VERSION_BUMP" --no-git-tag-version
 
-  release_version=$(package_version)
+  release_version=$(manifest_version "$PACKAGE_MANIFEST")
   release_tag="v${release_version}"
 
   if git show-ref --verify --quiet "refs/tags/$release_tag"; then
@@ -98,7 +98,7 @@ synchronize_plugin_manifest() {
 
   # Edit the line in place: re-serializing with jq would reflow the formatted manifest.
   sed -i -E "0,/\"version\": *\"[^\"]*\"/s//\"version\": \"${release_version}\"/" "$PLUGIN_MANIFEST"
-  [[ "$(jq -er '.version | strings' "$PLUGIN_MANIFEST")" == "$release_version" ]] ||
+  [[ "$(manifest_version "$PLUGIN_MANIFEST")" == "$release_version" ]] ||
     panic "Failed to set the plugin manifest version."
   bun install --frozen-lockfile --lockfile-only
 
