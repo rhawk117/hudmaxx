@@ -1,6 +1,6 @@
 name: CI
-
 on:
+    workflow_call:
     pull_request:
     push:
         branches: [main]
@@ -9,41 +9,155 @@ permissions:
     contents: read
 
 concurrency:
-    group: ci-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
+    group: ci-${{ github.repository }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
     cancel-in-progress: true
 
 defaults:
     run:
         shell: bash
 
-jobs:
-    checks:
-        runs-on: ubuntu-24.04
-        timeout-minutes: 15
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-            - run: bun install --frozen-lockfile
-            - run: bun run typecheck
-            - run: bun run lint
-            - run: bun run format:check
+# NOTE:: the version the README names as tested; the README must match this one value
+env:
+    CLAUDE_CODE_VERSION: '2.1.332'
 
-    plugin:
+jobs:
+    labeler:
+        if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        name: 📎 Label Pull Request
         runs-on: ubuntu-24.04
-        timeout-minutes: 15
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            pull-requests: write
         steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - name: Checkout Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-            - run: bun install --frozen-lockfile
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+
+            - name: Apply Labels (labeler.yml)
+              id: apply-labels
+              uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
               with:
-                  node-version: 22
-            # NOTE:: the version the README names as tested; bump both together
-            - name: Install Claude Code (tested version)
-              run: npm install -g "@anthropic-ai/claude-code@2.1.332"
-            - run: claude plugin validate --strict .
-            - run: claude plugin test .
+                  repo-token: ${{ github.token }}
+                  configuration-path: .github/labeler.yml
+                  sync-labels: true
+                  dot: true
+
+            - name: Summarize PR Labels
+              if: ${{ !cancelled() }}
+              run: bash ./.github/scripts/label-summary.sh
+              env:
+                  LABELER_OUTCOME: ${{ steps.apply-labels.outcome }}
+                  NEW_LABELS: ${{ steps.apply-labels.outputs.new-labels }}
+                  ALL_LABELS: ${{ steps.apply-labels.outputs.all-labels }}
+
+    quality-checks:
+        name: 🧹 Quality Checks (prek)
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        permissions:
+            contents: read
+            actions: read
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: 🔒 Supply Chain Audit
+              uses: $/.github/actions/osv-scanner
+              with:
+                  preserve-sarif: 'true'
+
+            - name: Setup Toolchain
+              uses: $/.github/actions/setup-toolchain
+              with:
+                  node-version: ${{ vars.NODE_VERSION }}
+                  prek-cache: 'true'
+
+            - name: 🔏 Verify Registry Signatures
+              run: npm audit signatures
+
+            - name: Run Prek Hooks
+              run: bun run prek run --all-files --show-diff-on-failure
+
+    upload-sarif:
+        if: ${{ !cancelled() && needs.quality-checks.result != 'skipped' && github.event.repository.fork != true && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CODE_SCANNING == 'true' }}
+        name: 📤 Upload SARIF
+        needs: [quality-checks]
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read
+            security-events: write
+        steps:
+            - name: Download SARIF Artifact
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: osv-sarif
+
+            - name: Upload Security Findings
+              uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+              with:
+                  sarif_file: osv-results.sarif
+                  category: osv-scanner
+
+    plugin-checks:
+        name: 🧪 Plugin Checks
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Setup Toolchain
+              uses: $/.github/actions/setup-toolchain
+              with:
+                  node-version: ${{ vars.NODE_VERSION }}
+
+            # The script installs Claude Code globally with npm at an exact version. This is
+            # deliberate: the CLI is a tool, not a bun dependency of this project. The bun
+            # release cooldown and the npm audit signatures step do not cover this install.
+            - name: Validate Claude Code Plugin (tested version)
+              run: bash ./.github/scripts/cc-plugin-checker.sh "$CLAUDE_CODE_VERSION"
+
+            - name: Run Test Suite
+              uses: $/.github/actions/test-suite
+              with:
+                  claude-code-version: ${{ env.CLAUDE_CODE_VERSION }}
+
+            - name: Run Shell Script Tests
+              run: bun run test:scripts
+
+    workflow-narrator:
+        name: 🔉 Workflow Narrator
+        needs: [labeler, quality-checks, plugin-checks]
+        if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        permissions:
+            contents: read
+            actions: read
+            pull-requests: write
+        env:
+            NARRATOR_JOB_NAME: 🔉 Workflow Narrator
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  sparse-checkout: .github/scripts
+
+            - name: Publish Workflow Summary
+              uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+              with:
+                  github-token: ${{ github.token }}
+                  script: |
+                      const { narrate } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/narrator.mjs`);
+                      await narrate({ github, context, core });

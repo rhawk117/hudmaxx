@@ -82,12 +82,21 @@ The session grade is the worst grade of four checks, shown in the band with the 
 
 ## Development checks
 
-Setup: run `bun install`. The Claude Code API types in `.claude-plugin/types/` are committed (`tsconfig.json` extends them). CI runs the same checks on every pull request, against the npm `stable` Claude Code release.
+Setup: run `make sync`. The Claude Code API types in `.claude-plugin/types/` are committed (`tsconfig.json` extends them). CI runs on every pull request and on pushes to `main`. It runs the prek hooks on all files, and validates and tests the plugin against Claude Code 2.1.332, the version pinned in `.github/workflows/ci.yml`.
 
 ```sh
-claude plugin validate --strict .
-tsc -p .
-claude plugin test .
-bun run lint
-bun run format:check
+make lint typecheck test
 ```
+
+`make typecheck` runs `tsc -p . && tsc -p .github`, and `make test` runs `claude plugin test .`.
+
+## Developer setup
+
+Run `make sync` to install dependencies exactly as locked. The other targets are `make format`, `make lint`, `make typecheck` and `make test` (which runs `claude plugin test .`); `make help` lists them.
+
+Manual GitHub steps the repository owner does by hand:
+
+- Set the repository variables `NODE_VERSION=24` and `CODE_SCANNING=true`.
+- Enable code scanning in the repository settings.
+- Give the workflow token write access: pull request comments, labels, issues and security events.
+- After the merge, tag `v0.1.0` on `main`, then run the release workflow in recover mode.

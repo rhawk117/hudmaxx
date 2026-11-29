@@ -1,0 +1,67 @@
+github:
+    - changed-files:
+          - any-glob-to-any-file:
+                - .github/**
+
+tooling:
+    - changed-files:
+          - any-glob-to-any-file:
+                - .pre-commit-config.yaml
+                - eslint.config.ts
+                - .oxlintrc.json
+                - prettier.config.ts
+                - .prettierignore
+                - .markdownlint-cli2.jsonc
+                - .shellcheckrc
+                - tsconfig.json
+                - osv-scanner.toml
+
+claude-config:
+    - changed-files:
+          - any-glob-to-any-file:
+                - .claude/**
+
+source:
+    - changed-files:
+          - any-glob-to-any-file:
+                - src/**
+                - types/**
+                - vendor/**
+
+tests:
+    - changed-files:
+          - any-glob-to-any-file:
+                - tests/**
+                - '**/*.{test,spec}.{js,jsx,ts,tsx}'
+
+scripts:
+    - changed-files:
+          - any-glob-to-any-file:
+                - scripts/**
+                - .github/scripts/**
+                - Makefile
+
+docs:
+    - changed-files:
+          - any-glob-to-any-file:
+                - docs/**
+                - README.md
+                - LICENSE
+
+supply-chain:
+    - changed-files:
+          - any-glob-to-any-file:
+                - package.json
+                - bun.lock
+                - bunfig.toml
+                - .github/dependabot.yml
+
+'plugin:manifest':
+    - changed-files:
+          - any-glob-to-any-file:
+                - .claude-plugin/**
+
+'plugin:hooks':
+    - changed-files:
+          - any-glob-to-any-file:
+                - hooks/**

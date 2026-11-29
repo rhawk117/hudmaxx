@@ -158,7 +158,7 @@ const config: Linter.Config[] = defineConfig(
         ],
     },
     {
-        files: ['**/*.ts'],
+        files: ['**/*.ts', '**/*.mts', '**/*.mjs'],
         extends: [
             js.configs.recommended,
             tseslint.configs.strictTypeChecked,

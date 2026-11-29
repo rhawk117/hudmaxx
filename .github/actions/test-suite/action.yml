@@ -1,0 +1,61 @@
+name: Execute Test Suite
+description: |
+    Runs `claude plugin test .`, summarizes the output in the job summary, and uploads the raw log.
+    The step passes or fails on the runner's exit code alone; the summary never changes it.
+
+inputs:
+    claude-code-version:
+        description: 'Claude Code version named in warnings, defaults to the output of `claude --version`'
+        required: false
+        default: ''
+
+    artifact-name:
+        description: 'Name of the uploaded test log artifact'
+        required: false
+        default: claude-test-log-${{ github.job }}-${{ strategy.job-index }}
+
+runs:
+    using: composite
+    steps:
+        - id: claude
+          name: Run Plugin Tests
+          shell: bash
+          env:
+              LOG_FILE: ${{ runner.temp }}/claude-plugin-test.log
+          run: |
+              echo "log-file=$LOG_FILE" >>"$GITHUB_OUTPUT"
+              echo "::group::Executing Test Suite"
+              set +e
+              claude plugin test . 2>&1 | tee "$LOG_FILE"
+              code="${PIPESTATUS[0]}"
+              set -e
+              echo "::endgroup::"
+              echo "exit-code=$code" >>"$GITHUB_OUTPUT"
+
+        - if: ${{ !cancelled() && steps.claude.outputs.log-file != '' }}
+          name: Summarize Test Run
+          shell: bash
+          env:
+              LOG_FILE: ${{ steps.claude.outputs.log-file }}
+              CLAUDE_CODE_VERSION: ${{ inputs.claude-code-version }}
+              SCRIPT_PATH: ${{ github.action_path }}/claude_ci.ts
+          run: |
+              version="${CLAUDE_CODE_VERSION:-$(claude --version 2>/dev/null || echo unknown)}"
+              if ! bun "$SCRIPT_PATH" summarize --log "$LOG_FILE" --claude-version "$version"; then
+                echo "::warning title=Test summary failed::Could not summarize the test run for Claude Code $version; the job result is unchanged."
+              fi
+
+        - if: ${{ !cancelled() && steps.claude.outputs.log-file != '' }}
+          name: Upload Test Log
+          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          with:
+              name: ${{ inputs.artifact-name }}
+              path: ${{ steps.claude.outputs.log-file }}
+              if-no-files-found: warn
+
+        - if: ${{ !cancelled() && steps.claude.outputs.exit-code != '0' }}
+          name: Report Runner Exit Code
+          shell: bash
+          env:
+              EXIT_CODE: ${{ steps.claude.outputs.exit-code }}
+          run: exit "${EXIT_CODE:-1}"

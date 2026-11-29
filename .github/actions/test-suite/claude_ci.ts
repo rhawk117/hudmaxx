@@ -1,0 +1,63 @@
+import { appendFileSync, readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+import { parseClaudeTestOutput } from './claude_test_report';
+import {
+    countsDisagree,
+    renderSummary,
+    renderUnrecognisedSummary,
+} from './summary_markdown';
+
+const ARGV_OFFSET = 2;
+
+interface SummarizeOptions {
+    readonly log: string;
+    readonly claudeVersion: string;
+}
+
+function readOptions(argv: readonly string[]): SummarizeOptions {
+    const { values, positionals } = parseArgs({
+        args: [...argv],
+        allowPositionals: true,
+        options: {
+            log: { type: 'string' },
+            'claude-version': { type: 'string' },
+        },
+    });
+    if (positionals[0] !== 'summarize' || values.log === undefined) {
+        throw new Error(
+            'usage: claude_ci.ts summarize --log <path> --claude-version <v>',
+        );
+    }
+    return {
+        log: values.log,
+        claudeVersion: values['claude-version'] ?? 'unknown',
+    };
+}
+
+function summarize(options: SummarizeOptions): void {
+    const text = readFileSync(options.log, 'utf8');
+    const report = parseClaudeTestOutput(text);
+    let markdown: string;
+    if (report.kind === 'unrecognised') {
+        markdown = renderUnrecognisedSummary(text);
+        console.log(
+            `::warning title=Unrecognised test output::claude plugin test output was not recognised (Claude Code ${options.claudeVersion}); showing the log tail`,
+        );
+    } else {
+        markdown = renderSummary(report);
+        if (countsDisagree(report)) {
+            console.log(
+                `::warning title=Test counts disagree::parsed counts differ from the runner's totals line on Claude Code ${options.claudeVersion}; the output format may have changed`,
+            );
+        }
+    }
+    const target = process.env.GITHUB_STEP_SUMMARY;
+    if (target) {
+        appendFileSync(target, markdown);
+    } else {
+        console.log(markdown);
+    }
+}
+
+summarize(readOptions(process.argv.slice(ARGV_OFFSET)));
