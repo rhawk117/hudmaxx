@@ -65,8 +65,3 @@ supply-chain:
     - changed-files:
           - any-glob-to-any-file:
                 - hooks/**
-
-'plugin:mcp':
-    - changed-files:
-          - any-glob-to-any-file:
-                - .mcp.json
