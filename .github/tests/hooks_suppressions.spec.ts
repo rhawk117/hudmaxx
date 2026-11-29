@@ -23,35 +23,61 @@ function runHook(payload: object) {
     return runScript({
         scriptPath: HOOK_PATH,
         stdin: JSON.stringify(payload),
-        env: { CLAUDE_PROJECT_DIR: projectDirectory },
+        env: new Map([['CLAUDE_PROJECT_DIR', projectDirectory]]),
         extraPathDirectories: [],
     });
 }
 
-function edit(filePath: string, oldString: string, newString: string) {
+function toolPayload(toolName: string, toolInput: ReadonlyMap<string, string>) {
     return {
-        tool_name: 'Edit',
-        tool_input: {
-            file_path: filePath,
-            old_string: oldString,
-            new_string: newString,
-        },
+        ['tool_name']: toolName,
+        ['tool_input']: Object.fromEntries(toolInput),
     };
+}
+
+function edit(filePath: string, oldString: string, newString: string) {
+    return toolPayload(
+        'Edit',
+        new Map([
+            ['file_path', filePath],
+            ['old_string', oldString],
+            ['new_string', newString],
+        ]),
+    );
 }
 
 function write(filePath: string, content: string) {
-    return { tool_name: 'Write', tool_input: { file_path: filePath, content } };
+    return toolPayload(
+        'Write',
+        new Map([
+            ['file_path', filePath],
+            ['content', content],
+        ]),
+    );
 }
 
 function askedDecision(stdout: string): unknown {
-    const parsed = JSON.parse(stdout) as {
-        hookSpecificOutput: { permissionDecision: unknown };
-    };
-    return parsed.hookSpecificOutput.permissionDecision;
+    const parsed: unknown = JSON.parse(stdout);
+    if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        !('hookSpecificOutput' in parsed)
+    ) {
+        return undefined;
+    }
+    const output = parsed.hookSpecificOutput;
+    if (
+        typeof output !== 'object' ||
+        output === null ||
+        !('permissionDecision' in output)
+    ) {
+        return undefined;
+    }
+    return output.permissionDecision;
 }
 
-describe('suppressions.sh', () => {
-    test('asks when an Edit adds a suppression', () => {
+void describe('suppressions.sh', () => {
+    void test('asks when an Edit adds a suppression', () => {
         const source = join(projectDirectory, 'a.ts');
 
         const result = runHook(
@@ -62,7 +88,7 @@ describe('suppressions.sh', () => {
         assert.equal(askedDecision(result.stdout), 'ask');
     });
 
-    test('asks when a Write adds a suppression to a new file', () => {
+    void test('asks when a Write adds a suppression to a new file', () => {
         const source = join(projectDirectory, 'new.ts');
 
         const result = runHook(write(source, `${SUPPRESSION}\nlog(x);`));
@@ -70,7 +96,7 @@ describe('suppressions.sh', () => {
         assert.equal(askedDecision(result.stdout), 'ask');
     });
 
-    test('stays silent when an Edit keeps an existing suppression', () => {
+    void test('stays silent when an Edit keeps an existing suppression', () => {
         const source = join(projectDirectory, 'a.ts');
 
         const result = runHook(
@@ -83,7 +109,7 @@ describe('suppressions.sh', () => {
         );
     });
 
-    test('stays silent when an Edit moves a suppression', () => {
+    void test('stays silent when an Edit moves a suppression', () => {
         const source = join(projectDirectory, 'a.ts');
 
         const result = runHook(
@@ -97,13 +123,13 @@ describe('suppressions.sh', () => {
         assert.equal(result.stdout, '');
     });
 
-    test('stays silent for a path outside the project', () => {
+    void test('stays silent for a path outside the project', () => {
         const result = runHook(write('/elsewhere/a.ts', SUPPRESSION));
 
         assert.equal(result.stdout, '');
     });
 
-    test('stays silent for an unsupported extension', () => {
+    void test('stays silent for an unsupported extension', () => {
         const result = runHook(
             write(join(projectDirectory, 'a.txt'), SUPPRESSION),
         );
