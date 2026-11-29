@@ -3,16 +3,17 @@ export interface Step {
     conclusion?: string | null;
 }
 
-export interface Job {
+export type Job = Partial<
+    Record<
+        'started_at' | 'completed_at' | 'runner_name' | 'html_url',
+        string | null
+    >
+> & {
     name: string;
     status: string;
     conclusion?: string | null;
-    started_at?: string | null;
-    completed_at?: string | null;
-    runner_name?: string | null;
-    html_url?: string | null;
     steps?: Step[];
-}
+};
 
 export interface Settings {
     title: string;
@@ -24,7 +25,10 @@ export interface Settings {
 
 export interface PullRequest {
     number: number;
-    head: { sha: string; repo?: { full_name?: string } | null };
+    head: {
+        sha: string;
+        repo?: Partial<Record<'full_name', string>> | null;
+    };
 }
 
 export interface Context {
@@ -36,7 +40,7 @@ export interface Context {
     runId: number;
     actor: string;
     eventName: string;
-    payload: { pull_request?: PullRequest };
+    payload: Partial<Record<'pull_request', PullRequest>>;
 }
 
 export interface Github {
