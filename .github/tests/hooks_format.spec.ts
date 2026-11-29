@@ -131,6 +131,19 @@ void describe('format.sh', () => {
         );
     });
 
+    void test('exits 0 without calling bun for a parent reference out of the project', () => {
+        const fixture = createFixture();
+        const outside = `${fixture.projectDirectory}/../outside.ts`;
+        writeFileSync(outside, 'content\n');
+
+        const result = runHook(fixture, outside, SUCCEEDS);
+
+        assert.deepEqual(
+            { exitCode: result.exitCode, calls: bunCalls(fixture) },
+            { exitCode: EXIT_CODE.success, calls: [] },
+        );
+    });
+
     void test('exits 0 without calling bun when node_modules is missing', () => {
         const fixture = createFixtureWithoutNodeModules();
         const filePath = writeProjectFile(fixture, 'a.ts');

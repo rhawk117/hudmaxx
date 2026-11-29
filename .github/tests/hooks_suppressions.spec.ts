@@ -129,6 +129,14 @@ void describe('suppressions.sh', () => {
         assert.equal(result.stdout, '');
     });
 
+    void test('stays silent for a parent reference out of the project', () => {
+        const result = runHook(
+            write(`${projectDirectory}/../outside.ts`, SUPPRESSION),
+        );
+
+        assert.equal(result.stdout, '');
+    });
+
     void test('stays silent for an unsupported extension', () => {
         const result = runHook(
             write(join(projectDirectory, 'a.txt'), SUPPRESSION),
