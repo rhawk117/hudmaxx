@@ -22,6 +22,35 @@ function recognised(text: string): RecognisedReport {
     return report;
 }
 
+function failureWithBody(body: readonly string[]): string {
+    return [
+        'a.test.ts:',
+        '(fail) broken [1ms]',
+        ...body,
+        '',
+        ' 0 pass',
+        ' 1 fail',
+        'Ran 1 test across 1 file. [1.00s]',
+        '',
+    ].join('\n');
+}
+
+function manyFailures(count: number): string {
+    const failing = Array.from(
+        { length: count },
+        (_, index) => `(fail) case ${String(index)} [1ms]\n  boom`,
+    );
+    return [
+        'a.test.ts:',
+        ...failing,
+        '',
+        ` 0 pass`,
+        ` ${String(count)} fail`,
+        `Ran ${String(count)} tests across 1 file. [1.00s]`,
+        '',
+    ].join('\n');
+}
+
 describe('parseClaudeTestOutput', () => {
     test('reads per-file and per-test results of a passing run', () => {
         const report = recognised(PASSING_RUN);
@@ -80,6 +109,20 @@ describe('parseClaudeTestOutput', () => {
         expect(entry?.tests.map((item) => item.passed)).toEqual([false, true]);
     });
 
+    test('keeps an indented 3 fail line inside a failure message', () => {
+        const report = recognised(
+            failureWithBody(['  expected:', '  3 fail', '  after']),
+        );
+        expect(report.failures[0]?.message).toBe('expected:\n3 fail\nafter');
+        expect(report.reported.fail).toBe(1);
+    });
+
+    test('keeps an indented 2 fail line and reports the runner fail count', () => {
+        const report = recognised(failureWithBody(['  2 fail']));
+        expect(report.failures[0]?.message).toBe('2 fail');
+        expect(report.reported.fail).toBe(1);
+    });
+
     test('reads a duration printed in milliseconds', () => {
         const report = recognised(
             'a.test.ts:\n(pass) x [1ms]\n\n 1 pass\n 0 fail\nRan 1 test across 1 file. [250.00ms]\n',
@@ -121,6 +164,14 @@ describe('renderSummary', () => {
         expect(markdown).toContain('a \\| b');
     });
 
+    test('more than 100 failures end with an and-N-more line', () => {
+        const markdown = renderSummary(
+            parseClaudeTestOutput(manyFailures(101)),
+        );
+        expect(markdown).toContain('and 1 more, see the job log');
+        expect(markdown).not.toContain('case 100');
+    });
+
     test('unrecognised output renders a warning', () => {
         expect(renderSummary({ kind: 'unrecognised' })).toContain(
             'not recognised',
@@ -146,6 +197,11 @@ describe('renderUnrecognisedSummary', () => {
         const markdown = renderUnrecognisedSummary('line one\nline two');
         expect(markdown).toContain('not recognised');
         expect(markdown).toContain('```text\nline one\nline two\n```');
+    });
+
+    test('fences the tail with more backticks than the log contains', () => {
+        const markdown = renderUnrecognisedSummary('a\n```\nb');
+        expect(markdown).toContain('````text\na\n```\nb\n````\n');
     });
 
     test('keeps only the last 60 lines of a longer log', () => {

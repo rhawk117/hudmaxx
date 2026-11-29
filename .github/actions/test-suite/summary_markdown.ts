@@ -9,6 +9,7 @@ import type {
 const LISTED_FAILURES = 100;
 const DURATION_DECIMALS = 2;
 const LOG_TAIL_LINES = 60;
+const MIN_FENCE_LENGTH = 3;
 
 function escapeCell(text: string): string {
     return text
@@ -75,8 +76,19 @@ function tail(text: string): string {
     return text.split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
 }
 
+function fenceFor(text: string): string {
+    const runs = text.match(/`+/g) ?? [];
+    const longest = Math.max(
+        MIN_FENCE_LENGTH - 1,
+        ...runs.map((run) => run.length),
+    );
+    return '`'.repeat(longest + 1);
+}
+
 export function renderUnrecognisedSummary(text: string): string {
-    return `${renderSummary({ kind: 'unrecognised' })}\n\`\`\`text\n${tail(text)}\n\`\`\`\n`;
+    const logTail = tail(text);
+    const fence = fenceFor(logTail);
+    return `${renderSummary({ kind: 'unrecognised' })}\n${fence}text\n${logTail}\n${fence}\n`;
 }
 
 export function countsDisagree(report: RecognisedReport): boolean {

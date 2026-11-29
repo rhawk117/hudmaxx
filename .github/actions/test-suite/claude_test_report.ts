@@ -173,7 +173,7 @@ function takeTest(state: ParseState, line: string): void {
 }
 
 function readLine(state: ParseState, line: string): void {
-    if (takeTotals(state, line) || takeDetail(state, line)) {
+    if (takeDetail(state, line) || takeTotals(state, line)) {
         return;
     }
     closeFailure(state);
