@@ -17,7 +17,7 @@ import { resolveTheme } from '../palette/themes';
 import type { Theme } from '../palette/themes';
 import { paintCells } from '../render/paint';
 import type { HudConfig } from '../signals/config';
-import { pendingBox } from './tool_use';
+import { pendingBox } from './tool_pending';
 import { toolTreeRows } from './tool_tree';
 import type { ToolTreeInput, TreeAgent, TreeCall } from './tool_tree';
 import { TOOL } from '../signals/tool_names';

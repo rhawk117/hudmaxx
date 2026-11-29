@@ -1,4 +1,3 @@
-// oxlint-disable max-lines -- the pure tree builders and the Bash colouring share one module; a split needs a new file outside this task
 /**
  * Tool tree: a run of tool calls as a connected tree inside a box. The top
  * border carries "N calls · M failed" with the time span as its tail; every

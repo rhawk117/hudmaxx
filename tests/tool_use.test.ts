@@ -8,8 +8,8 @@ import { describe, expect, test } from 'claude-code/testing';
 import { statusGlyph, toolGlyph } from '../src/palette/glyphs';
 import { SYNTAX_ROLES, THEME_IDS, resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
-import { standaloneCells, toolUseCells } from '../src/surfaces/tool_use';
-import type { StandaloneView } from '../src/surfaces/tool_use';
+import { standaloneCells, toolUseCells } from '../src/surfaces/tool_row';
+import type { StandaloneView } from '../src/surfaces/tool_row';
 import { SYNTAX_COLOR } from '../src/palette/themes';
 import { bashCells } from '../src/render/bash_cells';
 
