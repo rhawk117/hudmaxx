@@ -5,6 +5,9 @@ on:
         - cron: '37 8 * * 1'
 
 permissions: {}
+env:
+    SARIF_ARTIFACT: osv-scanner-weekly
+    SARIF_NAME: osv-results.sarif
 concurrency:
     group: weekly-security-${{ github.repository }}
     cancel-in-progress: false
@@ -34,6 +37,8 @@ jobs:
               uses: $/.github/actions/osv-scanner
               with:
                   force-scan: 'true'
+                  sarif-path: ${{ env.SARIF_NAME }}
+                  sarif-artifact: ${{ env.SARIF_ARTIFACT }}
                   upload-sarif: ${{ vars.CODE_SCANNING == 'true' }}
 
     report-security-findings:
@@ -58,3 +63,5 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   GH_REPO: ${{ github.repository }}
                   AUDIT_RESULT: ${{ needs.audit-supply-chain.result }}
+                  SARIF_ARTIFACT: ${{ env.SARIF_ARTIFACT }}
+                  SARIF_NAME: ${{ env.SARIF_NAME }}

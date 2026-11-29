@@ -5,7 +5,8 @@ readonly LOGGING_UTILS="./scripts/log.sh"
 readonly ISSUE_TITLE="[SECURITY] Weekly Supply Chain Audit Failed"
 readonly WORKFLOW_URL="${GITHUB_SERVER_URL:?}/${GITHUB_REPOSITORY:?}/actions/runs/${GITHUB_RUN_ID:?}"
 readonly REPORT_FILE="${RUNNER_TEMP:?}/security-report.md"
-readonly SARIF_FILE="${RUNNER_TEMP}/osv-results.sarif"
+readonly SARIF_FILE="${RUNNER_TEMP}/${SARIF_NAME:?}"
+readonly SARIF_ARTIFACT="${SARIF_ARTIFACT:?}"
 readonly LISTED_FINDINGS=25
 readonly MESSAGE_CHARACTERS=300
 
@@ -51,7 +52,7 @@ download_audit_report() {
   log::step "Download Security Findings"
 
   if ! gh run download "$GITHUB_RUN_ID" \
-    --name osv-scanner-weekly \
+    --name "$SARIF_ARTIFACT" \
     --dir "$RUNNER_TEMP"; then
     log::warn "No SARIF artifact found; linking workflow logs instead."
   fi
