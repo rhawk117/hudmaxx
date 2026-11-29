@@ -5,9 +5,10 @@ description: |
     already be checked out.
 
     Required job permissions:
-      contents: read          checkout and code scanning upload
-      security-events: write  only when upload-sarif is 'true'
-      actions: read           only when upload-sarif is 'true' in a private or internal repository
+      contents: read  checkout
+
+    The action never uploads to code scanning, so no job that runs it needs security-events: write. A caller that wants
+    code scanning preserves the SARIF with preserve-sarif and uploads the artifact from a separate job.
 
     Cache and artifact steps use the runner's Actions runtime token, not GITHUB_TOKEN. Cache writes follow the job's
     effective cache-mode, so low-trust triggers restore but never seed.
@@ -18,15 +19,15 @@ inputs:
         required: false
         default: 'false'
     sarif-artifact:
-        description: Name of the artifact that preserves the SARIF report when force-scan is 'true'.
+        description: Name of the artifact that preserves the SARIF report when force-scan or preserve-sarif is 'true'.
         required: false
         default: osv-sarif
     sarif-path:
         description: Path of the SARIF report, relative to the workspace.
         required: false
         default: osv-results.sarif
-    upload-sarif:
-        description: "'true' uploads findings to code scanning. Set it only for events whose token can hold security-events: write; fork pull requests cannot."
+    preserve-sarif:
+        description: "'true' preserves the SARIF report as the sarif-artifact artifact even when force-scan is not 'true'."
         required: false
         default: 'false'
 
@@ -37,7 +38,7 @@ runs:
           shell: bash
           env:
               FORCE_SCAN: ${{ inputs.force-scan }}
-              UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+              PRESERVE_SARIF: ${{ inputs.preserve-sarif }}
           run: |
               require_boolean() {
                 case "$2" in
@@ -50,7 +51,7 @@ runs:
               }
 
               require_boolean force-scan "$FORCE_SCAN"
-              require_boolean upload-sarif "$UPLOAD_SARIF"
+              require_boolean preserve-sarif "$PRESERVE_SARIF"
 
         - name: Resolve Audit Cache Key
           id: audit-key
@@ -86,17 +87,10 @@ runs:
               key: ${{ steps.audit-key.outputs.value }}
 
         - name: Preserve Weekly Audit Report
-          if: ${{ inputs.force-scan == 'true' && !cancelled() && hashFiles(inputs.sarif-path) != '' }}
+          if: ${{ (inputs.force-scan == 'true' || inputs.preserve-sarif == 'true') && !cancelled() && hashFiles(inputs.sarif-path) != '' }}
           uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
           with:
               name: ${{ inputs.sarif-artifact }}
               path: ${{ inputs.sarif-path }}
               retention-days: 30
               if-no-files-found: error
-
-        - name: Upload Security Findings
-          if: ${{ inputs.upload-sarif == 'true' && !cancelled() && hashFiles(inputs.sarif-path) != '' }}
-          uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
-          with:
-              sarif_file: ${{ inputs.sarif-path }}
-              category: osv-scanner
