@@ -8,6 +8,7 @@ import type { EngineInterface } from 'claude-code';
 import { createDeps } from '../adapter/deps';
 import type { Deps } from '../adapter/deps';
 import { guarded } from '../adapter/guard';
+import { repeatWrite, timerSlot } from './repeat_write';
 
 export const TICK_MS = 1000;
 
@@ -15,8 +16,7 @@ export type TickHandler = () => Promise<void>;
 
 export type TickerDeps = Pick<Deps, 'state' | 'clock'>;
 
-// NOTE:: a second session start must cancel the first timer.
-let cancelTimer: (() => void) | null = null;
+const ticks = timerSlot();
 
 export async function runHandler(
     $: EngineInterface,
@@ -32,25 +32,17 @@ export function startTickerWith(
     $: EngineInterface,
     onTick: TickHandler | null,
 ): void {
-    cancelTimer?.();
-    cancelTimer = null;
     const { state, clock } = deps;
-    // oxlint-disable-next-line unicorn/no-array-callback-reference -- Clock.every is a timer, not an array method
-    const cancel = clock.every(TICK_MS, () => {
-        void (async () => {
-            const wrote = await guarded($, 'tickWrite', async () => {
-                const at = await clock.now();
-                await state.tick.update(() => ({ at }));
-                return true;
-            });
-            if (wrote === null) {
-                cancel();
-                return;
-            }
-            await runHandler($, onTick);
-        })();
+    repeatWrite($, ticks, {
+        clock,
+        ms: TICK_MS,
+        label: 'tickWrite',
+        write: async () => {
+            const at = await clock.now();
+            await state.tick.update(() => ({ at }));
+        },
+        after: async () => runHandler($, onTick),
     });
-    cancelTimer = cancel;
 }
 
 export function startTicker(
