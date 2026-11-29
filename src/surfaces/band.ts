@@ -38,11 +38,11 @@ import { gradeHealth } from '../signals/health';
 import type { HealthInput } from '../signals/health';
 import { FIVE_HOUR_MS, SEVEN_DAY_MS, computePace } from '../signals/pace';
 import type { Pace } from '../signals/pace';
-import { agentTypeRole } from './agent_row';
 import { bandWidth } from './box_top';
 import { tabKeys } from './pane';
 import { toolsBoxTree } from './tools_box';
 import { cellsWidth } from '../render/layout';
+import { agentTypeRole } from '../palette/faces';
 
 const COLUMN_GAP = 2;
 

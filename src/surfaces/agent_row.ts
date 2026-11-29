@@ -8,11 +8,10 @@ import type { On } from 'claude-code';
 
 import { createDeps } from '../adapter/deps';
 import type { AgentFacts } from '../adapter/state';
-import { faceFor } from '../palette/faces';
+import { agentTypeRole, faceFor } from '../palette/faces';
 import { statusGlyph, statusRole, toolGlyph } from '../palette/glyphs';
 import type { GlyphSet, Status } from '../palette/glyphs';
 import { resolveTheme } from '../palette/themes';
-import type { ColorRole } from '../palette/themes';
 import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import { paintCells } from '../render/paint';
@@ -66,20 +65,6 @@ interface RowProps {
     tokenSamples: number[];
     cost?: { usd: number };
     isHidden: boolean;
-}
-
-export function agentTypeRole(type: string): ColorRole {
-    switch (type.toLowerCase()) {
-        case 'general-purpose':
-        case 'general':
-            return 'agentGeneral';
-        case 'explore':
-            return 'agentExplore';
-        case 'plan':
-            return 'agentPlan';
-        default:
-            return 'agentOther';
-    }
 }
 
 function rowStatus(status: string): Status {

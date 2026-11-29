@@ -20,7 +20,7 @@ import { fitSegments } from '../render/layout';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
 import type { HudConfig } from '../signals/config';
-import { agentTypeRole } from './agent_row';
+import { agentTypeRole } from '../palette/faces';
 
 const MARK = '✦';
 const LEAD = ' ';

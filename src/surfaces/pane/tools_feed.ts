@@ -18,9 +18,9 @@ import type { TableColumn } from '../../render/frame';
 import type { Cell } from '../../render/layout';
 import { displayWidth, truncate } from '../../render/width';
 import type { ToolCall } from '../../adapter/state';
-import { agentTypeRole } from '../agent_row';
 
 import type { PaneView } from './view';
+import { agentTypeRole } from '../../palette/faces';
 
 const MAIN_AGENT = 'main';
 const NO_DURATION = '-';

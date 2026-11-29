@@ -21,7 +21,7 @@ import { createDeps } from '../adapter/deps';
 import type { Deps } from '../adapter/deps';
 import type { HudState as State } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
-import { faceFor } from '../palette/faces';
+import { agentTypeRole, faceFor } from '../palette/faces';
 import {
     AGENT_BAR,
     MARKS,
@@ -41,7 +41,6 @@ import { displayWidth, truncate } from '../render/width';
 import { FRAME_MS } from '../signals/animate';
 import type { HudConfig } from '../signals/config';
 import { toolTarget } from '../signals/tool_target';
-import { agentTypeRole } from './agent_row';
 import { holdsPending, permissionBox } from './permission_box';
 import type { PendingCall } from './permission_box';
 import { bashCells } from './tool_tree';

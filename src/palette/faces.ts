@@ -1,9 +1,11 @@
 /**
  * Agent faces: the shape follows the model, the mood and hue follow how much
- * of that agent's context is used. One icon per face, one cell wide.
+ * of that agent's context is used. One icon per face, one cell wide. The
+ * agent's type picks the colour of its bar and name.
  */
 import type { GlyphSet } from './glyphs';
 import type { HueName } from './hues';
+import type { ColorRole } from './themes';
 
 export interface Face {
     icon: string;
@@ -97,4 +99,19 @@ export function faceFor(
         return { icon: sad ? SAD : HAPPY, hue };
     }
     return { icon: shapeFor(model)[index] ?? '', hue };
+}
+
+/** The colour role of an agent's bar and name, from its type. */
+export function agentTypeRole(type: string): ColorRole {
+    switch (type.toLowerCase()) {
+        case 'general-purpose':
+        case 'general':
+            return 'agentGeneral';
+        case 'explore':
+            return 'agentExplore';
+        case 'plan':
+            return 'agentPlan';
+        default:
+            return 'agentOther';
+    }
 }

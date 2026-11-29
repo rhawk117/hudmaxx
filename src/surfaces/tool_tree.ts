@@ -7,7 +7,7 @@
  * data and a width in, rows of cells out, every row exactly `width` wide.
  * Counts include the calls of subagents; the tree has no thought rows.
  */
-import { faceFor } from '../palette/faces';
+import { agentTypeRole, faceFor } from '../palette/faces';
 import type { GlyphSet } from '../palette/glyphs';
 import {
     AGENT_BAR,
@@ -27,7 +27,6 @@ import { lexBash } from '../render/lex_bash';
 import type { SpanRole } from '../render/lex_bash';
 import { displayWidth, padEnd, truncate } from '../render/width';
 
-import { agentTypeRole } from './agent_row';
 import { cellsText, cellsWidth } from '../render/layout';
 
 export type TreeState = 'running' | 'ok' | 'failed';

@@ -19,11 +19,11 @@ import type { Cell } from '../render/layout';
 import { paintCells } from '../render/paint';
 import { displayWidth, truncate } from '../render/width';
 
-import { agentTypeRole } from './agent_row';
 import { boxTop, hiddenTabKeys } from './box_top';
 import { TABS } from './pane';
 import type { PaneView } from './pane';
 import { cellsWidth } from '../render/layout';
+import { agentTypeRole } from '../palette/faces';
 
 const RUNNING_MARK = TWINKLE_FRAMES[0] ?? '';
 const MAIN_AGENT = 'main';

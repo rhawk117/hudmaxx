@@ -11,8 +11,8 @@ import { fitSegments } from '../../render/layout';
 import type { Cell } from '../../render/layout';
 import { truncate } from '../../render/width';
 
-import { agentTypeRole } from '../agent_row';
 import type { PaneView, TabBuilder } from './view';
+import { agentTypeRole } from '../../palette/faces';
 
 const CELL_GAP = ' ';
 const NO_AGENTS = 'no agents yet';

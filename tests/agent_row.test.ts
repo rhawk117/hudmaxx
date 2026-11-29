@@ -7,7 +7,8 @@ import { describe, expect, mock, test } from 'claude-code/testing';
 import { faceFor } from '../src/palette/faces';
 import { statusGlyph } from '../src/palette/glyphs';
 import { displayWidth } from '../src/render/width';
-import { agentRowCells, agentTypeRole } from '../src/surfaces/agent_row';
+import { agentTypeRole } from '../src/palette/faces';
+import { agentRowCells } from '../src/surfaces/agent_row';
 import type { AgentRowView } from '../src/surfaces/agent_row';
 
 const VIEW: AgentRowView = {
