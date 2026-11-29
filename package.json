@@ -13,7 +13,8 @@
         "typecheck": "tsc -p . && tsc -p .github",
         "format": "prek run --all-files --group format",
         "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
-        "test": "claude plugin test ."
+        "test": "claude plugin test .",
+        "test:scripts": "bun test ./.github/tests"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
