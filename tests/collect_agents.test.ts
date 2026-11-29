@@ -2,14 +2,20 @@
  * Agent collector: a spawn leaves the agent in state with its type, model and
  * start time, a tool call from that agent shows as its current action and is
  * cleared afterwards, and a report sets its end time. The spawn result reaches
- * the caller unchanged. Writes are captured through a stub of the state write.
+ * the caller unchanged. The cores run against in-memory deps; one hook test
+ * checks the spawn result passes through.
  */
-import type { AgentFacts, Args, On, ToolCall } from 'claude-code';
-import { describe, expect, test } from 'claude-code/testing';
+import type { AgentFacts, AgentSpawnResult, Args, ToolCall } from 'claude-code';
+import { describe, expect, mock, test } from 'claude-code/testing';
 
-import { finishAgentToolWith } from '../src/signals/collect_agents';
-import type { AgentsDeps } from '../src/signals/collect_agents';
-import { createFakeState } from './support/fake_state';
+import {
+    beginAgentToolWith,
+    finishAgentToolWith,
+    recordAgentReportWith,
+    recordAgentSpawnWith,
+} from '../src/signals/collect_agents';
+import { createFakeDeps } from './support/fake_deps';
+import type { FakeDeps } from './support/fake_deps';
 
 const START = 5_000;
 const AGENT_ID = 'agent-1';
@@ -26,38 +32,6 @@ const SPAWN = {
     background: false,
     fork: false,
 } as unknown as Args<'agent.spawn'>;
-
-interface StateWrite {
-    key: string;
-    value: unknown;
-}
-
-function stubAgents(on: On): {
-    latest: () => AgentFacts[];
-    during: () => AgentFacts[];
-} {
-    let latest: AgentFacts[] = [];
-    let during: AgentFacts[] = [];
-    const held = new Map<string, unknown>();
-    on('clock.now', () => ({ value: START }));
-    on('state.get', (_api, e) => {
-        const key = (e as unknown as StateWrite).key;
-        return { value: { value: held.get(key), version: 1 } };
-    });
-    on('state.set', (_api, e) => {
-        const write = e as unknown as StateWrite;
-        held.set(write.key, write.value);
-        if (write.key === 'agents') {
-            latest = write.value as AgentFacts[];
-        }
-        return { value: { isSet: true, version: 1 } };
-    });
-    on('tool.call', () => {
-        during = latest;
-        return { result: 'ok' };
-    });
-    return { latest: () => latest, during: () => during };
-}
 
 const CALL_ID = 'call-1';
 const CALL_TIME = 2_000;
@@ -105,14 +79,7 @@ function feedEntry(status: ToolCall['status']): ToolCall {
 async function finishWithFeed(
     status: ToolCall['status'],
 ): Promise<AgentFacts | undefined> {
-    const deps: AgentsDeps = {
-        state: createFakeState(),
-        clock: {
-            now: () => Promise.resolve(START + CALL_TIME),
-            every: () => () => undefined,
-            after: () => () => undefined,
-        },
-    };
+    const deps = createFakeDeps({ now: START + CALL_TIME });
     await deps.state.agents.update(() => [agentWithRunningCall()]);
     await deps.state.tools.update((tools) => ({
         ...tools,
@@ -142,47 +109,73 @@ describe('finishAgentToolWith', () => {
     });
 });
 
+const SPAWNED = {
+    model: AGENT_MODEL,
+    agentId: AGENT_ID,
+} as unknown as AgentSpawnResult;
+
+async function spawned(): Promise<FakeDeps> {
+    const deps = createFakeDeps({ now: START });
+    await recordAgentSpawnWith(deps, SPAWN, SPAWNED);
+    return deps;
+}
+
+function bashCall(
+    command: string,
+    id: string,
+    agentId?: string,
+): Args<'tool.call'> {
+    return {
+        tool: 'Bash',
+        command,
+        agentId,
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- tool_use_id is the engine's field name
+        tool_use_id: id,
+    } as unknown as Args<'tool.call'>;
+}
+
+async function runCall(
+    deps: FakeDeps,
+    call: Args<'tool.call'>,
+): Promise<AgentFacts[]> {
+    await beginAgentToolWith(deps, call);
+    const during = await deps.state.agents.get();
+    await finishAgentToolWith(deps, call);
+    return during;
+}
+
 describe('collectAgents', () => {
-    test('records a spawned agent and passes the result through', async ($, on) => {
-        const seen = stubAgents(on);
-        on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));
-        const result = await $.agent.spawn(SPAWN);
-        expect(result.agentId).toBe(AGENT_ID);
-        const agent = seen.latest()[0];
+    test('records a spawned agent', async () => {
+        const deps = await spawned();
+        const agent = (await deps.state.agents.get())[0];
         expect(agent?.id).toBe(AGENT_ID);
         expect(agent?.type).toBe('Explore');
         expect(agent?.model).toBe(AGENT_MODEL);
         expect(agent?.startedAt).toBe(START);
     });
 
-    test('shows the current tool call and clears it after', async ($, on) => {
-        const seen = stubAgents(on);
-        on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));
-        await $.agent.spawn(SPAWN);
-        await $.tool.call({ tool: 'Bash', command: 'ls', agentId: AGENT_ID });
-        expect(seen.during()[0]?.currentTool).toBe('Bash');
-        expect(seen.during()[0]?.currentTarget).toBe('ls');
-        expect(seen.latest()[0]?.currentTool).toBeNull();
+    test('a spawn with no agent id records nothing', async () => {
+        const deps = createFakeDeps({ now: START });
+        await recordAgentSpawnWith(deps, SPAWN, { model: AGENT_MODEL });
+        expect(await deps.state.agents.get()).toEqual([]);
     });
 
-    test('files each call under its own agent, last eight only', async ($, on) => {
-        const seen = stubAgents(on);
-        on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));
-        await $.agent.spawn(SPAWN);
+    test('shows the current tool call and clears it after', async () => {
+        const deps = await spawned();
+        const during = await runCall(deps, bashCall('ls', 'c1', AGENT_ID));
+        expect(during[0]?.currentTool).toBe('Bash');
+        expect(during[0]?.currentTarget).toBe('ls');
+        expect((await deps.state.agents.get())[0]?.currentTool).toBeNull();
+    });
+
+    test('files each call under its own agent, last eight only', async () => {
+        const deps = await spawned();
         for (const n of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) {
-            await $.tool.call({
-                tool: 'Bash',
-                command: `echo ${n}`,
-                agentId: AGENT_ID,
-            });
+            await runCall(deps, bashCall(`echo ${n}`, `c${n}`, AGENT_ID));
         }
-        await $.tool.call({
-            tool: 'Bash',
-            command: 'other',
-            agentId: 'agent-2',
-        });
-        await $.tool.call({ tool: 'Bash', command: 'main' });
-        const agent = seen.latest()[0];
+        await runCall(deps, bashCall('other', 'o1', 'agent-2'));
+        await runCall(deps, bashCall('main', 'm1'));
+        const agent = (await deps.state.agents.get())[0];
         const recent = agent?.recent ?? [];
         expect(agent?.spawnId).toBe('spawn-1');
         expect(recent.map((call) => call.target)).toEqual([
@@ -199,18 +192,27 @@ describe('collectAgents', () => {
         expect(recent.every((call) => call.durationMs === 0)).toBe(true);
     });
 
-    test('sets the end time on a report', async ($, on) => {
-        const seen = stubAgents(on);
-        on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));
-        on('agent.report', (_api, e) => ({ text: e.text }));
-        await $.agent.spawn(SPAWN);
-        await $.agent.report({
+    test('sets the end time on a report', async () => {
+        const deps = await spawned();
+        deps.setTime(START + CALL_TIME);
+        await recordAgentReportWith(deps, {
             agentId: AGENT_ID,
             subagentType: 'Explore',
             text: 'done',
             provider: { kind: 'builtin' },
             status: 'completed',
         } as unknown as Args<'agent.report'>);
-        expect(seen.latest()[0]?.endedAt).toBe(START);
+        expect((await deps.state.agents.get())[0]?.endedAt).toBe(
+            START + CALL_TIME,
+        );
+    });
+});
+
+describe('the spawn hook', () => {
+    test('passes the spawn result through', async ($, on) => {
+        mock.clock(on, { now: START });
+        on('agent.spawn', () => ({ model: AGENT_MODEL, agentId: AGENT_ID }));
+        const result = await $.agent.spawn(SPAWN);
+        expect(result.agentId).toBe(AGENT_ID);
     });
 });

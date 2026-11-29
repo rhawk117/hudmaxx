@@ -1,23 +1,27 @@
 /**
  * Step collector: a streamed model step leaves its phases, usage, request
- * count, API time and one reply entry in state, and hands the engine the
- * result it received. The kit answers $.state only inside hooks, so writes are
- * captured through a stub of the state write.
+ * count, API time and one reply entry in state. The cores run against
+ * in-memory deps; one engine-level test checks the hub hands back the result.
  */
 import type {
-    On,
-    ReplyStats,
     StepState,
     TurnStepChunk,
+    TurnStepInput,
     TurnStepResult,
 } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
-import type { Engine } from 'claude-code/testing';
 
-interface StateWrite {
-    key: string;
-    value: unknown;
-}
+import {
+    beginModelStepWith,
+    finishModelStepWith,
+    readStepStartWith,
+    recordStepChunkWith,
+} from '../src/signals/collect_step';
+import { createFakeDeps } from './support/fake_deps';
+import type { FakeDeps } from './support/fake_deps';
+
+const START = 5_000;
+const API_MS = 250;
 
 const CHUNKS: TurnStepChunk[] = [
     { kind: 'thinking', index: 0, text: 'hm' },
@@ -49,178 +53,162 @@ const RESULT = {
     },
 } as unknown as TurnStepResult;
 
-interface StubOptions {
-    initial?: Record<string, unknown>;
-    elapsedMs?: number;
-    failFirstStepWrite?: boolean;
-}
-
-function stubStep(
-    on: On,
-    result: TurnStepResult,
-    options: StubOptions = {},
-): { writes: StateWrite[] } {
-    const writes: StateWrite[] = [];
-    const clock = mock.clock(on, { now: 5000 });
-    let hasFailed = options.failFirstStepWrite !== true;
-    on('turn.step', async function* () {
-        await clock.advance(options.elapsedMs ?? 0);
-        yield* CHUNKS;
-        return result;
-    });
-    const held = new Map<string, unknown>(
-        Object.entries(options.initial ?? {}),
-    );
-    on('state.get', (_api, e) => {
-        const key = (e as unknown as StateWrite).key;
-        return { value: { value: held.get(key), version: 1 } };
-    });
-    on('state.set', (_api, e) => {
-        const write = e as unknown as StateWrite;
-        if (!hasFailed && write.key === 'step') {
-            hasFailed = true;
-            throw new Error('state is down');
-        }
-        held.set(write.key, write.value);
-        writes.push(write);
-        return { value: { isSet: true, version: 1 } };
-    });
-    return { writes };
-}
-
-function stepWrites(writes: StateWrite[]): StepState[] {
-    return writes
-        .filter((w) => w.key === 'step')
-        .map((w) => w.value as StepState);
-}
-
-async function runStep($: Engine, agentId?: string): Promise<TurnStepResult> {
-    const stream = $.turn.step({
+function stepInput(agentId?: string): TurnStepInput {
+    return {
         turnId: 't1',
         index: 2,
         model: 'claude-test-model',
         messageCount: 1,
         agentId,
-    });
-    let step = await stream.next();
-    while (step.done !== true) {
-        step = await stream.next();
+    };
+}
+
+interface Run {
+    deps: FakeDeps;
+    /** The step atom after the opening update and after each chunk. */
+    seen: StepState[];
+}
+
+/** Runs a step the way the hub does, with an optional failed opening update. */
+async function runStep(
+    deps: FakeDeps,
+    agentId?: string,
+    options: { skipBegin?: boolean } = {},
+): Promise<Run> {
+    const e = stepInput(agentId);
+    const seen: StepState[] = [];
+    const startedAt = await readStepStartWith(deps);
+    if (options.skipBegin !== true) {
+        await beginModelStepWith(deps, e);
+        seen.push(await deps.state.step.get());
     }
-    return step.value;
+    for (const chunk of CHUNKS) {
+        await recordStepChunkWith(deps, e, chunk);
+        seen.push(await deps.state.step.get());
+    }
+    deps.setTime(START + API_MS);
+    await finishModelStepWith(deps, e, { startedAt, result: RESULT });
+    seen.push(await deps.state.step.get());
+    return { deps, seen };
 }
 
 describe('collectStep', () => {
-    test('walks the phases and ends idle', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($);
-        const phases = stepWrites(writes).map((s) => s.phase);
+    test('walks the phases and ends idle', async () => {
+        const { seen } = await runStep(createFakeDeps({ now: START }));
+        const phases = seen.map((step) => step.phase);
         expect(phases).toContain('thinking');
         expect(phases).toContain('writing');
         expect(phases).toContain('tool');
         expect(phases.at(-1)).toBe('idle');
     });
 
-    test('records usage by lifetime and the request count', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($);
-        const final = stepWrites(writes).at(-1);
-        expect(final?.requestCount).toBe(1);
-        expect(final?.totals).toEqual({
+    test('records usage by lifetime and the request count', async () => {
+        const { deps } = await runStep(createFakeDeps({ now: START }));
+        const final = await deps.state.step.get();
+        expect(final.requestCount).toBe(1);
+        expect(final.totals).toEqual({
             input: 10,
             cacheRead: 300,
             cacheWrite5m: 15,
             cacheWrite1h: 25,
             output: 20,
         });
-        expect(final?.requests).toHaveLength(1);
-        expect(final?.isThinking).toBe(true);
+        expect(final.requests).toHaveLength(1);
+        expect(final.isThinking).toBe(true);
+        expect(final.apiMs).toBe(API_MS);
     });
 
-    test('appends one reply keyed by turn and step index', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($);
-        const replies = writes.filter((w) => w.key === 'replies');
-        const list = replies.at(-1)?.value as ReplyStats[];
+    test('appends one reply keyed by turn and step index', async () => {
+        const { deps } = await runStep(createFakeDeps({ now: START }));
+        const list = await deps.state.replies.get();
         expect(list).toHaveLength(1);
         expect(list[0]?.key).toBe('0:2');
         expect(list[0]?.usage.output).toBe(20);
     });
 
-    test('a main step moves the pending row ids onto its reply', async ($, on) => {
-        const { writes } = stubStep(on, RESULT, {
-            initial: { pendingRows: ['r1', 'r2'] },
-        });
-        await runStep($);
-        const list = writes.filter((w) => w.key === 'replies').at(-1)
-            ?.value as ReplyStats[];
+    test('a main step moves the pending row ids onto its reply', async () => {
+        const deps = createFakeDeps({ now: START });
+        await deps.state.pendingRows.update(() => ['r1', 'r2']);
+        await runStep(deps);
+        const list = await deps.state.replies.get();
         expect(list[0]?.rows).toEqual(['r1', 'r2']);
-        expect(
-            writes.filter((w) => w.key === 'pendingRows').at(-1)?.value,
-        ).toEqual([]);
+        expect(await deps.state.pendingRows.get()).toEqual([]);
     });
 
-    test('a reply with no pending rows has an empty rows list', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($);
-        const list = writes.filter((w) => w.key === 'replies').at(-1)
-            ?.value as ReplyStats[];
-        expect(list[0]?.rows).toEqual([]);
+    test('a reply with no pending rows has an empty rows list', async () => {
+        const { deps } = await runStep(createFakeDeps({ now: START }));
+        expect((await deps.state.replies.get())[0]?.rows).toEqual([]);
     });
 
-    test('a subagent step leaves the pending row ids alone', async ($, on) => {
-        const { writes } = stubStep(on, RESULT, {
-            initial: { pendingRows: ['r1'] },
-        });
-        await runStep($, 'agent-1');
-        const list = writes.filter((w) => w.key === 'replies').at(-1)
-            ?.value as ReplyStats[];
-        expect(list[0]?.rows).toEqual([]);
-        expect(writes.some((w) => w.key === 'pendingRows')).toBe(false);
+    test('a subagent step leaves the pending row ids alone', async () => {
+        const deps = createFakeDeps({ now: START });
+        await deps.state.pendingRows.update(() => ['r1']);
+        await runStep(deps, 'agent-1');
+        expect((await deps.state.replies.get())[0]?.rows).toEqual([]);
+        expect(await deps.state.pendingRows.get()).toEqual(['r1']);
     });
 
-    test('a failed opening update still counts API time from the real start', async ($, on) => {
-        const { writes } = stubStep(on, RESULT, {
-            elapsedMs: 250,
-            failFirstStepWrite: true,
-        });
-        await runStep($);
-        expect(stepWrites(writes).at(-1)?.apiMs).toBe(250);
+    test('a failed opening update still counts API time from the real start', async () => {
+        const { deps } = await runStep(
+            createFakeDeps({ now: START }),
+            undefined,
+            {
+                skipBegin: true,
+            },
+        );
+        expect((await deps.state.step.get()).apiMs).toBe(API_MS);
     });
 
-    test('returns the result it received', async ($, on) => {
-        stubStep(on, RESULT);
-        expect(await runStep($)).toEqual(RESULT);
+    test('a subagent step adds usage and keeps the main facts', async () => {
+        const { deps } = await runStep(
+            createFakeDeps({ now: START }),
+            'agent-1',
+        );
+        const final = await deps.state.step.get();
+        expect(final.requestCount).toBe(1);
+        expect(final.totals.output).toBe(20);
+        expect(final.requests[0]?.agentId).toBe('agent-1');
+        expect(final.last).toBeNull();
+        expect(final.lastRequestAt).toBeNull();
     });
 
-    test('a subagent step adds usage and keeps the main facts', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($, 'agent-1');
-        const final = stepWrites(writes).at(-1);
-        expect(final?.requestCount).toBe(1);
-        expect(final?.totals.output).toBe(20);
-        expect(final?.requests[0]?.agentId).toBe('agent-1');
-        expect(final?.last).toBeNull();
-        expect(final?.lastRequestAt).toBeNull();
-    });
-
-    test('a subagent step chunks leave the main phase and flags alone', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($, 'agent-1');
-        const steps = stepWrites(writes);
-        expect(steps.length).toBeGreaterThan(0);
-        for (const step of steps) {
+    test('a subagent step chunks leave the main phase and flags alone', async () => {
+        const { seen } = await runStep(
+            createFakeDeps({ now: START }),
+            'agent-1',
+        );
+        expect(seen.length).toBeGreaterThan(0);
+        for (const step of seen) {
             expect(step.phase).toBe('idle');
             expect(step.isThinking).toBe(false);
             expect(step.effort).toBeNull();
         }
     });
 
-    test('a subagent reply carries its id in the key', async ($, on) => {
-        const { writes } = stubStep(on, RESULT);
-        await runStep($, 'agent-1');
-        const replies = writes.filter((w) => w.key === 'replies');
-        const list = replies.at(-1)?.value as ReplyStats[];
+    test('a subagent reply carries its id in the key', async () => {
+        const { deps } = await runStep(
+            createFakeDeps({ now: START }),
+            'agent-1',
+        );
+        const list = await deps.state.replies.get();
         expect(list[0]?.key).toBe('agent-1:2');
         expect(list[0]?.agentId).toBe('agent-1');
+    });
+});
+
+describe('the step hook', () => {
+    test('hands back the result it received', async ($, on) => {
+        mock.clock(on, { now: START });
+        on('turn.step', async function* () {
+            await Promise.resolve();
+            yield* CHUNKS;
+            return RESULT;
+        });
+        const stream = $.turn.step(stepInput());
+        let step = await stream.next();
+        while (step.done !== true) {
+            step = await stream.next();
+        }
+        expect(step.value).toEqual(RESULT);
     });
 });

@@ -35,6 +35,9 @@ const SNAP_PREFIX = 'snap/';
 
 export type PersistDeps = Pick<Deps, 'state' | 'store' | 'clock'>;
 
+/** Where a guarded step logs its failure. */
+type LogHost = Pick<EngineInterface, 'ui'>;
+
 export interface ScopeStamp {
     scope: string;
     at: number;
@@ -78,7 +81,7 @@ export function scopesToPrune(
 
 async function writeKeys(
     deps: PersistDeps,
-    $: EngineInterface,
+    $: LogHost,
     scope: string,
 ): Promise<void> {
     for (const key of PERSISTED_KEYS) {
@@ -94,7 +97,7 @@ async function readStamp(store: Store, scope: string): Promise<ScopeStamp> {
     return { scope, at: typeof at === 'number' ? at : 0 };
 }
 
-async function prune(store: Store, $: EngineInterface): Promise<void> {
+async function prune(store: Store, $: LogHost): Promise<void> {
     const keys = await store.list(SNAP_PREFIX);
     const scopes = scopesIn(keys);
     if (scopes.length <= KEEP_SCOPES) {
@@ -124,7 +127,7 @@ async function rememberSession(
 
 export async function writeSnapshotWith(
     deps: PersistDeps,
-    $: EngineInterface,
+    $: LogHost,
     sessionId: string,
 ): Promise<void> {
     await writeKeys(deps, $, sessionId);
@@ -183,7 +186,7 @@ async function findScope(
 
 async function readKeys(
     deps: PersistDeps,
-    $: EngineInterface,
+    $: LogHost,
     picked: string,
 ): Promise<void> {
     for (const key of PERSISTED_KEYS) {
@@ -210,7 +213,7 @@ async function clearPaneFlags(deps: PersistDeps): Promise<void> {
 
 export async function reloadSnapshotWith(
     deps: PersistDeps,
-    $: EngineInterface,
+    $: LogHost,
     e: Args<'classic.SessionStart'>,
 ): Promise<void> {
     if (!RELOAD_SOURCES.includes(e.source)) {

@@ -1,50 +1,57 @@
 /**
- * Session collector: a session start event leaves the version, model id,
- * session name and start time in state. The kit answers $.state only inside
- * hooks, so the writes are captured through a stub of the state write.
+ * Session collector: a session start leaves the version, model id, session
+ * name and start time in state. The core runs against in-memory deps, so no
+ * engine stub is involved.
  */
-import type { On, SessionState } from 'claude-code';
-import { describe, expect, mock, test } from 'claude-code/testing';
+import type { Args } from 'claude-code';
+import { describe, expect, test } from 'claude-code/testing';
+
+import { recordSessionStartWith } from '../src/signals/collect_session';
+import { createFakeDeps } from './support/fake_deps';
 
 const VERSION = '2.1.332';
 const MODEL_ID = 'claude-test-model';
+const START = 7_000;
 
-interface SessionWrite {
-    value: SessionState;
-}
+/* eslint-disable @typescript-eslint/naming-convention -- the hook input's field names are the engine's */
+const START_EVENT: Args<'classic.SessionStart'> = {
+    hook_event_name: 'SessionStart',
+    session_id: 's1',
+    transcript_path: '/tmp/s1.jsonl',
+    cwd: '/tmp',
+    source: 'startup',
+};
+/* eslint-enable @typescript-eslint/naming-convention */
 
-function stubSession(on: On): { written: () => SessionState | null } {
-    let last: SessionState | null = null;
-    mock.clock(on);
-    on('classic.SessionStart', () => ({}));
-    on('session.version', () => ({ value: { version: VERSION } }));
-    on('session.model', () => ({ value: MODEL_ID }));
-    on('state.set', (_api, e) => {
-        last = (e as unknown as SessionWrite).value;
-        return { value: { isSet: true, version: 1 } };
+function sessionDeps(): ReturnType<typeof createFakeDeps> {
+    return createFakeDeps({
+        now: START,
+        session: {
+            version: () => Promise.resolve({ version: VERSION }),
+            model: () => Promise.resolve(MODEL_ID),
+        },
     });
-    return { written: () => last };
 }
 
 describe('collectSession', () => {
-    test('records version, model and session name on session start', async ($, on) => {
-        const seen = stubSession(on);
-        await $.classic.SessionStart({
-            source: 'startup',
+    test('records version, model and session name on session start', async () => {
+        const deps = sessionDeps();
+        await recordSessionStartWith(deps, {
+            ...START_EVENT,
             // eslint-disable-next-line @typescript-eslint/naming-convention -- session_title is the engine's field name
             session_title: 'my session',
         });
-        const facts = seen.written();
-        expect(facts?.version).toBe(VERSION);
-        expect(facts?.model).toBe(MODEL_ID);
-        expect(facts?.sessionName).toBe('my session');
-        expect(facts?.startedAt).not.toBeNull();
-        expect(facts?.isFastMode).toBeNull();
+        const facts = await deps.state.session.get();
+        expect(facts.version).toBe(VERSION);
+        expect(facts.model).toBe(MODEL_ID);
+        expect(facts.sessionName).toBe('my session');
+        expect(facts.startedAt).toBe(START);
+        expect(facts.isFastMode).toBeNull();
     });
 
-    test('leaves the name null when the event carries none', async ($, on) => {
-        const seen = stubSession(on);
-        await $.classic.SessionStart({ source: 'startup' });
-        expect(seen.written()?.sessionName).toBeNull();
+    test('leaves the name null when the event carries none', async () => {
+        const deps = sessionDeps();
+        await recordSessionStartWith(deps, START_EVENT);
+        expect((await deps.state.session.get()).sessionName).toBeNull();
     });
 });

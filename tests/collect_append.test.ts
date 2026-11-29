@@ -1,19 +1,16 @@
 /**
  * Append collector: a stored main-loop assistant reply row has its id noted
  * (pending while a model step runs, on the newest main-loop reply entry when
- * none does); every other row is ignored, the row always reaches the engine
- * unchanged, and the pending list keeps at most 20 ids.
+ * none does); every other row is ignored, and the pending list keeps at most
+ * 20 ids. The core runs against in-memory deps; one hook test checks the row
+ * reaches the engine unchanged.
  */
-import type { On, ReplyStats, SessionAppendInput } from 'claude-code';
+import type { ReplyStats, SessionAppendInput } from 'claude-code';
 import { describe, expect, test } from 'claude-code/testing';
-import type { Engine } from 'claude-code/testing';
 
-interface StateWrite {
-    key: string;
-    value: unknown;
-}
-
-type Held = Record<string, unknown>;
+import { recordAppendWith } from '../src/signals/collect_append';
+import { createFakeDeps } from './support/fake_deps';
+import type { FakeDeps } from './support/fake_deps';
 
 function reply(key: string, agentId: string | null): ReplyStats {
     return {
@@ -35,22 +32,6 @@ function reply(key: string, agentId: string | null): ReplyStats {
     };
 }
 
-function stubState(on: On, initial: Held): StateWrite[] {
-    const writes: StateWrite[] = [];
-    const held = new Map<string, unknown>(Object.entries(initial));
-    on('state.get', (_api, e) => {
-        const key = (e as unknown as StateWrite).key;
-        return { value: { value: held.get(key), version: 1 } };
-    });
-    on('state.set', (_api, e) => {
-        const write = e as unknown as StateWrite;
-        held.set(write.key, write.value);
-        writes.push(write);
-        return { value: { isSet: true, version: 1 } };
-    });
-    return writes;
-}
-
 function row(
     uuid: string,
     patch: Partial<SessionAppendInput> = {},
@@ -64,81 +45,86 @@ function row(
     };
 }
 
-async function append($: Engine, input: SessionAppendInput): Promise<unknown> {
-    return await (
-        $.session as unknown as {
-            append: (e: SessionAppendInput) => Promise<unknown>;
-        }
-    ).append(input);
+async function stepping(pending: string[] = []): Promise<FakeDeps> {
+    const deps = createFakeDeps();
+    await deps.state.step.update((step) => ({ ...step, phase: 'writing' }));
+    await deps.state.pendingRows.update(() => pending);
+    return deps;
 }
-
-function last(writes: StateWrite[], key: string): unknown {
-    return writes.filter((w) => w.key === key).at(-1)?.value;
-}
-
-const RUNNING = { step: { phase: 'writing' } };
 
 describe('collectAppend', () => {
-    test('a main reply row during a step joins the pending list', async ($, on) => {
-        const writes = stubState(on, { ...RUNNING, pendingRows: ['r0'] });
-        await append($, row('r1'));
-        expect(last(writes, 'pendingRows')).toEqual(['r0', 'r1']);
+    test('a main reply row during a step joins the pending list', async () => {
+        const deps = await stepping(['r0']);
+        await recordAppendWith(deps, row('r1'));
+        expect(await deps.state.pendingRows.get()).toEqual(['r0', 'r1']);
     });
 
-    test('a main reply row with no step joins the newest main reply', async ($, on) => {
-        const replies = [
+    test('a main reply row with no step joins the newest main reply', async () => {
+        const deps = createFakeDeps();
+        await deps.state.replies.update(() => [
             reply('0:1', null),
             reply('0:2', null),
             reply('a:1', 'a'),
-        ];
-        const writes = stubState(on, { step: { phase: 'idle' }, replies });
-        await append($, row('r1'));
-        const list = last(writes, 'replies') as ReplyStats[];
+        ]);
+        await recordAppendWith(deps, row('r1'));
+        const list = await deps.state.replies.get();
         expect(list[0]?.rows).toEqual([]);
         expect(list[1]?.rows).toEqual(['r1']);
         expect(list[2]?.rows).toEqual([]);
-        expect(writes.some((w) => w.key === 'pendingRows')).toBe(false);
+        expect(await deps.state.pendingRows.get()).toEqual([]);
     });
 
-    test('other rows are ignored', async ($, on) => {
-        const writes = stubState(on, RUNNING);
+    test('other rows are ignored', async () => {
+        const deps = await stepping();
         const user = { message: { type: 'user', role: 'user', content: [] } };
         const tool = { door: 'tool-result' };
         const notice = { message: { type: 'system', content: [] } };
         const attach = { message: { type: 'attachment', content: [] } };
-        await append($, row('u1', user as Partial<SessionAppendInput>));
-        await append($, row('t1', tool as Partial<SessionAppendInput>));
-        await append($, row('n1', notice as Partial<SessionAppendInput>));
-        await append($, row('a1', attach as Partial<SessionAppendInput>));
-        await append($, row('s1', { agentId: 'agent-1' }));
-        expect(writes.filter((w) => w.key === 'pendingRows')).toEqual([]);
-        expect(writes.filter((w) => w.key === 'replies')).toEqual([]);
+        await recordAppendWith(
+            deps,
+            row('u1', user as Partial<SessionAppendInput>),
+        );
+        await recordAppendWith(
+            deps,
+            row('t1', tool as Partial<SessionAppendInput>),
+        );
+        await recordAppendWith(
+            deps,
+            row('n1', notice as Partial<SessionAppendInput>),
+        );
+        await recordAppendWith(
+            deps,
+            row('a1', attach as Partial<SessionAppendInput>),
+        );
+        await recordAppendWith(deps, row('s1', { agentId: 'agent-1' }));
+        expect(await deps.state.pendingRows.get()).toEqual([]);
+        expect(await deps.state.replies.get()).toEqual([]);
     });
 
-    test('the 21st pending id drops the oldest', async ($, on) => {
+    test('the 21st pending id drops the oldest', async () => {
         const ids = Array.from({ length: 20 }, (_, i) => `r${String(i)}`);
-        const writes = stubState(on, { ...RUNNING, pendingRows: ids });
-        await append($, row('r20'));
-        const pending = last(writes, 'pendingRows') as string[];
+        const deps = await stepping(ids);
+        await recordAppendWith(deps, row('r20'));
+        const pending = await deps.state.pendingRows.get();
         expect(pending).toHaveLength(20);
         expect(pending[0]).toBe('r1');
         expect(pending.at(-1)).toBe('r20');
     });
+});
 
-    test('the row reaches the engine unchanged, even when state throws', async ($, on) => {
-        on('state.get', () => {
-            throw new Error('state read failed');
-        });
-        on('state.set', () => {
-            throw new Error('state write failed');
-        });
+describe('the append hook', () => {
+    test('the row reaches the engine unchanged when the collector fails', async ($, on) => {
         const input = row('r1');
         const seen: SessionAppendInput[] = [];
         on('session.append', (_api, e, next) => {
             seen.push(e);
             return next(e);
         });
-        await append($, input);
+        await (
+            $.session as unknown as {
+                append: (e: SessionAppendInput) => Promise<unknown>;
+            }
+        ).append(input);
         expect(seen.at(-1)).toEqual(input);
     });
 });

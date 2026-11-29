@@ -6,8 +6,11 @@
  */
 import type { EngineInterface, SessionAppendInput } from 'claude-code';
 
-import { createState } from '../adapter/state';
+import { createDeps } from '../adapter/deps';
+import type { Deps } from '../adapter/deps';
 import type { HudState as State } from '../adapter/state';
+
+export type AppendDeps = Pick<Deps, 'state'>;
 
 export const MAX_PENDING_ROWS = 20;
 
@@ -40,18 +43,25 @@ async function addToNewestReply(state: State, uuid: string): Promise<void> {
     });
 }
 
-export async function recordAppend(
-    $: EngineInterface,
+export async function recordAppendWith(
+    deps: AppendDeps,
     e: SessionAppendInput,
 ): Promise<void> {
     if (!isMainReply(e)) {
         return;
     }
-    const state = createState($);
+    const { state } = deps;
     const step = await state.step.get();
     if (step.phase === 'idle') {
         await addToNewestReply(state, e.uuid);
         return;
     }
     await addPending(state, e.uuid);
+}
+
+export async function recordAppend(
+    $: EngineInterface,
+    e: SessionAppendInput,
+): Promise<void> {
+    await recordAppendWith(createDeps($), e);
 }

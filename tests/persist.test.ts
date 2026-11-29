@@ -4,7 +4,7 @@
  * oldest scopes beyond the number kept. Driven through the kit's store and
  * clock.
  */
-import type { On, TurnCompleteInput } from 'claude-code';
+import type { Args, EngineInterface, On, TurnCompleteInput } from 'claude-code';
 import { describe, expect, mock, test } from 'claude-code/testing';
 import type { Engine } from 'claude-code/testing';
 
@@ -12,9 +12,18 @@ import {
     KEEP_SCOPES,
     PERSISTED_KEYS,
     STAMP_KEY,
+    reloadSnapshotWith,
     scopesToPrune,
     snapshotKey,
+    writeSnapshotWith,
 } from '../src/signals/persist';
+import { createFakeDeps } from './support/fake_deps';
+
+// NOTE:: the cores use the host only to log a guarded step's failure
+const HOST = { ui: { log: () => undefined } } as unknown as Pick<
+    EngineInterface,
+    'ui'
+>;
 
 type StartInput = Parameters<Engine['classic']['SessionStart']>[0];
 
@@ -63,6 +72,58 @@ function stubTurn(on: On): Map<string, unknown> {
 interface KeyEvent {
     key: string;
 }
+
+function coreStart(
+    source: 'resume' | 'clear',
+    id: string,
+): Args<'classic.SessionStart'> {
+    /* eslint-disable @typescript-eslint/naming-convention -- the engine's field names */
+    return {
+        hook_event_name: 'SessionStart',
+        session_id: id,
+        transcript_path: '/tmp/s.jsonl',
+        cwd: '/tmp',
+        source,
+    };
+    /* eslint-enable @typescript-eslint/naming-convention */
+}
+
+describe('the persist cores', () => {
+    test('a snapshot writes every atom and a stamp, and a resume reads them back with the pane closed', async () => {
+        const deps = createFakeDeps({ now: 5000 });
+        await deps.state.pane.update(() => ({
+            tab: 'cache',
+            isOpen: true,
+            isPlaced: true,
+        }));
+        await writeSnapshotWith(deps, HOST, 'sess-a');
+        expect(deps.stored.get(snapshotKey('sess-a', STAMP_KEY))).toBe(5000);
+        expect(deps.stored.size).toBe(PERSISTED_KEYS.length + 1);
+
+        const fresh = createFakeDeps();
+        for (const [key, value] of deps.stored) {
+            await fresh.store.put(key, value);
+        }
+        await reloadSnapshotWith(fresh, HOST, coreStart('resume', 'sess-a'));
+        expect(await fresh.state.pane.get()).toEqual({
+            tab: 'cache',
+            isOpen: false,
+            isPlaced: null,
+        });
+        expect(await fresh.state.persist.get()).toEqual({
+            sessionId: 'sess-a',
+        });
+    });
+
+    test('a stored value of the wrong kind leaves the atom at its default', async () => {
+        const deps = createFakeDeps();
+        const before = await deps.state.pane.get();
+        await deps.store.put(snapshotKey('s', PERSISTED_KEYS[0]), {});
+        await deps.store.put(snapshotKey('s', 'pane'), 'not an object');
+        await reloadSnapshotWith(deps, HOST, coreStart('clear', 's'));
+        expect(await deps.state.pane.get()).toEqual(before);
+    });
+});
 
 describe('persist', () => {
     test('a resume keeps the saved tab and the first turn start places the pane', async ($, on) => {

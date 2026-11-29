@@ -1,44 +1,74 @@
 /**
  * Measurement collector: a measurement event fills the measure atom, and a
- * completed turn appends one bounded sample per history. The kit answers
- * $.state only inside hooks, so writes are captured through a stub.
+ * completed turn appends one bounded sample per history. The cores run
+ * against in-memory deps; one hook test checks a failed usage read leaves the
+ * turn alone.
  */
-import type { MeasureState, On, SessionContextBreakdown } from 'claude-code';
+import type {
+    Args,
+    MeasureState,
+    SessionContextBreakdown,
+    SessionUsage,
+} from 'claude-code';
+import { describe, expect, test } from 'claude-code/testing';
 
 import { contextTrend } from '../src/signals/context';
-import { describe, expect, mock, test } from 'claude-code/testing';
+import {
+    recordMeasureWith,
+    sampleUsageWith,
+} from '../src/signals/collect_measure';
+import { createFakeDeps } from './support/fake_deps';
+import type { FakeDeps } from './support/fake_deps';
 
 const RESET_ISO = '2026-11-26T12:00:00.000Z';
 
-interface MeasureWrite {
-    key: string;
-    value: MeasureState;
+const TURN: Args<'turn.complete'> = {
+    answer: '',
+    durationMs: 1,
+    isAborted: false,
+    turnId: 't1',
+    reason: 'answer',
+};
+
+/** A measure atom written before the baseline and auto-compact fields existed. */
+const LEGACY = {
+    contextTokens: null,
+    contextWindow: null,
+    contextPercent: null,
+    limits: [],
+    costUsd: 5,
+    linesAdded: null,
+    linesRemoved: null,
+    samples: { context: [], cost: [], fiveHour: [], sevenDay: [] },
+} as unknown as MeasureState;
+
+function usage(
+    context: SessionUsage['context'],
+    extra: Partial<SessionUsage> = {},
+): SessionUsage {
+    const reading: SessionUsage = {
+        startedAt: 0,
+        context,
+        rateLimits: [],
+        ...extra,
+    };
+    return reading;
 }
 
-function stubMeasure(on: On): { written: () => MeasureState | null } {
-    let last: MeasureState | null = null;
-    on('state.get', (_api, e) => {
-        const read = e as unknown as { key: string };
-        const held = read.key === 'measure' ? last : null;
-        return { value: { value: held ?? undefined, version: 1 } };
+function usageDeps(read: () => SessionUsage): FakeDeps {
+    return createFakeDeps({
+        session: { usage: () => Promise.resolve(read()) },
     });
-    mock.clock(on);
-    on('session.measure', () => ({ changed: ['context'] }));
-    on('turn.complete', () => ({ text: '' }));
-    on('state.set', (_api, e) => {
-        const write = e as unknown as MeasureWrite;
-        if (write.key === 'measure') {
-            last = write.value;
-        }
-        return { value: { isSet: true, version: 1 } };
-    });
-    return { written: () => last };
+}
+
+function measured(deps: FakeDeps): Promise<MeasureState> {
+    return deps.state.measure.get();
 }
 
 describe('collectMeasure', () => {
-    test('a measurement event fills context, limits and cost', async ($, on) => {
-        const seen = stubMeasure(on);
-        await $.session.measure({
+    test('a measurement event fills context, limits and cost', async () => {
+        const deps = createFakeDeps();
+        await recordMeasureWith(deps, {
             context: { tokens: 1000, window: 200000, percent: 0.5 },
             rateLimits: [
                 { kind: 'seven_day', percentUsed: 12, resetsAt: RESET_ISO },
@@ -47,7 +77,7 @@ describe('collectMeasure', () => {
             cost: { usd: 1.25 },
             changed: ['context'],
         });
-        expect(seen.written()).toMatchObject({
+        expect(await measured(deps)).toMatchObject({
             contextTokens: 1000,
             contextWindow: 200000,
             contextPercent: 0.5,
@@ -64,77 +94,46 @@ describe('collectMeasure', () => {
         });
     });
 
-    test('the first cost reading stays the baseline, a costless reading sets none', async ($, on) => {
-        const seen = stubMeasure(on);
-        const base = {
+    test('the first cost reading stays the baseline, a costless reading sets none', async () => {
+        const deps = createFakeDeps();
+        const base: Args<'session.measure'> = {
             context: { tokens: 1, window: 10, percent: 1 },
             rateLimits: [],
-            changed: ['context' as const],
+            changed: ['context'],
         };
-        await $.session.measure(base);
-        expect(seen.written()?.baselineCostUsd).toBeNull();
+        await recordMeasureWith(deps, base);
+        expect((await measured(deps)).baselineCostUsd).toBeNull();
         for (const usd of [100, 101, 102]) {
-            await $.session.measure({ ...base, cost: { usd } });
+            await recordMeasureWith(deps, { ...base, cost: { usd } });
         }
-        expect(seen.written()?.baselineCostUsd).toBe(100);
-        expect(seen.written()?.costUsd).toBe(102);
+        expect((await measured(deps)).baselineCostUsd).toBe(100);
+        expect((await measured(deps)).costUsd).toBe(102);
     });
 
-    test('a snapshot without the field takes the next cost as baseline', async ($, on) => {
-        let last: unknown = null;
-        on('state.get', () => ({
-            value: {
-                value: {
-                    contextTokens: null,
-                    contextWindow: null,
-                    contextPercent: null,
-                    limits: [],
-                    costUsd: 5,
-                    linesAdded: null,
-                    linesRemoved: null,
-                    samples: {
-                        context: [],
-                        cost: [],
-                        fiveHour: [],
-                        sevenDay: [],
-                    },
-                },
-                version: 1,
-            },
-        }));
-        mock.clock(on);
-        on('session.measure', () => ({ changed: ['context'] }));
-        on('state.set', (_api, e) => {
-            last = (e as unknown as MeasureWrite).value;
-            return { value: { isSet: true, version: 1 } };
-        });
-        await $.session.measure({
+    test('a snapshot without the field takes the next cost as baseline', async () => {
+        const deps = createFakeDeps();
+        await deps.state.measure.update(() => LEGACY);
+        await recordMeasureWith(deps, {
             context: { tokens: 1, window: 10, percent: 1 },
             rateLimits: [],
             cost: { usd: 7 },
             changed: ['context'],
         });
-        expect((last as MeasureState).baselineCostUsd).toBe(7);
+        expect((await measured(deps)).baselineCostUsd).toBe(7);
     });
 
-    test('a turn complete appends one sample and skips absent limits', async ($, on) => {
-        const seen = stubMeasure(on);
-        on('session.usage', () => ({
-            value: {
-                startedAt: 0,
-                context: { tokens: 10, window: 100, percent: 10 },
-                rateLimits: [{ kind: 'seven_day', percentUsed: 40 }],
-                cost: { usd: 2 },
-            },
-        }));
-        await $.turn.complete({
-            answer: '',
-            durationMs: 1,
-            isAborted: false,
-            turnId: 't1',
-            reason: 'answer',
-        });
-        expect(seen.written()?.samples).toEqual({
+    test('a turn complete appends one sample and skips absent limits', async () => {
+        const deps = usageDeps(() =>
+            usage(
+                { tokens: 10, window: 100, percent: 10 },
+                {
+                    rateLimits: [{ kind: 'seven_day', percentUsed: 40 }],
+                    cost: { usd: 2 },
+                },
+            ),
+        );
+        await sampleUsageWith(deps, TURN);
+        expect((await measured(deps)).samples).toEqual({
             context: [10],
             cost: [2],
             fiveHour: [],
@@ -142,8 +141,7 @@ describe('collectMeasure', () => {
         });
     });
 
-    test('a turn complete holds the auto-compact threshold, off holds no count', async ($, on) => {
-        const seen = stubMeasure(on);
+    test('a turn complete holds the auto-compact threshold, off holds no count', async () => {
         const breakdowns: Array<Partial<SessionContextBreakdown> | undefined> =
             [
                 { isAutoCompactEnabled: true, autoCompactThreshold: 160000 },
@@ -151,162 +149,92 @@ describe('collectMeasure', () => {
                 { isAutoCompactEnabled: false },
             ];
         let call = 0;
-        on('session.usage', () => ({
-            value: {
-                startedAt: 0,
-                context: {
-                    tokens: 1,
-                    window: 100,
-                    percent: 1,
-                    breakdown: breakdowns[call] as
-                        SessionContextBreakdown | undefined,
-                },
-                rateLimits: [],
-            },
-        }));
-        const turn = {
-            answer: '',
-            durationMs: 1,
-            isAborted: false,
-            turnId: 't1',
-            reason: 'answer' as const,
-        };
-        const seenValues: unknown[] = [];
+        const deps = usageDeps(() =>
+            usage({
+                tokens: 1,
+                window: 100,
+                percent: 1,
+                breakdown: breakdowns[call] as
+                    SessionContextBreakdown | undefined,
+            }),
+        );
+        const seen: unknown[] = [];
         for (call = 0; call < breakdowns.length; call += 1) {
-            await $.turn.complete(turn);
-            seenValues.push(seen.written()?.autoCompact);
+            await sampleUsageWith(deps, TURN);
+            seen.push((await measured(deps)).autoCompact);
         }
-        expect(seenValues).toEqual([
+        expect(seen).toEqual([
             { isEnabled: true, thresholdTokens: 160000 },
             { isEnabled: true, thresholdTokens: 160000 },
             { isEnabled: false, thresholdTokens: null },
         ]);
     });
 
-    test('a failed usage read keeps the held auto-compact value and the turn', async ($, on) => {
-        const seen = stubMeasure(on);
+    test('a failed usage read keeps the held auto-compact value', async () => {
         let isFailing = false;
-        const held: SessionContextBreakdown = {
-            categories: [],
-            totalTokens: 1,
-            maxTokens: 100,
-            rawMaxTokens: 100,
-            autocompactSource: 'auto',
-            percentage: 1,
-            gridRows: [],
-            model: 'test-model',
-            memoryFiles: [],
-            mcpTools: [],
-            agents: [],
+        const held: Partial<SessionContextBreakdown> = {
             isAutoCompactEnabled: true,
             autoCompactThreshold: 160000,
-            apiUsage: null,
         };
-        on('session.usage', () => {
-            if (isFailing) {
-                throw new Error('usage unavailable');
-            }
-            return {
-                value: {
-                    startedAt: 0,
-                    context: {
-                        tokens: 1,
-                        window: 100,
-                        percent: 1,
-                        breakdown: held,
-                    },
-                    rateLimits: [],
-                },
-            };
+        // NOTE:: the collector reads only these two fields of the breakdown
+        const breakdown = held as SessionContextBreakdown;
+        const deps = createFakeDeps({
+            session: {
+                usage: () =>
+                    isFailing
+                        ? Promise.reject(new Error('usage unavailable'))
+                        : Promise.resolve(
+                              usage({
+                                  tokens: 1,
+                                  window: 100,
+                                  percent: 1,
+                                  breakdown,
+                              }),
+                          ),
+            },
         });
-        const turn = {
-            answer: '',
-            durationMs: 1,
-            isAborted: false,
-            turnId: 't1',
-            reason: 'answer' as const,
-        };
-        await $.turn.complete(turn);
+        await sampleUsageWith(deps, TURN);
         isFailing = true;
-        await expect($.turn.complete(turn)).resolves.toEqual({ text: '' });
-        expect(seen.written()?.autoCompact).toEqual({
+        await expect(sampleUsageWith(deps, TURN)).rejects.toThrow(
+            'usage unavailable',
+        );
+        expect((await measured(deps)).autoCompact).toEqual({
             isEnabled: true,
             thresholdTokens: 160000,
         });
     });
 
-    test('a measure state without the field reads auto-compact as null', async ($, on) => {
-        const held: { value?: MeasureState } = {};
-        on('state.get', () => ({
-            value: {
-                value: {
-                    contextTokens: null,
-                    contextWindow: null,
-                    contextPercent: null,
-                    limits: [],
-                    costUsd: null,
-                    linesAdded: null,
-                    linesRemoved: null,
-                    samples: {
-                        context: [],
-                        cost: [],
-                        fiveHour: [],
-                        sevenDay: [],
-                    },
-                },
-                version: 1,
-            },
-        }));
-        mock.clock(on);
-        on('turn.complete', () => ({ text: '' }));
-        on('session.usage', () => ({
-            value: {
-                startedAt: 0,
-                context: { tokens: 1, window: 100, percent: 1 },
-                rateLimits: [],
-            },
-        }));
-        on('state.set', (_api, e) => {
-            const write = e as unknown as MeasureWrite;
-            if (write.key === 'measure') {
-                held.value = write.value;
-            }
-            return { value: { isSet: true, version: 1 } };
-        });
-        await $.turn.complete({
-            answer: '',
-            durationMs: 1,
-            isAborted: false,
-            turnId: 't1',
-            reason: 'answer',
-        });
-        expect(held.value?.autoCompact).toBeNull();
+    test('a measure state without the field reads auto-compact as null', async () => {
+        const deps = usageDeps(() =>
+            usage({ tokens: 1, window: 100, percent: 1 }),
+        );
+        await deps.state.measure.update(() => LEGACY);
+        await sampleUsageWith(deps, TURN);
+        expect((await measured(deps)).autoCompact).toBeNull();
     });
 
-    test('three turns growing 3000 tokens give a 3000 trend, subagents add none', async ($, on) => {
-        const seen = stubMeasure(on);
+    test('three turns growing 3000 tokens give a 3000 trend, subagents add none', async () => {
         let tokens = 10000;
-        on('session.usage', () => ({
-            value: {
-                startedAt: 0,
-                context: { tokens, window: 200000, percent: 5 },
-                rateLimits: [],
-            },
-        }));
-        const turn = {
-            answer: '',
-            durationMs: 1,
-            isAborted: false,
-            turnId: 't1',
-            reason: 'answer' as const,
-        };
+        const deps = usageDeps(() =>
+            usage({ tokens, window: 200000, percent: 5 }),
+        );
         for (let count = 0; count < 3; count += 1) {
-            await $.turn.complete(turn);
+            await sampleUsageWith(deps, TURN);
             tokens += 3000;
         }
-        await $.turn.complete({ ...turn, agentId: 'a1' });
-        const samples = seen.written()?.samples.context ?? [];
+        await sampleUsageWith(deps, { ...TURN, agentId: 'a1' });
+        const samples = (await measured(deps)).samples.context;
         expect(samples).toEqual([10000, 13000, 16000]);
         expect(contextTrend(samples, 200000, 80).addedPerTurn).toBe(3000);
+    });
+});
+
+describe('the measure hooks', () => {
+    test('a failed usage read leaves the turn complete alone', async ($, on) => {
+        on('turn.complete', () => ({ text: '' }));
+        on('session.usage', () => {
+            throw new Error('usage unavailable');
+        });
+        await expect($.turn.complete(TURN)).resolves.toEqual({ text: '' });
     });
 });

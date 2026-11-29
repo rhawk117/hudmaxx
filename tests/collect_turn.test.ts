@@ -1,11 +1,16 @@
 /**
  * Turn collector: a turn start and a turn complete leave the turn number, its
- * start time and its wall time in state. The kit answers $.state only inside
- * hooks, so writes are captured through a stub of the state write and the
- * clock is driven by a stub of the clock read.
+ * start time and its wall time in state. The cores run against in-memory
+ * deps, so no engine stub is involved.
  */
-import type { On, TurnCompleteInput, TurnState } from 'claude-code';
+import type { TurnCompleteInput } from 'claude-code';
 import { describe, expect, test } from 'claude-code/testing';
+
+import {
+    recordTurnCompleteWith,
+    recordTurnStartWith,
+} from '../src/signals/collect_turn';
+import { createFakeDeps } from './support/fake_deps';
 
 const START = 1_000;
 const WALL_MS = 2_500;
@@ -18,72 +23,53 @@ const COMPLETE: TurnCompleteInput = {
     reason: 'answer',
 };
 
-interface StateWrite {
-    key: string;
-    value: unknown;
-}
-
-function stubTurn(on: On): {
-    latest: () => TurnState | null;
-    setTime: (ms: number) => void;
-} {
-    let now = START;
-    let latest: TurnState | null = null;
-    const held = new Map<string, unknown>();
-    on('turn.start', (_api, e) => ({ turnId: e.turnId }));
-    on('turn.complete', () => ({ text: '' }));
-    on('clock.now', () => ({ value: now }));
-    on('state.get', (_api, e) => {
-        const key = (e as unknown as StateWrite).key;
-        return { value: { value: held.get(key), version: 1 } };
-    });
-    on('state.set', (_api, e) => {
-        const write = e as unknown as StateWrite;
-        held.set(write.key, write.value);
-        if (write.key === 'turn') {
-            latest = write.value as TurnState;
-        }
-        return { value: { isSet: true, version: 1 } };
-    });
-    return {
-        latest: () => latest,
-        setTime: (ms) => {
-            now = ms;
-        },
-    };
-}
-
 describe('collectTurn', () => {
-    test('records number, start time and wall time', async ($, on) => {
-        const seen = stubTurn(on);
-        await $.turn.start({ text: 'hi', turnId: 't1' });
-        expect(seen.latest()?.number).toBe(1);
-        expect(seen.latest()?.startedAt).toBe(START);
-        expect(seen.latest()?.turnId).toBe('t1');
-        expect(seen.latest()?.isRunning).toBe(true);
-        seen.setTime(START + WALL_MS);
-        await $.turn.complete(COMPLETE);
-        expect(seen.latest()?.isRunning).toBe(false);
-        expect(seen.latest()?.lastWallMs).toBe(WALL_MS);
-        expect(seen.latest()?.totalWallMs).toBe(WALL_MS);
+    test('records number, start time and wall time', async () => {
+        const deps = createFakeDeps({ now: START });
+        await recordTurnStartWith(deps, { text: 'hi', turnId: 't1' });
+        const started = await deps.state.turn.get();
+        expect(started.number).toBe(1);
+        expect(started.startedAt).toBe(START);
+        expect(started.turnId).toBe('t1');
+        expect(started.isRunning).toBe(true);
+        deps.setTime(START + WALL_MS);
+        await recordTurnCompleteWith(deps, COMPLETE);
+        const done = await deps.state.turn.get();
+        expect(done.isRunning).toBe(false);
+        expect(done.lastWallMs).toBe(WALL_MS);
+        expect(done.totalWallMs).toBe(WALL_MS);
     });
 
-    test('a second turn increments the number', async ($, on) => {
-        const seen = stubTurn(on);
-        await $.turn.start({ text: 'one', turnId: 't1' });
-        await $.turn.start({ text: 'two', turnId: 't2' });
-        expect(seen.latest()?.number).toBe(2);
-        expect(seen.latest()?.turnId).toBe('t2');
+    test('a second turn increments the number', async () => {
+        const deps = createFakeDeps({ now: START });
+        await recordTurnStartWith(deps, { text: 'one', turnId: 't1' });
+        await recordTurnStartWith(deps, { text: 'two', turnId: 't2' });
+        const turn = await deps.state.turn.get();
+        expect(turn.number).toBe(2);
+        expect(turn.turnId).toBe('t2');
     });
 
-    test('a subagent turn leaves the turn atom unchanged', async ($, on) => {
-        const seen = stubTurn(on);
-        await $.turn.start({ text: 'main', turnId: 't1' });
-        const before = seen.latest();
-        await $.turn.start({ text: 'sub', turnId: 's1', agentId: 'agent-1' });
-        expect(seen.latest()).toEqual(before);
-        seen.setTime(START + WALL_MS);
-        await $.turn.complete({ ...COMPLETE, agentId: 'agent-1' });
-        expect(seen.latest()).toEqual(before);
+    test('a subagent turn leaves the turn atom unchanged', async () => {
+        const deps = createFakeDeps({ now: START });
+        await recordTurnStartWith(deps, { text: 'main', turnId: 't1' });
+        const before = await deps.state.turn.get();
+        await recordTurnStartWith(deps, {
+            text: 'sub',
+            turnId: 's1',
+            agentId: 'agent-1',
+        });
+        expect(await deps.state.turn.get()).toEqual(before);
+        deps.setTime(START + WALL_MS);
+        await recordTurnCompleteWith(deps, { ...COMPLETE, agentId: 'agent-1' });
+        expect(await deps.state.turn.get()).toEqual(before);
+    });
+
+    test('a complete with no recorded start uses the engine duration', async () => {
+        const deps = createFakeDeps({ now: START });
+        await recordTurnCompleteWith(deps, {
+            ...COMPLETE,
+            durationMs: WALL_MS,
+        });
+        expect((await deps.state.turn.get()).lastWallMs).toBe(WALL_MS);
     });
 });
