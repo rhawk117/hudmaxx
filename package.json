@@ -10,7 +10,7 @@
     },
     "scripts": {
         "lint": "prek run --all-files --group lint",
-        "typecheck": "tsc -p .",
+        "typecheck": "tsc -p . && tsc -p .github",
         "format": "prek run --all-files --group format",
         "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
         "test": "claude plugin test ."

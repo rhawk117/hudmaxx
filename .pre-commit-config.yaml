@@ -43,12 +43,12 @@ repos:
             priority: lint
 
           - id: check-json
-            exclude: ^(tsconfig\.json|\.oxlintrc\.json)$
+            exclude: ^(tsconfig\.json|\.github/tsconfig\.json|\.oxlintrc\.json)$
             groups: [hygiene, lint]
             priority: lint
 
           - id: check-jsonc
-            files: ^(tsconfig\.json|\.oxlintrc\.json)$
+            files: ^(tsconfig\.json|\.github/tsconfig\.json|\.oxlintrc\.json)$
             types: [text]
             groups: [hygiene, lint]
             priority: lint
@@ -78,8 +78,8 @@ repos:
             name: eslint fix
             language: system
             entry: bun run eslint --fix --cache --cache-location .cache/eslint/
-            types: [ts]
-            files: ^(src|tests|types)/
+            types_or: [ts, javascript]
+            files: ^(src|tests|types|\.github)/
             require_serial: true
             groups: [typescript, format]
             priority: 11
@@ -128,8 +128,8 @@ repos:
             name: eslint
             language: system
             entry: bun run eslint --cache --cache-location .cache/eslint/ --max-warnings 0
-            types: [ts]
-            files: ^(src|tests|types)/
+            types_or: [ts, javascript]
+            files: ^(src|tests|types|\.github)/
             require_serial: true
             groups: [typescript, lint]
             priority: lint
@@ -138,7 +138,7 @@ repos:
             name: tsc
             language: system
             entry: bun run typecheck
-            files: (\.ts|^tsconfig\.json|^package\.json)$
+            files: (\.ts|\.mjs|^tsconfig\.json|^\.github/tsconfig\.json|^package\.json)$
             pass_filenames: false
             groups: [typescript, lint]
             priority: lint
