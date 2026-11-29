@@ -91,3 +91,14 @@ claude plugin test .
 bun run lint
 bun run format:check
 ```
+
+## Developer setup
+
+Run `make sync` to install dependencies exactly as locked. The other targets are `make format`, `make lint`, `make typecheck` and `make test` (which runs `claude plugin test .`); `make help` lists them.
+
+Manual GitHub steps the repository owner does by hand:
+
+- Set the repository variables `NODE_VERSION=24` and `CODE_SCANNING=true`.
+- Enable code scanning in the repository settings.
+- Give the workflow token write access: pull request comments, labels, issues and security events.
+- After the merge, tag `v0.1.0` on `main`, then run the release workflow in recover mode.
