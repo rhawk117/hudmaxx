@@ -23,8 +23,8 @@ export interface UsageView {
     config: HudConfig;
 }
 
-const DIVIDER = '  ▏  ';
-const DASH = '—';
+const DIVIDER = `  ${MARKS.rail}  `;
+const DASH = MARKS.dash;
 const PERCENT = 100;
 const PRIORITY = 1;
 

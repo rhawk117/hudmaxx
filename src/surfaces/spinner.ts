@@ -22,9 +22,9 @@ import { displayWidth, truncate } from '../render/width';
 import type { HudConfig } from '../signals/config';
 import { agentTypeRole } from '../palette/faces';
 
-const MARK = '✦';
+const MARK = MARKS.sparkle;
 const LEAD = ' ';
-const FIGURE_GAP = '  ·  ';
+const FIGURE_GAP = `  ${MARKS.dot}  `;
 const GROUP_GAP = '    ';
 const AGENT_GAP = '  ';
 const FALLBACK_COLUMNS = 80;

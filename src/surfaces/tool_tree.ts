@@ -10,6 +10,7 @@ import { agentIdentity } from '../palette/faces';
 import type { GlyphSet } from '../palette/glyphs';
 import {
     AGENT_BAR,
+    ELLIPSIS,
     MARKS,
     TREE_GLYPHS,
     statusGlyph,
@@ -93,7 +94,6 @@ const GAP = 2;
 const GLYPH_WIDTH = 2;
 const MIN_TARGET = 12;
 const SIDE_WIDTH = 4;
-const ELLIPSIS = '…';
 
 function cell(text: string, role: ColorRole): Cell {
     return { text: stripControl(text), priority: PRIORITY, role };

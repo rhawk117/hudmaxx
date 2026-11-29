@@ -38,6 +38,12 @@ export const MARKS = {
     turn: '▸',
     running: '◐',
     interrupted: '⊘',
+    sparkle: '✦',
+    dash: '—',
+    rail: '▏',
+    open: '▾',
+    folded: '▸',
+    foldRule: '┄',
 } as const;
 
 export type Mark = keyof typeof MARKS;

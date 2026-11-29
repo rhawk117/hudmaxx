@@ -20,10 +20,10 @@ import { displayWidth } from '../render/width';
 import { wrapText } from './agent_message';
 import type { HudConfig } from '../signals/config';
 
-const RAIL = '▏ ';
-const OPEN = '▾';
-const FOLDED = '▸';
-const FOLD_RULE = '┄';
+const RAIL = `${MARKS.rail} `;
+const OPEN = MARKS.open;
+const FOLDED = MARKS.folded;
+const FOLD_RULE = MARKS.foldRule;
 const FOLD_AT = 3;
 const PRIORITY = 0;
 const FALLBACK_COLUMNS = 80;
