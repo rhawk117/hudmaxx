@@ -10,7 +10,8 @@ import { SYNTAX_ROLES, THEME_IDS, resolveTheme } from '../src/palette/themes';
 import { displayWidth } from '../src/render/width';
 import { standaloneCells, toolUseCells } from '../src/surfaces/tool_use';
 import type { StandaloneView } from '../src/surfaces/tool_use';
-import { SYNTAX_COLOR, bashCells } from '../src/surfaces/tool_tree';
+import { SYNTAX_COLOR } from '../src/palette/themes';
+import { bashCells } from '../src/render/bash_cells';
 
 const BASE = {
     tool: 'Read',

@@ -9,7 +9,8 @@ import type { Cell } from '../src/render/layout';
 import { statusGlyph } from '../src/palette/glyphs';
 import { stripControl } from '../src/render/clean';
 import { displayWidth } from '../src/render/width';
-import { SYNTAX_COLOR, toolTreeRows } from '../src/surfaces/tool_tree';
+import { SYNTAX_COLOR } from '../src/palette/themes';
+import { toolTreeRows } from '../src/surfaces/tool_tree';
 import type { ToolTreeInput, TreeCall } from '../src/surfaces/tool_tree';
 
 const WIDTHS = [80, 110, 144, 200];

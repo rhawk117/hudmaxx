@@ -4,9 +4,15 @@
  * A theme is one object in THEMES and needs a seed entry in hues.ts.
  */
 
-import { HUE_NAMES, huesFor, type SyntaxRole } from './hues';
+import {
+    HUE_NAMES,
+    SYNTAX_COLOR,
+    SYNTAX_ROLES,
+    huesFor,
+    type SyntaxRole,
+} from './hues';
 
-export { SYNTAX_ROLES } from './hues';
+export { SYNTAX_COLOR, SYNTAX_ROLES } from './hues';
 export type { SyntaxRole } from './hues';
 
 const BASE_COLOR_ROLES = [
@@ -280,10 +286,7 @@ const BASE_THEMES: readonly BaseTheme[] = [
     },
 ];
 
-/**
- * Syntax colours come from each theme's own palette: blue, cyan, green,
- * yellow, orange, pink, purple and the comment grey.
- */
+/** Syntax colours come from each theme's own palette through SYNTAX_COLOR. */
 function withSyntax(base: BaseTheme): Theme {
     const palette = {
         ...base.colors,
@@ -292,16 +295,9 @@ function withSyntax(base: BaseTheme): Theme {
     return {
         ...base,
         colors: palette,
-        syntax: {
-            command: palette.toolRead,
-            flag: palette.toolGrep,
-            string: palette.ok,
-            variable: palette.warn,
-            number: palette.warning,
-            operator: palette.toolWeb,
-            keyword: palette.toolAgent,
-            comment: palette.dim,
-        },
+        syntax: Object.fromEntries(
+            SYNTAX_ROLES.map((role) => [role, palette[SYNTAX_COLOR[role]]]),
+        ) as Record<SyntaxRole, string>,
     };
 }
 

@@ -23,8 +23,7 @@ import { formatDuration, formatElapsed } from '../render/format';
 import { plainBottom, titledTop } from '../render/frame';
 import type { Cell } from '../render/layout';
 import { stripControl } from '../render/clean';
-import { lexBash } from '../render/lex_bash';
-import type { SpanRole } from '../render/lex_bash';
+import { bashCells } from '../render/bash_cells';
 import { displayWidth, padEnd, truncate } from '../render/width';
 
 import { cellsText, cellsWidth } from '../render/layout';
@@ -98,38 +97,8 @@ const AGENT_TOOL = 'Agent';
 const BASH_TOOL = 'Bash';
 const ELLIPSIS = '…';
 
-/** A command longer than this is cut before it is lexed. */
-export const MAX_COMMAND = 2000;
-
-/**
- * The colour role that paints each lexer role. It is the same colour the
- * theme's own syntax table holds, so cells keep the plain colour-role shape
- * every row painter reads; a test pins it against every theme.
- */
-export const SYNTAX_COLOR: Readonly<Record<SpanRole, ColorRole>> = {
-    command: 'toolRead',
-    flag: 'toolGrep',
-    string: 'ok',
-    variable: 'warn',
-    number: 'warning',
-    operator: 'toolWeb',
-    keyword: 'toolAgent',
-    comment: 'dim',
-    plain: 'text',
-};
-
 function cell(text: string, role: ColorRole): Cell {
     return { text: stripControl(text), priority: PRIORITY, role };
-}
-
-/**
- * The command as coloured cells: cut to MAX_COMMAND, then lexed. Joining the
- * cell texts gives back the cut command, each control character a space.
- */
-export function bashCells(command: string): Cell[] {
-    return lexBash(command.slice(0, MAX_COMMAND)).map((span) =>
-        cell(span.text, SYNTAX_COLOR[span.role]),
-    );
 }
 
 /**

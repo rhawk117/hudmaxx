@@ -151,6 +151,18 @@ export const SYNTAX_ROLES = [
 
 export type SyntaxRole = (typeof SYNTAX_ROLES)[number];
 
+/** The colour role of each syntax role; themes and the Bash cells both read it. */
+export const SYNTAX_COLOR = {
+    command: 'toolRead',
+    flag: 'toolGrep',
+    string: 'ok',
+    variable: 'warn',
+    number: 'warning',
+    operator: 'toolWeb',
+    keyword: 'toolAgent',
+    comment: 'dim',
+} as const satisfies Record<SyntaxRole, string>;
+
 /** Theme backgrounds, kept so a test can prove no hue disappears into one. */
 export const THEME_BACKGROUNDS: Readonly<Record<string, string>> = {
     'tokyo-night': '#1a1b26',

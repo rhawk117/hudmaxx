@@ -43,7 +43,7 @@ import type { HudConfig } from '../signals/config';
 import { toolTarget } from '../signals/tool_target';
 import { holdsPending, permissionBox } from './permission_box';
 import type { PendingCall } from './permission_box';
-import { bashCells } from './tool_tree';
+import { bashCells } from '../render/bash_cells';
 
 const CELL_GAP = ' ';
 const TARGET_COLUMNS = 80;
