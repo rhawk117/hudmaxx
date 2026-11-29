@@ -101,6 +101,9 @@ jobs:
               with:
                   node-version: ${{ vars.NODE_VERSION }}
 
+            # The script installs Claude Code globally with npm at an exact version. This is
+            # deliberate: the CLI is a tool, not a bun dependency of this project. The bun
+            # release cooldown and the npm audit signatures step do not cover this install.
             - name: Validate Claude Code Plugin (tested version)
               run: bash ./.github/scripts/cc-plugin-checker.sh "$CLAUDE_CODE_VERSION"
 

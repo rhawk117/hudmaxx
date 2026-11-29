@@ -16,7 +16,7 @@ The same checks run through Bun as `bun run lint`, `bun run typecheck` and `bun 
 
 ## Rules
 
-- Add or upgrade a package only with `bun add` (`bun add -d` for tooling); `bunfig.toml` enforces a release cooldown. Never hand-pin a version and never use npm, npx or yarn.
+- Add or upgrade a package only with `bun add` (`bun add -d` for tooling); `bunfig.toml` enforces a release cooldown. Never hand-pin a version and never use npm, npx or yarn. The one exception is CI, which uses npm for the global Claude Code install (`.github/scripts/cc-plugin-checker.sh`) and for `npm audit signatures`, by the owner's choice.
 - Never edit `bun.lock` by hand: `bun add` writes it.
 - Commit with Conventional Commits (`feat:`, `fix:`, `ci:`, `docs:`, `test:`, `refactor:`, `style:`, `chore:`).
 - No em dashes in prose, docs or commit messages.
