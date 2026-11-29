@@ -13,7 +13,9 @@
         "node_modules/**",
         ".ref/**",
         ".mightymodels/**",
-        ".claude/**",
+        // Lint .claude/CLAUDE.md and .claude/rules/*.md only; every other .claude entry stays ignored.
+        ".claude/!(CLAUDE.md|rules)/**",
+        ".claude/!(CLAUDE.md|rules)",
         "coverage/**",
         ".cache/**",
     ],
