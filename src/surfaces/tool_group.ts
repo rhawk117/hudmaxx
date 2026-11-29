@@ -20,9 +20,9 @@ import type { HudConfig } from '../signals/config';
 import { pendingBox } from './tool_use';
 import { toolTreeRows } from './tool_tree';
 import type { ToolTreeInput, TreeAgent, TreeCall } from './tool_tree';
+import { TOOL } from '../signals/tool_names';
 
 const FALLBACK_COLUMNS = 80;
-const AGENT_TOOL = 'Agent';
 
 interface GroupProps {
     calls: ReadonlyArray<{
@@ -108,7 +108,7 @@ function agentCalls(agent: AgentFacts, view: GroupView): TreeCall[] {
 }
 
 function treeAgent(call: ToolCall, view: GroupView): TreeAgent | null {
-    if (call.tool !== AGENT_TOOL) {
+    if (call.tool !== TOOL.agent) {
         return null;
     }
     const agent = view.agents.find((entry) => entry.spawnId === call.id);

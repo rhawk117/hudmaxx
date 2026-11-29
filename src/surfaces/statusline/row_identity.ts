@@ -18,6 +18,7 @@ import type { Cell } from '../../render/layout';
 import { dotted, span, spaced } from './grid';
 import type { Group } from './grid';
 import type { StatusView } from './view';
+import { TOOL } from '../../signals/tool_names';
 
 const MODEL_ID = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/;
 
@@ -60,7 +61,7 @@ function currentModel(view: StatusView): string | null {
 }
 
 function nameFact(id: string, glyphs: GlyphSet): Cell[] {
-    const mark = toolGlyph('Agent', glyphs).glyph;
+    const mark = toolGlyph(TOOL.agent, glyphs).glyph;
     const name = modelName(id) ?? id;
     return [{ ...span(`${mark} ${name}`, 'accent'), bold: true }];
 }

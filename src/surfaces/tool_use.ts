@@ -44,6 +44,7 @@ import { toolTarget } from '../signals/tool_target';
 import { holdsPending, permissionBox } from './permission_box';
 import type { PendingCall } from './permission_box';
 import { bashCells } from '../render/bash_cells';
+import { TOOL } from '../signals/tool_names';
 
 const CELL_GAP = ' ';
 const TARGET_COLUMNS = 80;
@@ -57,10 +58,7 @@ const PRIORITY = {
     agentCore: 9,
     prefix: 5,
 } as const;
-const AGENT_TOOL = 'Agent';
 const DEFAULT_AGENT_TYPE = 'general-purpose';
-const SKILL_TOOL = 'Skill';
-const BASH_TOOL = 'Bash';
 const LIT_WIDTH = 3;
 
 export interface ToolUseProps {
@@ -151,7 +149,7 @@ function targetCell(tool: string, target: string): RowCell {
         role: 'text',
         flexible: true,
     };
-    if (tool === BASH_TOOL) {
+    if (tool === TOOL.bash) {
         cell.bash = true;
     }
     return cell;
@@ -275,7 +273,7 @@ function skillCells(name: string, loadFrame: number | null): RowCell[] {
 function isBursting(view: StandaloneView): boolean {
     const { loadFrame } = view;
     return (
-        view.props.tool === SKILL_TOOL &&
+        view.props.tool === TOOL.skill &&
         loadFrame !== null &&
         loadFrame < BURST_FRAMES.length
     );
@@ -301,11 +299,11 @@ function plainCells(view: StandaloneView): RowCell[] {
             text: iconText(view, look.glyph),
             priority: PRIORITY.glyph,
             role: warm ? 'warn' : look.role,
-            bold: props.tool === 'Bash',
+            bold: props.tool === TOOL.bash,
         },
         { text: props.tool, priority: PRIORITY.name, role: look.role },
     ];
-    if (props.tool === SKILL_TOOL) {
+    if (props.tool === TOOL.skill) {
         const name = inputText(props.input, 'skill');
         cells.push(...skillCells(name, view.loadFrame));
         return cells;
@@ -405,7 +403,7 @@ export interface ViewArgs {
  */
 export async function loadFrameOf(args: ViewArgs): Promise<number | null> {
     const { state, clock, props, spawnId } = args;
-    if (props.tool !== SKILL_TOOL) {
+    if (props.tool !== TOOL.skill) {
         return null;
     }
     await state.frame.get();
@@ -422,7 +420,7 @@ async function standaloneView(args: ViewArgs): Promise<StandaloneView> {
     const { state, props, spawnId, glyphs } = args;
     const frame = props.isRunning ? (await state.frame.get()).n : 0;
     const loadFrame = await loadFrameOf(args);
-    if (props.tool !== AGENT_TOOL) {
+    if (props.tool !== TOOL.agent) {
         return { props, glyphs, frame, loadFrame, agent: null };
     }
     const agents = await state.agents.get();

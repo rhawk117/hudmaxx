@@ -20,6 +20,7 @@ import { LABEL_WIDTH, labelledRow } from '../render/groups';
 import type { Group } from '../render/groups';
 import type { Cell } from '../render/layout';
 import { displayWidth, truncate } from '../render/width';
+import { TOOL } from '../signals/tool_names';
 
 export type Risk = 'low' | 'medium' | 'high';
 
@@ -190,7 +191,7 @@ export function permissionRows(
  * header laid over the border fits between the two corners.
  */
 export function permissionTitle(view: PermissionView, columns: number): Cell[] {
-    const mark = toolGlyph('Agent', view.glyphs).glyph;
+    const mark = toolGlyph(TOOL.agent, view.glyphs).glyph;
     const title = [cell(`${mark} ${TITLE}`, 'bad')];
     const rule = oneLine(view.rule ?? '');
     let tail: Cell[] = [];

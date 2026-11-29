@@ -27,6 +27,7 @@ import { bashCells } from '../render/bash_cells';
 import { displayWidth, padEnd, truncate } from '../render/width';
 
 import { cellsText, cellsWidth } from '../render/layout';
+import { TOOL } from '../signals/tool_names';
 
 export type TreeState = 'running' | 'ok' | 'failed';
 
@@ -93,8 +94,6 @@ const GAP = 2;
 const GLYPH_WIDTH = 2;
 const MIN_TARGET = 12;
 const SIDE_WIDTH = 4;
-const AGENT_TOOL = 'Agent';
-const BASH_TOOL = 'Bash';
 const ELLIPSIS = '…';
 
 function cell(text: string, role: ColorRole): Cell {
@@ -218,10 +217,10 @@ function agentTarget(agent: TreeAgent, input: ToolTreeInput): Cell[] {
 }
 
 function targetCells(call: TreeCall, input: ToolTreeInput): Cell[] {
-    if (call.tool === AGENT_TOOL && call.agent !== null) {
+    if (call.tool === TOOL.agent && call.agent !== null) {
         return agentTarget(call.agent, input);
     }
-    if (call.tool === BASH_TOOL) {
+    if (call.tool === TOOL.bash) {
         return bashCells(call.target);
     }
     return [cell(call.target, 'text')];

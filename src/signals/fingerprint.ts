@@ -6,6 +6,8 @@
  * carries a fixed letter prefix so a fingerprint is never all digits: an
  * object lists all-digit keys first, which would reorder a record keyed by it.
  */
+import { TOOL } from './tool_names';
+
 export interface LoopFact {
     tool: string;
     count: number;
@@ -48,7 +50,7 @@ function fnv1a(text: string): string {
 }
 
 function withoutBashDescription(tool: string, input: unknown): unknown {
-    if (tool !== 'Bash') {
+    if (tool !== TOOL.bash) {
         return input;
     }
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {

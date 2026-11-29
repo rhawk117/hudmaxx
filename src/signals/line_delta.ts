@@ -4,6 +4,8 @@
  * estimate of this session's edits. Pure; any other tool or a malformed input
  * counts as zero.
  */
+import { TOOL } from './tool_names';
+
 export interface LineDelta {
     added: number;
     removed: number;
@@ -25,13 +27,13 @@ export function lineDelta(tool: string, input: unknown): LineDelta {
         return { added: 0, removed: 0 };
     }
     const fields = input as Record<string, unknown>;
-    if (tool === 'Edit') {
+    if (tool === TOOL.edit) {
         return {
             added: countLines(fields.new_string),
             removed: countLines(fields.old_string),
         };
     }
-    if (tool === 'Write') {
+    if (tool === TOOL.write) {
         return { added: countLines(fields.content), removed: 0 };
     }
     return { added: 0, removed: 0 };

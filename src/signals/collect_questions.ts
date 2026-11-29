@@ -12,9 +12,9 @@ import type { Deps } from '../adapter/deps';
 import { MAX_ANSWERS } from '../adapter/state';
 import type { StoredAnswer } from '../adapter/state';
 import { fingerprint } from './fingerprint';
+import { TOOL } from './tool_names';
 
 const ANSWER_PREFIX = 'answer/';
-const ASK_TOOL = 'AskUserQuestion';
 export const MAX_STORED_ANSWERS = 200;
 
 export type QuestionsDeps = Pick<Deps, 'state' | 'store' | 'clock'>;
@@ -122,7 +122,7 @@ export async function recordAnswersWith(
     e: Args<'tool.call'>,
     reply: unknown,
 ): Promise<void> {
-    if (e.tool !== ASK_TOOL) {
+    if (e.tool !== TOOL.ask) {
         return;
     }
     const answers = readAnswers(reply);

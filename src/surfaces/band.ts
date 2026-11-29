@@ -43,6 +43,7 @@ import { tabKeys } from './pane';
 import { toolsBoxTree } from './tools_box';
 import { cellsWidth } from '../render/layout';
 import { agentTypeRole } from '../palette/faces';
+import { TOOL } from '../signals/tool_names';
 
 const COLUMN_GAP = 2;
 
@@ -116,7 +117,7 @@ function activityCell(view: BandView, targetColumns: number): Cell {
 }
 
 function agentCell(view: BandView, agent: AgentFacts): Cell {
-    const glyph = toolGlyph('Agent', view.glyphs).glyph;
+    const glyph = toolGlyph(TOOL.agent, view.glyphs).glyph;
     let doing = 'done';
     if (agent.endedAt === null) {
         const tool = agent.currentTool ?? '';

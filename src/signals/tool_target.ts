@@ -3,17 +3,21 @@
  * of what it returned. Pure; inputs arrive as unknown and are narrowed.
  */
 import { displayWidth, truncate } from '../render/width';
+import { TOOL } from './tool_names';
 
 type Fields = Readonly<Record<string, unknown>>;
 
 const FILE_TOOLS: ReadonlySet<string> = new Set([
-    'Read',
-    'Edit',
-    'Write',
-    'NotebookEdit',
+    TOOL.read,
+    TOOL.edit,
+    TOOL.write,
+    TOOL.notebookEdit,
 ]);
-const PATTERN_TOOLS: ReadonlySet<string> = new Set(['Grep', 'Glob']);
-const ADDRESS_TOOLS: ReadonlySet<string> = new Set(['WebFetch', 'WebSearch']);
+const PATTERN_TOOLS: ReadonlySet<string> = new Set([TOOL.grep, TOOL.glob]);
+const ADDRESS_TOOLS: ReadonlySet<string> = new Set([
+    TOOL.webFetch,
+    TOOL.webSearch,
+]);
 const MCP_PREFIX = 'mcp__';
 const MCP_SEPARATOR = '__';
 const LEADING_CD =
@@ -50,7 +54,7 @@ function rawTarget(tool: string, input: unknown): string {
     if (FILE_TOOLS.has(tool)) {
         return field(input, ['file_path', 'notebook_path', 'path']);
     }
-    if (tool === 'Bash') {
+    if (tool === TOOL.bash) {
         return firstLine(withoutLeadingCd(field(input, ['command'])));
     }
     if (PATTERN_TOOLS.has(tool)) {
@@ -59,7 +63,7 @@ function rawTarget(tool: string, input: unknown): string {
     if (ADDRESS_TOOLS.has(tool)) {
         return field(input, ['url', 'query']);
     }
-    if (tool === 'Agent') {
+    if (tool === TOOL.agent) {
         return field(input, ['description']);
     }
     if (tool.startsWith(MCP_PREFIX)) {

@@ -20,6 +20,7 @@ import { displayWidth, truncate } from '../render/width';
 import { summarizeCache } from '../signals/cache';
 import type { HudConfig } from '../signals/config';
 import { closestAnswer } from '../signals/question_match';
+import { TOOL } from '../signals/tool_names';
 
 const MIN_WHY = 8;
 const PRIORITY = { first: 3, second: 2, last: 1 } as const;
@@ -77,7 +78,7 @@ function plural(count: number, noun: string): string {
 }
 
 function titleRow(view: AskView): Cell[] {
-    const mark = toolGlyph('Agent', view.glyphs).glyph;
+    const mark = toolGlyph(TOOL.agent, view.glyphs).glyph;
     const which = plural(view.questions.length, 'question');
     const number = String(view.asked.count + 1);
     return [

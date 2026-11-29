@@ -15,6 +15,7 @@ import {
     SHORT_FLAGS,
     simpleCommands,
 } from './explain_long';
+import { TOOL } from './tool_names';
 
 export type Risk = 'low' | 'medium' | 'high';
 
@@ -328,16 +329,16 @@ function editFacts(path: string | null): CommandFacts {
 }
 
 export function explainTool(tool: string, input: unknown): CommandFacts {
-    if (tool === 'Bash') {
+    if (tool === TOOL.bash) {
         return explainCommand(stringField(input, 'command') ?? '');
     }
-    if (tool === 'Edit' || tool === 'Write') {
+    if (tool === TOOL.edit || tool === TOOL.write) {
         return editFacts(stringField(input, 'file_path'));
     }
-    if (tool === 'NotebookEdit') {
+    if (tool === TOOL.notebookEdit) {
         return editFacts(stringField(input, 'notebook_path'));
     }
-    const web = tool === 'WebFetch' || tool === 'WebSearch';
+    const web = tool === TOOL.webFetch || tool === TOOL.webSearch;
     return {
         touches: [],
         usesNetwork: web,
