@@ -82,15 +82,13 @@ The session grade is the worst grade of four checks, shown in the band with the 
 
 ## Development checks
 
-Setup: run `bun install`. The Claude Code API types in `.claude-plugin/types/` are committed (`tsconfig.json` extends them). CI runs the same checks on every pull request, against the npm `stable` Claude Code release.
+Setup: run `make sync`. The Claude Code API types in `.claude-plugin/types/` are committed (`tsconfig.json` extends them). CI runs on every pull request and on pushes to `main`. It runs the prek hooks on all files, and validates and tests the plugin against Claude Code 2.1.332, the version pinned in `.github/workflows/ci.yml`.
 
 ```sh
-claude plugin validate --strict .
-tsc -p .
-claude plugin test .
-bun run lint
-bun run format:check
+make lint typecheck test
 ```
+
+`make typecheck` runs `tsc -p . && tsc -p .github`, and `make test` runs `claude plugin test .`.
 
 ## Developer setup
 
