@@ -7,7 +7,11 @@ import {
     parseClaudeTestOutput,
     type RecognisedReport,
 } from '../.github/actions/test-suite/claude_test_report';
-import { renderSummary } from '../.github/actions/test-suite/summary_markdown';
+import {
+    countsDisagree,
+    renderSummary,
+    renderUnrecognisedSummary,
+} from '../.github/actions/test-suite/summary_markdown';
 import { FAILING_RUN, PASSING_RUN } from './support/claude_test_output';
 
 function recognised(text: string): RecognisedReport {
@@ -121,5 +125,37 @@ describe('renderSummary', () => {
         expect(renderSummary({ kind: 'unrecognised' })).toContain(
             'not recognised',
         );
+    });
+});
+
+describe('countsDisagree', () => {
+    test('is false when parsed counts match the runner totals', () => {
+        const report = recognised(
+            'a.test.ts:\n(pass) x [1ms]\n\n 1 pass\n 0 fail\nRan 1 test across 1 file. [250.00ms]\n',
+        );
+        expect(countsDisagree(report)).toBe(false);
+    });
+
+    test('is true when parsed counts differ from the runner totals', () => {
+        expect(countsDisagree(recognised(PASSING_RUN))).toBe(true);
+    });
+});
+
+describe('renderUnrecognisedSummary', () => {
+    test('shows the warning and the whole log when it is short', () => {
+        const markdown = renderUnrecognisedSummary('line one\nline two');
+        expect(markdown).toContain('not recognised');
+        expect(markdown).toContain('```text\nline one\nline two\n```');
+    });
+
+    test('keeps only the last 60 lines of a longer log', () => {
+        const lines = Array.from(
+            { length: 100 },
+            (_, index) => `row ${String(index)}`,
+        );
+        const markdown = renderUnrecognisedSummary(lines.join('\n'));
+        expect(markdown).toContain('row 99');
+        expect(markdown).toContain('row 40');
+        expect(markdown).not.toContain('row 39\n');
     });
 });

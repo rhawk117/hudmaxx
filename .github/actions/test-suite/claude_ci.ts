@@ -2,10 +2,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
 import { parseClaudeTestOutput } from './claude_test_report.ts';
-import type { RecognisedReport } from './claude_test_report.ts';
-import { renderSummary } from './summary_markdown.ts';
+import {
+    countsDisagree,
+    renderSummary,
+    renderUnrecognisedSummary,
+} from './summary_markdown.ts';
 
-const LOG_TAIL_LINES = 60;
 const ARGV_OFFSET = 2;
 
 interface SummarizeOptions {
@@ -33,30 +35,12 @@ function readOptions(argv: readonly string[]): SummarizeOptions {
     };
 }
 
-function tail(text: string): string {
-    return text.split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
-}
-
-function renderUnrecognised(text: string): string {
-    return `${renderSummary({ kind: 'unrecognised' })}\n\`\`\`text\n${tail(text)}\n\`\`\`\n`;
-}
-
-function countsDisagree(report: RecognisedReport): boolean {
-    const { totals, reported } = report;
-    return (
-        totals.pass !== reported.pass ||
-        totals.fail !== reported.fail ||
-        totals.tests !== reported.tests ||
-        totals.files !== reported.files
-    );
-}
-
 function summarize(options: SummarizeOptions): void {
     const text = readFileSync(options.log, 'utf8');
     const report = parseClaudeTestOutput(text);
     let markdown: string;
     if (report.kind === 'unrecognised') {
-        markdown = renderUnrecognised(text);
+        markdown = renderUnrecognisedSummary(text);
         console.log(
             `::warning title=Unrecognised test output::claude plugin test output was not recognised (Claude Code ${options.claudeVersion}); showing the log tail`,
         );

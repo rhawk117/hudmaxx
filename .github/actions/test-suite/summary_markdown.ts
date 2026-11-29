@@ -8,6 +8,7 @@ import type {
 
 const LISTED_FAILURES = 100;
 const DURATION_DECIMALS = 2;
+const LOG_TAIL_LINES = 60;
 
 function escapeCell(text: string): string {
     return text
@@ -68,4 +69,22 @@ export function renderSummary(report: ClaudeTestReport): string {
     }
     const sections = [renderOverview(report), renderFailures(report.failures)];
     return `${sections.filter((section) => section.length > 0).join('\n\n')}\n`;
+}
+
+function tail(text: string): string {
+    return text.split(/\r?\n/).slice(-LOG_TAIL_LINES).join('\n');
+}
+
+export function renderUnrecognisedSummary(text: string): string {
+    return `${renderSummary({ kind: 'unrecognised' })}\n\`\`\`text\n${tail(text)}\n\`\`\`\n`;
+}
+
+export function countsDisagree(report: RecognisedReport): boolean {
+    const { totals, reported } = report;
+    return (
+        totals.pass !== reported.pass ||
+        totals.fail !== reported.fail ||
+        totals.tests !== reported.tests ||
+        totals.files !== reported.files
+    );
 }
