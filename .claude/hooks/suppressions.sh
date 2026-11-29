@@ -4,8 +4,9 @@
 set -uo pipefail
 
 readonly PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
-readonly DIRECTIVE='(eslint|oxlint)-disable|eslint[[:space:]]+[@a-z]|@ts-(ignore|expect-error|nocheck)|prettier-ignore|shellcheck[[:space:]]+disable|zizmor:[[:space:]]*ignore|(v8|c8|istanbul)[[:space:]]+ignore'
-readonly SUPPRESSION="(//|/\\*+|#)[[:space:]]*($DIRECTIVE)"
+readonly DIRECTIVE='(eslint|oxlint)-disable|eslint[[:space:]]+[@a-z]|@ts-(ignore|expect-error|nocheck)|prettier-ignore|markdownlint-(disable|configure-file)|shellcheck[[:space:]]+disable|zizmor:[[:space:]]*ignore|(v8|c8|istanbul)[[:space:]]+ignore'
+# Comment openers: // and /* for TypeScript and JavaScript, # for shell and YAML, <!-- for Markdown.
+readonly SUPPRESSION="(//|/\\*+|#|<!--)[[:space:]]*($DIRECTIVE)"
 
 suppressed_lines() {
   grep -E -- "$SUPPRESSION" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | LC_ALL=C sort
@@ -36,7 +37,7 @@ main() {
   esac
 
   case "$file_path" in
-    *.ts | *.mts | *.cts | *.js | *.mjs | *.cjs | *.sh | *.bash | *.yml | *.yaml) ;;
+    *.ts | *.mts | *.cts | *.js | *.mjs | *.cjs | *.sh | *.bash | *.yml | *.yaml | *.md) ;;
     *) exit 0 ;;
   esac
 
