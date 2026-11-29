@@ -137,7 +137,8 @@ export async function writeSnapshotWith(
 }
 
 export async function writeSnapshot($: EngineInterface): Promise<void> {
-    await writeSnapshotWith(createDeps($), $, await $.session.id());
+    const deps = createDeps($);
+    await writeSnapshotWith(deps, $, await deps.session.id());
 }
 
 const RELOAD_SOURCES: readonly string[] = ['clear', 'resume', 'fork'];

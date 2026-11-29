@@ -13,6 +13,7 @@ import { createSession } from '../src/adapter/session';
 const START = 1_000_000;
 const SECOND = 1000;
 const MODEL_ID = 'claude-test-model';
+const SESSION_ID = 'session-test-id';
 
 interface Timer {
     due: number;
@@ -74,26 +75,29 @@ function mockClock(): MockedClock {
 }
 
 describe('createSession', () => {
-    test('reads usage, version and model id', async () => {
+    test('reads id, usage, version and model id', async () => {
         const usage = {
             startedAt: START,
             context: { tokens: 10, window: 100, percent: 10 },
             rateLimits: [],
         } as unknown as SessionUsage;
         const session = {
+            id: () => Promise.resolve(SESSION_ID),
             usage: () => Promise.resolve(usage),
             version: () => Promise.resolve({ version: '2.1.332' }),
             model: () => Promise.resolve(MODEL_ID),
         };
-        // NOTE:: the stand-in implements only the three session members the adapter calls.
+        // NOTE:: the stand-in implements only the session members the adapter calls.
         const adapter = createSession({
             session,
         } as unknown as Pick<EngineInterface, 'session'>);
 
+        const id = await adapter.id();
         const read = await adapter.usage();
         const version = await adapter.version();
         const model = await adapter.model();
 
+        expect(id).toBe(SESSION_ID);
         expect(read.startedAt).toBe(START);
         expect(read.context.tokens).toBe(10);
         expect(version.version).toBe('2.1.332');
