@@ -4,11 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import {
-    EXIT_CODE,
-    repositoryPath,
-    runScript,
-} from './support/script_harness.ts';
+import { EXIT_CODE, repositoryPath, runScript } from './support/script_harness';
 
 const HOOK_PATH = repositoryPath('.claude', 'hooks', 'suppressions.sh');
 const SUPPRESSION = '// eslint-disable-next-line no-console';

@@ -1,12 +1,12 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import { parseClaudeTestOutput } from './claude_test_report.ts';
+import { parseClaudeTestOutput } from './claude_test_report';
 import {
     countsDisagree,
     renderSummary,
     renderUnrecognisedSummary,
-} from './summary_markdown.ts';
+} from './summary_markdown';
 
 const ARGV_OFFSET = 2;
 
