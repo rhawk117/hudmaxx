@@ -9,7 +9,11 @@
             "Edit(.markdownlint-cli2.jsonc)",
             "Edit(bunfig.toml)",
             "Edit(CLAUDE.md)",
-            "Edit(.claude/CLAUDE.md)"
+            "Edit(.claude/CLAUDE.md)",
+            "Edit(.shellcheckrc)",
+            "Edit(.github/actionlint.yaml)",
+            "Edit(.prettierignore)",
+            "Edit(.github/tsconfig.json)"
         ],
         "deny": ["Edit(bun.lock)"]
     },
@@ -24,6 +28,20 @@
                         "args": [
                             "${CLAUDE_PROJECT_DIR}/.claude/hooks/suppressions.sh"
                         ]
+                    }
+                ]
+            }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "bash",
+                        "args": [
+                            "${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-checks.sh"
+                        ],
+                        "timeout": 300
                     }
                 ]
             }
