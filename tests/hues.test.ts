@@ -3,14 +3,13 @@
  * and mixing is an even per-channel average.
  */
 import { describe, expect, test } from 'claude-code/testing';
+import { HUE_NAMES, mixColors } from '../src/palette/hues';
 import {
-    HUE_NAMES,
-    SEEDED_THEME_IDS,
-    THEME_BACKGROUNDS,
-    huesFor,
-    mixColors,
-} from '../src/palette/hues';
-import { COLOR_ROLES, THEME_IDS, resolveTheme } from '../src/palette/themes';
+    COLOR_ROLES,
+    THEME_IDS,
+    THEME_SPECS,
+    resolveTheme,
+} from '../src/palette/themes';
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/;
 const KEY_HUES = [
@@ -43,16 +42,21 @@ describe('named hues', () => {
             const key = KEY_HUES.map((hue) => theme.colors[hue]);
             expect(new Set(key).size).toBe(KEY_HUES.length);
             for (const hue of HUE_NAMES) {
-                expect(theme.colors[hue]).not.toBe(THEME_BACKGROUNDS[id]);
+                expect(theme.colors[hue]).not.toBe(theme.background);
             }
         }
     });
 
-    test('every theme has hue seeds and an unseeded id throws', () => {
-        for (const id of THEME_IDS) {
-            expect(SEEDED_THEME_IDS).toContain(id);
+    test('every theme is one spec with twelve hex hue seeds', () => {
+        expect(THEME_SPECS.map((spec) => spec.id)).toEqual([...THEME_IDS]);
+        for (const spec of THEME_SPECS) {
+            const seeds = Object.values(spec.seed);
+            expect(seeds).toHaveLength(12);
+            for (const seed of seeds) {
+                expect(seed).toMatch(HEX_COLOR);
+            }
+            expect(spec.background).toMatch(HEX_COLOR);
         }
-        expect(() => huesFor('no-such-theme', '#ffffff', '#888888')).toThrow();
     });
 
     test('hues are part of the colour roles', () => {
