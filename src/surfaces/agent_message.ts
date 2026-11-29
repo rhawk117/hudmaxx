@@ -101,6 +101,8 @@ function cutWord(word: string, width: number): string[] {
  * border is exactly as wide as the space between them.
  */
 export function messageHeaderRow(view: MessageView, columns: number): Cell[] {
+    // NOTE:: a message carries no context fill for its sender, so the face
+    // shows the model with a neutral mood.
     const face = faceFor(view.model ?? '', null, view.glyphs);
     const title: Cell[] = [
         {

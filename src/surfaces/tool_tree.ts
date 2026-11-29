@@ -7,7 +7,7 @@
  * data and a width in, rows of cells out, every row exactly `width` wide.
  * Counts include the calls of subagents; the tree has no thought rows.
  */
-import { agentTypeRole, faceFor } from '../palette/faces';
+import { agentIdentity } from '../palette/faces';
 import type { GlyphSet } from '../palette/glyphs';
 import {
     AGENT_BAR,
@@ -204,13 +204,12 @@ function markCell(call: TreeCall, input: ToolTreeInput): Cell {
 }
 
 function agentTarget(agent: TreeAgent, input: ToolTreeInput): Cell[] {
-    const face = faceFor(agent.model, agent.contextPercent, input.glyphs);
-    const split = agent.name.lastIndexOf(':') + 1;
+    const id = agentIdentity(agent, input.glyphs);
     const cells = [
-        cell(face.icon, face.hue),
-        cell(` ${AGENT_BAR}`, agentTypeRole(agent.type)),
-        cell(agent.name.slice(0, split), 'dim'),
-        cell(agent.name.slice(split), 'text'),
+        cell(id.face.icon, id.face.hue),
+        cell(` ${AGENT_BAR}`, id.barRole),
+        cell(id.prefix, 'dim'),
+        cell(id.base, 'text'),
     ];
     if (agent.description !== '') {
         cells.push(cell(`${SEPARATOR}${agent.description}`, 'text'));

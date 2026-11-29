@@ -119,6 +119,8 @@ function treeAgent(call: ToolCall, view: GroupView): TreeAgent | null {
         name: agent.name,
         type: agent.type,
         model: agent.model ?? '',
+        // NOTE:: the state holds no context fill per subagent, so the face
+        // shows the model with a neutral mood until one is tracked.
         contextPercent: null,
         description: '',
         calls: agentCalls(agent, view),

@@ -115,3 +115,40 @@ export function agentTypeRole(type: string): ColorRole {
             return 'agentOther';
     }
 }
+
+/** What an agent is drawn from wherever it appears. */
+export interface AgentSource {
+    model: string;
+    type: string;
+    /** The agent's own name; empty falls back to its type. */
+    name: string;
+    contextPercent: number | null;
+}
+
+/** The face, the bar colour and the name split at its plugin prefix. */
+export interface AgentIdentity {
+    face: Face;
+    barRole: ColorRole;
+    prefix: string;
+    base: string;
+}
+
+const PLUGIN_SEPARATOR = ':';
+
+/**
+ * One agent's identity, shared by every surface that draws an agent, so the
+ * face, bar colour and name split cannot disagree between them.
+ */
+export function agentIdentity(
+    agent: AgentSource,
+    glyphs: GlyphSet,
+): AgentIdentity {
+    const name = agent.name === '' ? agent.type : agent.name;
+    const cut = name.lastIndexOf(PLUGIN_SEPARATOR) + 1;
+    return {
+        face: faceFor(agent.model, agent.contextPercent, glyphs),
+        barRole: agentTypeRole(agent.type),
+        prefix: name.slice(0, cut),
+        base: name.slice(cut),
+    };
+}

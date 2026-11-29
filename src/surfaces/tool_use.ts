@@ -21,7 +21,7 @@ import { createDeps } from '../adapter/deps';
 import type { Deps } from '../adapter/deps';
 import type { HudState as State } from '../adapter/state';
 import type { Ui } from '../adapter/ui';
-import { agentTypeRole, faceFor } from '../palette/faces';
+import { agentIdentity } from '../palette/faces';
 import {
     AGENT_BAR,
     MARKS,
@@ -59,7 +59,6 @@ const PRIORITY = {
 } as const;
 const AGENT_TOOL = 'Agent';
 const DEFAULT_AGENT_TYPE = 'general-purpose';
-const PLUGIN_SEPARATOR = ':';
 const SKILL_TOOL = 'Skill';
 const BASH_TOOL = 'Bash';
 const LIT_WIDTH = 3;
@@ -189,11 +188,6 @@ export function agentTypeOf(input: unknown, known: string | null): string {
     return known ?? DEFAULT_AGENT_TYPE;
 }
 
-function splitPlugin(name: string): { prefix: string; base: string } {
-    const cut = name.lastIndexOf(PLUGIN_SEPARATOR);
-    return { prefix: name.slice(0, cut + 1), base: name.slice(cut + 1) };
-}
-
 function statusCell(view: StandaloneView): RowCell | null {
     if (view.props.isRunning && !view.props.isErrored) {
         return null;
@@ -203,16 +197,16 @@ function statusCell(view: StandaloneView): RowCell | null {
 
 function agentCells(view: StandaloneView, agent: AgentLook): RowCell[] {
     const { input } = view.props;
-    const face = faceFor(agent.model, null, view.glyphs);
-    const named = inputText(input, 'name');
-    const { prefix, base } = splitPlugin(named === '' ? agent.type : named);
+    // NOTE:: the state holds no context fill per subagent, so the face shows
+    // the model with a neutral mood until one is tracked.
+    const id = agentIdentity(
+        { ...agent, name: inputText(input, 'name'), contextPercent: null },
+        view.glyphs,
+    );
+    const { prefix, base } = id;
     const cells: RowCell[] = [
-        { text: face.icon, priority: PRIORITY.agentCore, role: face.hue },
-        {
-            text: AGENT_BAR,
-            priority: PRIORITY.agentCore,
-            role: agentTypeRole(agent.type),
-        },
+        { text: id.face.icon, priority: PRIORITY.agentCore, role: id.face.hue },
+        { text: AGENT_BAR, priority: PRIORITY.agentCore, role: id.barRole },
     ];
     if (prefix !== '') {
         cells.push({ text: prefix, priority: PRIORITY.prefix, role: 'dim' });

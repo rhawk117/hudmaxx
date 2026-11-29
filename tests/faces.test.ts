@@ -2,7 +2,7 @@
  * Agent faces: shape by model, mood and hue by context use.
  */
 import { describe, expect, test } from 'claude-code/testing';
-import { faceFor } from '../src/palette/faces';
+import { agentIdentity, faceFor } from '../src/palette/faces';
 import { displayWidth } from '../src/render/width';
 
 describe('faceFor', () => {
@@ -61,5 +61,28 @@ describe('faceFor', () => {
                 }
             }
         }
+    });
+});
+
+describe('agentIdentity', () => {
+    const agent = {
+        model: 'claude-haiku-4-5',
+        type: 'Explore',
+        name: 'mightymodels:triage:code-scout',
+        contextPercent: 42,
+    };
+
+    test('splits the name at its last plugin separator', () => {
+        const id = agentIdentity(agent, 'nerd');
+        expect(id.prefix).toBe('mightymodels:triage:');
+        expect(id.base).toBe('code-scout');
+        expect(id.barRole).toBe('agentExplore');
+        expect(id.face).toEqual(faceFor('claude-haiku-4-5', 42, 'nerd'));
+    });
+
+    test('an empty name falls back to the type', () => {
+        const id = agentIdentity({ ...agent, name: '' }, 'unicode');
+        expect(id.prefix).toBe('');
+        expect(id.base).toBe('Explore');
     });
 });
