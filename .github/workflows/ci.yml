@@ -43,7 +43,5 @@ jobs:
               with:
                   node-version: 22
             # NOTE:: the version the README names as tested; bump both together
-            - name: Install Claude Code (tested version)
-              run: npm install -g "@anthropic-ai/claude-code@2.1.332"
-            - run: claude plugin validate --strict .
-            - run: claude plugin test .
+            - name: Validate and test plugin with Claude Code (tested version)
+              run: .github/scripts/cc-plugin-checker.sh 2.1.332

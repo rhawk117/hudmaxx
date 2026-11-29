@@ -3,6 +3,7 @@ exclude: |
       \.idea|\.vscode|
       \.bashrc|\.bash_profile|\.profile|\.zshrc|\.zprofile|
       \.gitconfig|\.gitmodules|\.ripgreprc|
+      \.claude-plugin/types|
       \.claude/(settings\.local\.json|scheduled_tasks\.json|launch\.json|loop\.md|routines|commands|agents|output-styles|workflows|skills)
     )(/|$)
 default_stages: [pre-commit]
