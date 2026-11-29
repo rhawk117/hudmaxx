@@ -47,6 +47,7 @@ format_labels() {
 
     [[ -n "$label" ]] || continue
 
+    # The backticks are literal Markdown code spans, not command substitution.
     # shellcheck disable=SC2016
     printf -- '- `%s`\n' "${label//\`/\\\`}"
     found=true

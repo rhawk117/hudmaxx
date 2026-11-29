@@ -28,7 +28,7 @@ setup_environment() {
   repository_root=$(git rev-parse --show-toplevel)
   cd "$repository_root"
 
-  # shellcheck disable=SC1090
+  # shellcheck source=scripts/log.sh
   source "$LOGGING_UTILS"
 }
 
