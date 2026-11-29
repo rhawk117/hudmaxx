@@ -17,6 +17,10 @@ defaults:
     run:
         shell: bash
 
+# NOTE:: the version the README names as tested; the README must match this one value
+env:
+    CLAUDE_CODE_VERSION: '2.1.332'
+
 jobs:
     labeler:
         if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
@@ -97,14 +101,13 @@ jobs:
               with:
                   node-version: ${{ vars.NODE_VERSION }}
 
-            # NOTE:: the version the README names as tested; bump both together
             - name: Validate Claude Code Plugin (tested version)
-              run: bash ./.github/scripts/cc-plugin-checker.sh 2.1.332
+              run: bash ./.github/scripts/cc-plugin-checker.sh "$CLAUDE_CODE_VERSION"
 
             - name: Run Test Suite
               uses: $/.github/actions/test-suite
               with:
-                  claude-code-version: 2.1.332
+                  claude-code-version: ${{ env.CLAUDE_CODE_VERSION }}
 
     workflow-narrator:
         name: 🔉 Workflow Narrator
