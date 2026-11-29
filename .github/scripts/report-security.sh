@@ -6,6 +6,8 @@ readonly ISSUE_TITLE="[SECURITY] Weekly Supply Chain Audit Failed"
 readonly WORKFLOW_URL="${GITHUB_SERVER_URL:?}/${GITHUB_REPOSITORY:?}/actions/runs/${GITHUB_RUN_ID:?}"
 readonly REPORT_FILE="${RUNNER_TEMP:?}/security-report.md"
 readonly SARIF_FILE="${RUNNER_TEMP}/osv-results.sarif"
+readonly LISTED_FINDINGS=25
+readonly MESSAGE_CHARACTERS=300
 
 existing_issue=""
 
@@ -63,17 +65,19 @@ format_findings() {
     return
   fi
 
-  jq -r '
+  jq -r \
+    --argjson listed "$LISTED_FINDINGS" \
+    --argjson characters "$MESSAGE_CHARACTERS" '
     [.runs[]?.results[]?] as $findings |
     "**SARIF findings:** \($findings | length)\n",
     (
-      $findings[:25][] |
+      $findings[:$listed][] |
       "- **\(.ruleId // "unknown")** (\(.level // "unspecified")): " +
-      ((.message.text // "No description") | gsub("[\r\n]"; " ") | .[:300])
+      ((.message.text // "No description") | gsub("[\r\n]"; " ") | .[:$characters])
     ),
     (
-      if ($findings | length) > 25 then
-        "\nShowing 25 findings. See the complete SARIF artifact."
+      if ($findings | length) > $listed then
+        "\nShowing \($listed) findings. See the complete SARIF artifact."
       else
         empty
       end
