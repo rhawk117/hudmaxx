@@ -11,6 +11,7 @@ A Claude Code plugin written in TypeScript. Bun installs and runs everything; `m
 | Lint                      | `make lint`      |
 | Type-check                | `make typecheck` |
 | Plugin tests              | `make test`      |
+| Strict plugin validation  | `make validate`  |
 
 The same checks run through Bun as `bun run lint`, `bun run typecheck` and `bun run test`.
 
@@ -31,7 +32,7 @@ The same checks run through Bun as `bun run lint`, `bun run typecheck` and `bun 
 
 ## Verification
 
-Before calling a change done, run `make lint typecheck test`.
+Before calling a change done, run `make lint typecheck test`. Also run `make validate` outside the sandbox: inside it, the sandbox bind-mounts `/dev/null` at `.mcp.json`, which the validator rejects.
 
 ## Sandbox
 
