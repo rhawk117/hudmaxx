@@ -1,0 +1,6 @@
+# No advisories are ignored. To ignore one, add an entry with a reason and an expiry date:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2026-12-31
+# reason = "Why it does not apply or cannot be fixed yet; remove the entry once it can."
