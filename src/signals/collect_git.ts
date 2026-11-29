@@ -9,6 +9,7 @@ import type { EngineInterface } from 'claude-code';
 
 import { createDeps } from '../adapter/deps';
 import type { Deps } from '../adapter/deps';
+import { describeFailure } from '../adapter/guard';
 import type { Processes } from '../adapter/process';
 
 export type GitDeps = Pick<Deps, 'state' | 'vcs' | 'process' | 'clock' | 'ui'>;
@@ -34,13 +35,6 @@ async function startBudget(clock: Deps['clock']): Promise<GitBudget> {
 
 const PR_INTERVAL_MS = 60_000;
 const GIT_ENV: Record<string, string> = { ['GIT_OPTIONAL_LOCKS']: '0' };
-
-function describeFailure(error: unknown): string {
-    if (error instanceof Error) {
-        return error.message;
-    }
-    return String(error);
-}
 
 async function readAhead(
     processes: Processes,
@@ -211,9 +205,13 @@ export async function refreshGitWith(deps: GitDeps): Promise<void> {
     }));
     if (await isReviewDue(deps)) {
         refreshReviewState(deps, budget).catch((error: unknown) => {
-            deps.ui.log(
-                `hudmaxx refreshReviewState: ${describeFailure(error)}`,
-            );
+            try {
+                deps.ui.log(
+                    `hudmaxx refreshReviewState: ${describeFailure(error)}`,
+                );
+            } catch {
+                // NOTE:: a failing log call must not escape the detached promise
+            }
         });
     }
 }

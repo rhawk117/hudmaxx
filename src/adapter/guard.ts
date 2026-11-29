@@ -7,7 +7,7 @@ import type { EngineInterface } from 'claude-code';
 
 import { createUi } from './ui';
 
-function describeFailure(error: unknown): string {
+export function describeFailure(error: unknown): string {
     if (error instanceof Error) {
         return error.message;
     }
