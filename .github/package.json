@@ -1,0 +1,7 @@
+{
+    "name": "hudmaxx-ci",
+    "private": true,
+    "description": "CI and release scripts. Keep this a workspace member: Claude Code installs no dev dependencies for users of a plugin that has one.",
+    "license": "Apache-2.0",
+    "type": "module"
+}
