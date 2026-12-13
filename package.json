@@ -21,7 +21,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@j178/prek": "^0.5.10",
+        "@j178/prek": "^0.5.11",
         "@stylistic/eslint-plugin": "^5.10.0",
         "@types/node": "24",
         "eslint": "^10.14.0",
@@ -29,7 +29,7 @@
         "eslint-plugin-oxlint": "^1.92.0",
         "eslint-plugin-sonarjs": "^4.2.2",
         "jiti": "^2.7.0",
-        "markdownlint-cli2": "^0.24.0",
+        "markdownlint-cli2": "^0.24.2",
         "oxlint": "^1.92.0",
         "prettier": "^3.9.10",
         "typescript": "7",

@@ -4,13 +4,21 @@ hudmaxx is a heads-up display mod for Claude Code. It replaces the status line, 
 
 Approval stays with Claude Code. The mod never answers a permission prompt and never changes a tool input.
 
-## Requirements and loading
+## Requirements and installation
 
 - Claude Code 2.1.287 or newer (mods support).
 - Tested on Claude Code 2.1.332 under WSL2 in Windows Terminal, in both the classic and the fullscreen renderer.
 - The Nerd Font glyph set needs a Nerd Font in the terminal.
 
-There is no build step. Load the plugin from a checkout:
+Install it from the [rygentic](https://github.com/rhawk117/rygentic) marketplace:
+
+```text
+/plugin install hudmaxx --marketplace rhawk117/rygentic
+```
+
+Claude Code may say that the packages hudmaxx lists were not installed. That is expected: they are development tools, and the plugin does not need them to run.
+
+There is no build step. To work on the plugin, load it from a checkout:
 
 ```sh
 claude --plugin-dir <path to this repo>
