@@ -1,6 +1,11 @@
-# No advisories are ignored. To ignore one, add an entry with a reason and an expiry date:
+# To ignore an advisory, add an entry with a reason and an expiry date:
 #
 # [[IgnoredVulns]]
 # id = "GHSA-xxxx-xxxx-xxxx"
 # ignoreUntil = 2026-12-31
 # reason = "Why it does not apply or cannot be fixed yet; remove the entry once it can."
+
+[[IgnoredVulns]]
+id = "GHSA-3924-r96c-gp9w"
+ignoreUntil = 2026-12-21
+reason = "Low severity, and minimatch only runs in the lint tooling on this repository's own config. The fix, 11.0.10, clears the release cooldown on 2026-12-14; update and remove this entry then."
