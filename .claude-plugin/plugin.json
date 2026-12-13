@@ -1,6 +1,6 @@
 {
     "name": "hudmaxx",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "A heads-up display mod for Claude Code: status line, panes and health warnings.",
     "author": {
         "name": "rhawk117"
