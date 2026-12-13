@@ -5,6 +5,9 @@
     "description": "Development tooling for the hudmaxx Claude Code plugin.",
     "license": "Apache-2.0",
     "type": "module",
+    "workspaces": [
+        ".github"
+    ],
     "engines": {
         "node": ">=24"
     },
