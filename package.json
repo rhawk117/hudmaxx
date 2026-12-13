@@ -1,10 +1,13 @@
 {
     "name": "hudmaxx",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "description": "Development tooling for the hudmaxx Claude Code plugin.",
     "license": "Apache-2.0",
     "type": "module",
+    "workspaces": [
+        ".github"
+    ],
     "engines": {
         "node": ">=24"
     },
@@ -18,7 +21,7 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@j178/prek": "^0.5.10",
+        "@j178/prek": "^0.5.11",
         "@stylistic/eslint-plugin": "^5.10.0",
         "@types/node": "24",
         "eslint": "^10.14.0",
